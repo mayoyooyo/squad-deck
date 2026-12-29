@@ -17,7 +17,7 @@ export async function GET(
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`${agentUrl}/api/servers/${id}/logs/stream`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
@@ -31,10 +31,11 @@ export async function GET(
     const decoder = new TextDecoder();
     let buf = "";
     try {
-      while (buf.length < 200_000) {
+      while (buf.length < 400_000) {
         const { value, done } = await reader.read();
         if (done) break;
         buf += decoder.decode(value, { stream: true });
+        if (buf.includes("Started session with info:") && buf.includes("\n\n")) break;
         if (buf.includes("\n\n")) break;
       }
     } finally {
@@ -43,8 +44,9 @@ export async function GET(
       await reader.cancel().catch(() => {});
     }
 
-    const match = buf.match(/Started session with info:\s*([A-Za-z0-9]{8,40})/);
-    return NextResponse.json({ ok: true, gameId: match?.[1] || null });
+    const matches = Array.from(buf.matchAll(/Started session with info:\s*([A-Za-z0-9]{8,40})/g));
+    const latest = matches.length > 0 ? matches[matches.length - 1][1] : null;
+    return NextResponse.json({ ok: true, gameId: latest });
   } catch {
     return NextResponse.json({ ok: true, gameId: null });
   }

@@ -58,6 +58,27 @@ export default function StatusPage() {
   const [pinInput, setPinInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [wakingId, setWakingId] = useState<string | null>(null);
+  const [gameIds, setGameIds] = useState<Record<string, string | null>>({});
+  const [gameIdLoading, setGameIdLoading] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const ckServers = servers.filter(
+      (s) => (s.catalogId === "core-keeper" || s.catalogName.toLowerCase().includes("core keeper")) && (s.status === "online" || s.status === "booting")
+    );
+    for (const s of ckServers) {
+      if (gameIds[s.id] || gameIdLoading[s.id]) continue;
+      setGameIdLoading((prev) => ({ ...prev, [s.id]: true }));
+      fetch(`/api/servers/${encodeURIComponent(s.id)}/game-id`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.gameId) setGameIds((prev) => ({ ...prev, [s.id]: String(d.gameId) }));
+        })
+        .catch(() => {})
+        .finally(() => {
+          setGameIdLoading((prev) => ({ ...prev, [s.id]: false }));
+        });
+    }
+  }, [servers]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
@@ -309,6 +330,43 @@ export default function StatusPage() {
 
                   {s.motd ? (
                     <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{s.motd}</p>
+                  ) : null}
+
+                  {/* Live Core Keeper Session / Game ID */}
+                  {(s.catalogId === "core-keeper" || s.catalogName.toLowerCase().includes("core keeper")) && (online || booting) ? (
+                    <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3">
+                      <div className="min-w-0">
+                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          Game ID (Session)
+                        </div>
+                        {gameIds[s.id] ? (
+                          <div className="truncate font-mono text-base font-bold text-slate-900 dark:text-white">
+                            {gameIds[s.id]}
+                          </div>
+                        ) : (
+                          <div className="mt-1 h-5 w-36 animate-pulse rounded bg-emerald-500/20" />
+                        )}
+                      </div>
+                      {gameIds[s.id] ? (
+                        <button
+                          type="button"
+                          onClick={() => copyText(`gid-${s.id}`, gameIds[s.id]!)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                        >
+                          {copiedId === `gid-${s.id}` ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copy ID</span>
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
 
                   {/* Big Copyable Address */}

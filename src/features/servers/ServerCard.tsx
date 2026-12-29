@@ -60,6 +60,7 @@ export function ServerCard({
   onDelete,
 }: ServerCardProps) {
   const [liveGameId, setLiveGameId] = useState<string | null>(null);
+  const [loadingGameId, setLoadingGameId] = useState(false);
   const [copiedGameId, setCopiedGameId] = useState(false);
 
   useEffect(() => {
@@ -68,12 +69,14 @@ export function ServerCard({
       return;
     }
     let active = true;
+    setLoadingGameId(true);
     fetch(`/api/servers/${encodeURIComponent(srv.id)}/game-id`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (active && d?.gameId) setLiveGameId(String(d.gameId));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (active) setLoadingGameId(false); });
     return () => {
       active = false;
     };
@@ -126,6 +129,8 @@ export function ServerCard({
                 <Lock className="h-2.5 w-2.5" />
                 PW
               </span>
+            ) : loadingGameId ? (
+              <div className="mt-1.5 h-6 w-44 animate-pulse rounded-lg bg-emerald-500/15" />
             ) : null}
           </div>
           <h3 className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
