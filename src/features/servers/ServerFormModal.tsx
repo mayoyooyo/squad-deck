@@ -168,13 +168,29 @@ export function ServerFormModal({
   const [ckMods, setCkMods] = useState<CkModHit[]>([]);
   const [ckModsLoading, setCkModsLoading] = useState(false);
   const [modioQuery, setModioQuery] = useState("");
-  const [modioMods, setModioMods] = useState<Array<{ id: number; slug: string; name: string; summary: string; version: string; downloads: number; url: string }>>([]);
+  const [modioSort, setModioSort] = useState<"downloads" | "rating" | "updated" | "newest">("downloads");
+  const [modioPage, setModioPage] = useState(1);
+  const [modioTotalPages, setModioTotalPages] = useState(1);
+  const [modioMods, setModioMods] = useState<Array<{
+    id: number;
+    slug: string;
+    name: string;
+    summary: string;
+    image: string | null;
+    version: string;
+    downloads: number;
+    ratingPct: number | null;
+    tags: string[];
+    hasDependencies: boolean;
+    needsCoreLib: boolean;
+    maybeClientOnly: boolean;
+    url: string;
+  }>>([]);
   const [modioBusy, setModioBusy] = useState(false);
   const [modioError, setModioError] = useState<string | null>(null);
   const [modioTotal, setModioTotal] = useState(0);
-  const [modioHasMore, setModioHasMore] = useState(false);
 
-  const handleFetchModio = async (offset = 0) => {
+  const handleFetchModio = async (targetPage = 1, targetSort = modioSort) => {
     setModioBusy(true);
     setModioError(null);
     try {
@@ -185,15 +201,16 @@ export function ServerFormModal({
           apiKey: getEnvKey("MODIO_API_KEY"),
           apiUrl: getEnvKey("MODIO_API_URL") || undefined,
           query: modioQuery.trim() || undefined,
-          offset,
+          page: targetPage,
+          sort: targetSort,
         }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Failed to fetch mod.io");
-      const list = Array.isArray(d.mods) ? d.mods : [];
-      setModioMods((prev) => (offset > 0 ? [...prev, ...list] : list));
-      setModioTotal(Number(d.total || list.length));
-      setModioHasMore(Boolean(d.hasMore));
+      setModioMods(Array.isArray(d.mods) ? d.mods : []);
+      setModioTotal(Number(d.total || 0));
+      setModioPage(Number(d.page || targetPage));
+      setModioTotalPages(Number(d.totalPages || 1));
     } catch (err) {
       setModioError(err instanceof Error ? err.message : "Failed to fetch mod.io");
     } finally {
@@ -840,70 +857,151 @@ export function ServerFormModal({
                         />
                       </div>
                     </div>
-                    <div className="mt-2.5 flex gap-2">
+                    <div className="mt-2.5 flex flex-wrap gap-2">
                       <input
                         type="text"
                         value={modioQuery}
                         onChange={(e) => setModioQuery(e.target.value)}
                         placeholder={isTh ? "ค้นหาม็อดบน mod.io..." : "Search mods on mod.io..."}
-                        className={cn(INPUT_CLS, "flex-1")}
+                        className={cn(INPUT_CLS, "min-w-[140px] flex-1")}
                       />
+                      <select
+                        value={modioSort}
+                        onChange={(e) => {
+                          const next = e.target.value as "downloads" | "rating" | "updated" | "newest";
+                          setModioSort(next);
+                          if (getEnvKey("MODIO_API_KEY")) void handleFetchModio(1, next);
+                        }}
+                        className={cn(INPUT_CLS, "w-36")}
+                      >
+                        <option value="downloads">{isTh ? "โหลดเยอะสุด" : "Most Downloaded"}</option>
+                        <option value="rating">{isTh ? "เรตติ้งสูงสุด" : "Highest Rated"}</option>
+                        <option value="updated">{isTh ? "อัปเดตล่าสุด" : "Recently Updated"}</option>
+                        <option value="newest">{isTh ? "มาใหม่" : "Newest"}</option>
+                      </select>
                       <button
                         type="button"
                         disabled={modioBusy || !getEnvKey("MODIO_API_KEY")}
-                        onClick={() => void handleFetchModio(0)}
+                        onClick={() => void handleFetchModio(1, modioSort)}
                         className="h-9 shrink-0 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                       >
-                        {modioBusy ? "..." : isTh ? "ดึงม็อดจาก mod.io" : "Fetch mod.io"}
+                        {modioBusy ? "..." : isTh ? "ดึงม็อด" : "Fetch"}
                       </button>
                     </div>
                     {modioError ? (
                       <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">{modioError}</p>
                     ) : null}
                     {modioMods.length > 0 ? (
-                      <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-slate-500">
-                        <span>Showing {modioMods.length} usable mods (total {modioTotal})</span>
-                        {modioHasMore ? (
-                          <button type="button" onClick={() => void handleFetchModio(modioMods.length)} className="text-emerald-600 underline dark:text-emerald-300">
-                            Load more
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {modioMods.length > 0 ? (
-                      <div className="mt-2.5 grid max-h-40 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
-                        {modioMods.map((m) => {
-                          const selected = getEnvKey("MODS")
-                            .split(",")
-                            .map((x) => x.trim().split(":")[0])
-                            .includes(m.slug);
-                          return (
+                      <>
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                          <span className="font-mono">
+                            {isTh ? `หน้า ${modioPage}/${modioTotalPages} · ทั้งหมด ${modioTotal} ม็อด` : `Page ${modioPage}/${modioTotalPages} · ${modioTotal} total`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
                             <button
-                              key={m.id}
                               type="button"
-                              onClick={() => toggleModioSlug(m.slug)}
-                              className={cn(
-                                "rounded-lg border p-2 text-left transition",
-                                selected
-                                  ? "border-emerald-500 bg-emerald-500/15"
-                                  : "border-slate-200 bg-white hover:border-emerald-400 dark:border-slate-700 dark:bg-slate-950"
-                              )}
+                              disabled={modioBusy || modioPage <= 1}
+                              onClick={() => void handleFetchModio(modioPage - 1, modioSort)}
+                              className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                             >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="truncate text-[11px] font-semibold text-slate-900 dark:text-white">
-                                  {m.name}
-                                </span>
-                                <span className="shrink-0 font-mono text-[10px] text-emerald-600 dark:text-emerald-300">
-                                  {selected ? "Added" : "+ Add"}
-                                </span>
-                              </div>
-                              <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
-                                {m.slug} · {m.downloads.toLocaleString()} dl
-                              </div>
+                              {isTh ? "ก่อนหน้า" : "Prev"}
                             </button>
-                          );
-                        })}
-                      </div>
+                            <button
+                              type="button"
+                              disabled={modioBusy || modioPage >= modioTotalPages}
+                              onClick={() => void handleFetchModio(modioPage + 1, modioSort)}
+                              className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                            >
+                              {isTh ? "ถัดไป" : "Next"}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-2.5 grid max-h-60 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                          {modioMods.map((m) => {
+                            const activeSlugs = getEnvKey("MODS").split(",").map((x) => x.trim().split(":")[0]);
+                            const selected = activeSlugs.includes(m.slug);
+                            const coreLibMissing = m.needsCoreLib && !activeSlugs.includes("core-lib");
+                            return (
+                              <div
+                                key={m.id}
+                                className={cn(
+                                  "flex flex-col overflow-hidden rounded-xl border transition",
+                                  selected
+                                    ? "border-emerald-500 bg-emerald-500/10"
+                                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950"
+                                )}
+                              >
+                                <div className="flex gap-2.5 p-2">
+                                  {m.image ? (
+                                    <img
+                                      src={m.image}
+                                      alt={m.name}
+                                      className="h-14 w-20 shrink-0 rounded-lg object-cover bg-slate-900"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <div className="h-14 w-20 shrink-0 rounded-lg bg-slate-200 dark:bg-slate-800" />
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-start justify-between gap-1">
+                                      <a
+                                        href={m.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="truncate text-xs font-bold text-slate-900 hover:underline dark:text-white"
+                                      >
+                                        {m.name}
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleModioSlug(m.slug)}
+                                        className={cn(
+                                          "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition",
+                                          selected
+                                            ? "bg-emerald-500 text-slate-950"
+                                            : "bg-slate-900 text-white hover:bg-emerald-600 dark:bg-white dark:text-slate-950"
+                                        )}
+                                      >
+                                        {selected ? "Added" : "+ Add"}
+                                      </button>
+                                    </div>
+                                    <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">
+                                      {m.summary || m.slug}
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[10px] text-slate-400">
+                                      <span>v{m.version}</span>
+                                      <span>· {m.downloads.toLocaleString()} dl</span>
+                                      {m.ratingPct !== null ? <span>· {m.ratingPct}%</span> : null}
+                                    </div>
+                                  </div>
+                                </div>
+                                {(m.hasDependencies || coreLibMissing || m.maybeClientOnly) ? (
+                                  <div className="flex flex-wrap gap-1 border-t border-slate-200/70 bg-slate-50/70 px-2 py-1.5 text-[10px] dark:border-slate-800 dark:bg-slate-900/60">
+                                    {coreLibMissing ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleModioSlug("core-lib")}
+                                        className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
+                                      >
+                                        {isTh ? "⚠ ต้องลง core-lib ก่อน (+คลิกเพิ่ม)" : "⚠ Needs core-lib (+Add)"}
+                                      </button>
+                                    ) : m.hasDependencies ? (
+                                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                                        {isTh ? "⚠ มีม็อดที่ต้องลงคู่กัน" : "⚠ Has dependencies"}
+                                      </span>
+                                    ) : null}
+                                    {m.maybeClientOnly ? (
+                                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
+                                        {isTh ? "อาจเป็น Client-Only (ระวัง server crash)" : "May be Client-Only"}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
                     ) : null}
                   </div>
                 ) : null}
