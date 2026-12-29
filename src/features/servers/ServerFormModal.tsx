@@ -152,7 +152,7 @@ export function ServerFormModal({
   const [joinPackUrl, setJoinPackUrl] = useState(cfg.joinPackUrl ?? "");
   const [modsText, setModsText] = useState((editingServer?.mods ?? []).join(", "));
   const [customEnvText, setCustomEnvText] = useState(() =>
-    formatCustomEnvLines(cfg.customEnvJson)
+    formatCustomEnvLines(cfg.customEnv || cfg.customEnvJson)
   );
   const [lanIp, setLanIp] = useState(editingServer?.lanIp ?? "");
   const [tailscaleIp, setTailscaleIp] = useState(editingServer?.tailscaleIp ?? "");
