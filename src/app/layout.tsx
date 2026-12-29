@@ -25,7 +25,14 @@ export default function RootLayout({
       <head>
         <link
           rel="preload"
-          href="/fonts/inter-latin-wght.woff2"
+          href="/fonts/space-grotesk-latin-wght.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/plus-jakarta-sans-latin-wght.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

@@ -1,9 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   Activity,
   Compass,
@@ -38,6 +37,14 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const { user, loading, logout } = useAuth();
 
+  const navRef = useRef<HTMLElement | null>(null);
+  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pill, setPill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
   const handleLogout = async () => {
     await logout();
     router.refresh();
@@ -48,74 +55,126 @@ export function Navbar() {
       ? [...PUBLIC_NAV_ITEMS, { href: "/settings", label: "Settings", icon: Settings }]
       : [...PUBLIC_NAV_ITEMS];
 
+  const activeHref =
+    navItems.find((item) =>
+      item.href === "/"
+        ? pathname === "/" || pathname.startsWith("/games/")
+        : pathname.startsWith(item.href)
+    )?.href ?? null;
+
+  const measurePill = useCallback(() => {
+    if (!activeHref || !navRef.current) {
+      setPill((p) => (p.ready ? { ...p, ready: false } : p));
+      return;
+    }
+    const el = itemRefs.current[activeHref];
+    if (!el) return;
+    setPill({
+      left: el.offsetLeft,
+      width: el.offsetWidth,
+      ready: true,
+    });
+  }, [activeHref]);
+
+  useLayoutEffect(() => {
+    measurePill();
+  }, [measurePill, navItems.length]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const ro = new ResizeObserver(() => measurePill());
+    ro.observe(nav);
+    window.addEventListener("resize", measurePill);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measurePill);
+    };
+  }, [measurePill]);
+
   const roleBadgeLabel = user?.isGuest
     ? "GUEST"
     : user?.isPending
       ? "PENDING"
       : user?.familyRole === "head"
         ? "HOST"
-        : "MEMBER";
+        : user?.familyRole === "member"
+          ? "MEMBER"
+          : "PENDING";
 
   const roleBadgeClass = user?.isGuest
-    ? "border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
-    : user?.isPending
-      ? "border border-amber-500/25 bg-amber-500/15 text-amber-600 dark:text-amber-400"
-      : user?.familyRole === "head"
-        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-        : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]";
+    ? "bg-sky-500/15 text-sky-600 border border-sky-500/25 dark:text-sky-300"
+    : user?.familyRole === "head"
+      ? "bg-amber-500/15 text-amber-600 border border-amber-500/25 dark:text-amber-300"
+      : user?.familyRole === "member"
+        ? "bg-emerald-500/15 text-emerald-600 border border-emerald-500/25 dark:text-emerald-300"
+        : "bg-[#f3f4f6] text-[#4b5563] border border-[#e2e5ea] dark:bg-[#1e222b] dark:text-[#9aa3b2] dark:border-[#323946]";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#e2e5ea] bg-[#f8f9fb]/92 backdrop-blur-md dark:border-[#252a34] dark:bg-[#0a0b0e]/92">
+    <header className="sticky top-0 z-50 border-b border-[#e2e5ea] bg-[#f8f9fb]/90 backdrop-blur-md dark:border-[#252a34] dark:bg-[#0a0b0e]/90">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
           className="group flex min-w-0 shrink-0 items-center gap-2.5 text-[#0f1115] dark:text-[#f0f2f5]"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6] text-white shadow-sm shadow-blue-500/25 transition group-hover:bg-[#2563eb]">
-            <Gamepad2 className="h-5 w-5" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-sm shadow-blue-500/25 transition duration-200 group-hover:scale-105">
+            <Gamepad2 className="h-5 w-5" strokeWidth={1.9} />
           </span>
           <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-1.5">
-              <span className="truncate font-display text-base font-semibold leading-tight tracking-tight">
+              <span className="truncate font-display text-base font-bold leading-tight tracking-tight">
                 {APP_CONFIG.APP_NAME}
               </span>
-              <span className="hidden shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6b7280] sm:inline dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+              <span className="hidden rounded-md border border-blue-500/25 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-600 sm:inline dark:text-blue-400">
                 v{APP_CONFIG.APP_VERSION}
               </span>
             </div>
-            <span className="hidden truncate text-[11px] leading-tight text-[#6b7280] sm:block dark:text-[#9aa3b2]">
+            <span className="hidden truncate text-[11px] leading-tight text-[#6b7280] sm:block">
               Steam Family Library &amp; Server Deck
             </span>
           </div>
         </Link>
 
-        <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-1 dark:border-[#252a34] dark:bg-[#111318]">
+        <nav
+          ref={navRef}
+          className="relative flex items-center gap-1 rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-1 dark:border-[#252a34] dark:bg-[#111318]"
+        >
+          {pill.ready ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg border border-blue-500/25 bg-white shadow-xs transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform dark:border-blue-400/25 dark:bg-[#1c2230]"
+              style={{
+                width: `${pill.width}px`,
+                transform: `translate3d(${pill.left}px, 0, 0)`,
+              }}
+            />
+          ) : null}
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active =
-              item.href === "/"
-                ? pathname === "/" || pathname.startsWith("/games/")
-                : pathname.startsWith(item.href);
+            const active = activeHref === item.href;
             return (
               <Link
                 key={item.href}
+                ref={(el) => {
+                  itemRefs.current[item.href] = el;
+                }}
                 href={item.href}
+                prefetch
                 className={cn(
-                  "relative flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-none transition sm:px-3",
+                  "relative z-10 flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-none transition-colors duration-150 sm:px-3",
                   active
                     ? "text-[#0f1115] dark:text-[#f0f2f5]"
                     : "text-[#4b5563] hover:text-blue-600 dark:text-[#9aa3b2] dark:hover:text-blue-400"
                 )}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="navbar-active-pill"
-                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 rounded-lg border border-[#e2e5ea]/80 bg-white shadow-xs dark:border-[#323946]/70 dark:bg-[#1e222b]"
-                  />
-                ) : null}
-                <Icon className="relative z-10 h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span className="relative z-10 hidden lg:inline">{item.label}</span>
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0 transition-colors",
+                    active ? "text-blue-500 dark:text-blue-400" : ""
+                  )}
+                  strokeWidth={1.8}
+                />
+                <span className="hidden lg:inline">{item.label}</span>
               </Link>
             );
           })}
@@ -129,7 +188,7 @@ export function Navbar() {
                 className={cn(
                   "inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium leading-none transition",
                   pathname.startsWith("/profile")
-                    ? "border-[#cfd5de] bg-[#f3f4f6] text-[#0f1115] dark:border-[#323946] dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                    ? "border-blue-500/40 bg-blue-500/10 text-[#0f1115] dark:text-[#f0f2f5]"
                     : "border-[#e2e5ea] bg-white text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                 )}
               >
@@ -180,7 +239,7 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle dark and light mode"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-amber-500 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-amber-400"
           >
             {theme === "dark" ? (
               <Sun className="h-4 w-4" strokeWidth={1.75} />

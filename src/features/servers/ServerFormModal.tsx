@@ -887,7 +887,7 @@ export function ServerFormModal({
                     {active ? (
                       <motion.span
                         layoutId="wizard-step-pill"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
                         className="absolute inset-0 rounded-xl bg-[#3b82f6] shadow-sm shadow-blue-500/25"
                       />
                     ) : null}
@@ -1003,7 +1003,7 @@ export function ServerFormModal({
                 initial={{ opacity: 0, x: direction * 24 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: direction * -24 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
+                transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               >
             {/* STEP 1: NAME & RESOURCES */}
             {step === 1 ? (

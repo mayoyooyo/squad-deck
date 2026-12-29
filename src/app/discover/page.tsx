@@ -331,7 +331,7 @@ export default function DiscoverPage() {
             initial={{ opacity: 0, x: tabDir * 18 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: tabDir * -18 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="mb-6 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318] sm:p-5">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -619,7 +619,7 @@ export default function DiscoverPage() {
             initial={{ opacity: 0, x: tabDir * 18 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: tabDir * -18 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-4"
           >
             <div className="rounded-xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
@@ -693,7 +693,7 @@ export default function DiscoverPage() {
             initial={{ opacity: 0, x: tabDir * 18 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: tabDir * -18 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-6"
           >
             <div>

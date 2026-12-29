@@ -802,7 +802,7 @@ export function ServersWorkspace() {
           <div className="min-w-0">
             <div className="inline-flex h-6 items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
               <Server className="h-3 w-3 shrink-0" />
-              <span className="truncate">Control Plane · v2.4.0</span>
+              <span className="truncate">Control Plane · v2.4.1</span>
             </div>
             <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
               Home Server Deck
@@ -1050,7 +1050,7 @@ export function ServersWorkspace() {
                   </div>
                   <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
-                      className="h-full bg-[#3b82f6] transition-all"
+                      className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all"
                       style={{ width: `${serverActualPct}%` }}
                       title={`Active servers actual RAM: ${formatGb(serverActualMb, 2)} GB`}
                     />
@@ -1062,7 +1062,7 @@ export function ServersWorkspace() {
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#6b7280]">
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#3b82f6]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-blue-500 to-cyan-400" />
                       Servers {formatGb(serverActualMb)}G
                     </span>
                     <span className="inline-flex items-center gap-1">

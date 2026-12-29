@@ -520,7 +520,7 @@ export default function StatusPage() {
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
-                          <Users className="h-3.5 w-3.5 text-[#6b7280]" />
+                          <Users className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400" />
                           Players
                         </span>
                         <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
@@ -529,7 +529,7 @@ export default function StatusPage() {
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                         <div
-                          className="h-full rounded-full bg-[#3b82f6] transition-all"
+                          className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-[width] duration-300 ease-out"
                           style={{ width: `${online ? playerPct : 0}%` }}
                         />
                       </div>
@@ -538,7 +538,7 @@ export default function StatusPage() {
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
-                          <HardDrive className="h-3.5 w-3.5 text-[#6b7280]" />
+                          <HardDrive className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
                           Memory
                         </span>
                         <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
@@ -555,7 +555,7 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : memPct >= 70
                                 ? "bg-amber-500"
-                                : "bg-[#3b82f6]"
+                                : "bg-gradient-to-r from-emerald-500 to-teal-400"
                           )}
                           style={{ width: `${online || booting ? memPct : 0}%` }}
                         />
@@ -565,7 +565,7 @@ export default function StatusPage() {
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
-                          <Cpu className="h-3.5 w-3.5 text-[#6b7280]" />
+                          <Cpu className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
                           CPU
                         </span>
                         <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
@@ -580,7 +580,7 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : cpuPct >= 60
                                 ? "bg-amber-500"
-                                : "bg-[#3b82f6]"
+                                : "bg-gradient-to-r from-amber-500 to-orange-400"
                           )}
                           style={{
                             width: `${online || booting ? Math.max(cpuPct > 0 ? 2 : 0, cpuPct) : 0}%`,
