@@ -199,12 +199,17 @@ export const freeGameClaims = sqliteTable(
   (table) => [primaryKey({ columns: [table.freeGameId, table.claimerName] })]
 );
 
-export const gameNights = sqliteTable("game_nights", {
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  valueJson: text("value_json").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const modPresets = sqliteTable("mod_presets", {
   id: text("id").primaryKey(),
-  title: text("title").notNull(),
-  appid: integer("appid"),
-  serverId: text("server_id"),
-  scheduledAt: integer("scheduled_at").notNull(),
-  rsvpsJson: text("rsvps_json").notNull().default("[]"),
+  catalogId: text("catalog_id").notNull(),
+  name: text("name").notNull(),
+  modsJson: text("mods_json").notNull().default("[]"),
+  joinPackUrl: text("join_pack_url").notNull().default(""),
   createdAt: integer("created_at").notNull(),
 });

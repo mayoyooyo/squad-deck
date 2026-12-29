@@ -67,8 +67,20 @@ export interface HostedServerItem {
   publicAddr: string;
   companionUrl: string;
   companionLabel: string | null;
+  steamConnectUrls?: {
+    tailscale: string | null;
+    lan: string | null;
+    public: string | null;
+  };
   quickCommands: QuickCommand[];
   composeSnippet: string;
+}
+
+export interface ContainerStatsInfo {
+  cpuPct: number;
+  memUsageMb: number;
+  memLimitMb: number;
+  uptime: string;
 }
 
 export interface ActivityEntry {

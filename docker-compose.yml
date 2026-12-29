@@ -49,6 +49,10 @@ services:
       - GAME_DOCK_POLL_INTERVAL_MS=${GAME_DOCK_POLL_INTERVAL_MS:-300000}
       # Scheduled backup interval (default daily = 86400000 ms)
       - GAME_DOCK_BACKUP_INTERVAL_MS=${GAME_DOCK_BACKUP_INTERVAL_MS:-86400000}
+      # Optional backup hour (0-23) in container local time, e.g. 4 for 04:00
+      - GAME_DOCK_BACKUP_HOUR=${GAME_DOCK_BACKUP_HOUR:-}
+      # Minimum free disk (MB) required before creating a backup
+      - GAME_DOCK_MIN_FREE_DISK_MB=${GAME_DOCK_MIN_FREE_DISK_MB:-512}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -67,6 +71,25 @@ services:
     network_mode: host
     environment:
       - SECRET_KEY=${PLAYIT_SECRET:-}
+
+  # Optional off-box backup sync via rclone — start with:
+  # RCLONE_DEST=remote:squad-deck-backups docker compose --profile host --profile backup up -d
+  backup-sync:
+    profiles: ["backup"]
+    image: rclone/rclone:latest
+    container_name: squad-deck-backup-sync
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          rclone sync /backups "${RCLONE_DEST:-}" --create-empty-src-dirs || true
+          sleep "${BACKUP_SYNC_INTERVAL_SECONDS:-86400}"
+        done
+    volumes:
+      - ${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}/backups:/backups:ro
+      - ./data:/backups/app-db:ro
+      - ${RCLONE_CONFIG_PATH:-./rclone.conf}:/config/rclone/rclone.conf:ro
 
 networks:
   squad-internal:

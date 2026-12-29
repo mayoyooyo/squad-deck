@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, Search, Server, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Download, Plus, Save, Search, Server, Trash2, X } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 import type { CatalogEntry, HostedServerItem } from "./types";
@@ -162,6 +162,81 @@ export function ServerFormModal({
   const [modQuery, setModQuery] = useState("");
   const [modHits, setModHits] = useState<ModrinthHit[]>([]);
   const [modSearching, setModSearching] = useState(false);
+
+  // Mod Presets & Steam Workshop Collection Parser
+  const [presets, setPresets] = useState<
+    Array<{ id: string; name: string; mods: string[]; joinPackUrl: string }>
+  >([]);
+  const [presetName, setPresetName] = useState("");
+  const [presetBusy, setPresetBusy] = useState(false);
+  const [workshopStatus, setWorkshopStatus] = useState<string | null>(null);
+  const [workshopBusy, setWorkshopBusy] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "mods") return;
+    fetch(`/api/servers/mods/presets?catalogId=${encodeURIComponent(selectedCatalogId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.presets)) setPresets(d.presets);
+      })
+      .catch(() => {});
+  }, [tab, selectedCatalogId]);
+
+  const handleSavePreset = async () => {
+    const mods = modsText.split(/[\n,;]+/).map((m) => m.trim()).filter(Boolean);
+    if (!presetName.trim() || mods.length === 0) return;
+    setPresetBusy(true);
+    try {
+      const res = await fetch("/api/servers/mods/presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          catalogId: selectedCatalogId,
+          name: presetName.trim(),
+          mods,
+          joinPackUrl: joinPackUrl.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.preset) {
+        setPresets((p) => [data.preset, ...p]);
+        setPresetName("");
+      }
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const handleDeletePreset = async (id: string) => {
+    const res = await fetch(`/api/servers/mods/presets?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) setPresets((p) => p.filter((x) => x.id !== id));
+  };
+
+  const handleExtractWorkshop = async () => {
+    if (!joinPackUrl.trim()) return;
+    setWorkshopBusy(true);
+    setWorkshopStatus(null);
+    try {
+      const res = await fetch("/api/servers/mods/workshop-parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: joinPackUrl.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWorkshopStatus(data.error || "Could not parse collection.");
+        return;
+      }
+      const existing = modsText.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+      const merged = Array.from(new Set([...existing, ...(data.ids || [])]));
+      setModsText(merged.join(", "));
+      setWorkshopStatus(`Extracted ${data.count} Workshop ID(s).`);
+    } finally {
+      setWorkshopBusy(false);
+    }
+  };
 
   const applyCatalog = (entry: CatalogEntry) => {
     setSelectedCatalogId(entry.id);
@@ -535,8 +610,73 @@ export function ServerFormModal({
                 <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Friend Join Pack / Mod Pack URL (Optional)
                 </label>
-                <input type="url" value={joinPackUrl} onChange={(e) => setJoinPackUrl(e.target.value)} placeholder="https://modrinth.com/... or Steam Workshop Collection" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-900" />
+                <div className="flex gap-2">
+                  <input type="url" value={joinPackUrl} onChange={(e) => setJoinPackUrl(e.target.value)} placeholder="https://modrinth.com/... or Steam Workshop Collection" className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-900" />
+                  {currentCatalog.supportsMods && joinPackUrl.includes("steamcommunity.com") ? (
+                    <button
+                      type="button"
+                      disabled={workshopBusy}
+                      onClick={handleExtractWorkshop}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{workshopBusy ? "..." : "Extract IDs"}</span>
+                    </button>
+                  ) : null}
+                </div>
+                {workshopStatus ? (
+                  <p className="mt-1 font-mono text-[11px] text-indigo-600 dark:text-indigo-300">{workshopStatus}</p>
+                ) : null}
               </div>
+
+              {currentCatalog.supportsMods ? (
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Mod Presets</span>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={presetName}
+                        onChange={(e) => setPresetName(e.target.value)}
+                        placeholder="Preset name..."
+                        className="w-36 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        disabled={presetBusy || !presetName.trim()}
+                        onClick={handleSavePreset}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950"
+                      >
+                        <Save className="h-3 w-3" />
+                        <span>Save</span>
+                      </button>
+                    </div>
+                  </div>
+                  {presets.length === 0 ? (
+                    <p className="text-[11px] text-slate-500">No saved presets for {currentCatalog.name} yet.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {presets.map((pr) => (
+                        <div key={pr.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModsText(pr.mods.join(", "));
+                              if (pr.joinPackUrl) setJoinPackUrl(pr.joinPackUrl);
+                            }}
+                            className="font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                          >
+                            {pr.name} ({pr.mods.length})
+                          </button>
+                          <button type="button" onClick={() => handleDeletePreset(pr.id)} className="text-slate-400 hover:text-rose-500">
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">

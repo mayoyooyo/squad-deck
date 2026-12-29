@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { customTemplates, hostedServers } from "@/db/schema";
 import {
+  buildSteamConnectUrl,
   customTemplateToCatalogEntry,
   getCatalogById,
   type ServerConfigData,
@@ -100,6 +101,11 @@ export async function GET(req: Request) {
         publicAddr: row.publicAddr,
         companionPort: row.companionPort,
         companionLabel: catalog?.companionLabel ?? null,
+        steamConnectUrls: {
+          tailscale: buildSteamConnectUrl(catalog, row.tailscaleIp, row.hostPort),
+          lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
+          public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
+        },
         mods,
         joinPackUrl: cfg.joinPackUrl || "",
         motd: cfg.motd || "",

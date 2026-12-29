@@ -49,8 +49,8 @@ afterAll(() => {
 });
 
 describe("v0.5.0 Production Hardening & Performance", () => {
-  test("exports version 0.5.0 and Next.js security headers", async () => {
-    expect(APP_CONFIG.APP_VERSION).toBe("0.5.0");
+  test("exports version 0.9.0 and Next.js security headers", async () => {
+    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
     expect(nextConfig.poweredByHeader).toBe(false);
     expect(nextConfig.compress).toBe(true);
     const headerRules = await nextConfig.headers?.();

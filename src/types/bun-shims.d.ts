@@ -2,7 +2,7 @@ declare module "bun:sqlite" {
   export class Database {
     constructor(filename?: string, options?: { create?: boolean; readonly?: boolean });
     exec(sql: string): void;
-    query(sql: string): { all(): unknown[]; get(): unknown; run(): unknown };
+    query(sql: string): { all(...args: unknown[]): unknown[]; get(...args: unknown[]): unknown; run(...args: unknown[]): unknown };
     prepare(sql: string): unknown;
     close(): void;
   }

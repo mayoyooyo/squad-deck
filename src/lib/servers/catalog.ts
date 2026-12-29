@@ -944,3 +944,34 @@ export function generateFullStackCompose(
   }
   return lines.join("\n");
 }
+
+export const SAFE_BACKUP_FILENAME_RE =
+  /^[a-z0-9][a-z0-9-]*-\d{4}-\d{2}-\d{2}T[\d-]+Z\.tar\.gz$/;
+
+const STEAM_CONNECT_SUPPORTED_IDS = new Set([
+  "left-4-dead-2",
+  "cs2",
+  "valheim",
+  "ark-survival-evolved",
+  "rust",
+  "barotrauma",
+  "7-days-to-die",
+]);
+
+/**
+ * Returns a steam://connect/<host>:<port> quick-join link for games that support
+ * Valve/Steam server direct connect URIs, or null otherwise.
+ */
+export function buildSteamConnectUrl(
+  catalog: ServerCatalogEntry | undefined,
+  host: string,
+  hostPort: number
+): string | null {
+  if (!catalog || !STEAM_CONNECT_SUPPORTED_IDS.has(catalog.id)) return null;
+  const cleanHost = (host || "").trim();
+  if (!cleanHost) return null;
+  const addr = cleanHost.includes(":")
+    ? cleanHost
+    : `${cleanHost}:${resolveQueryPort(catalog, hostPort)}`;
+  return `steam://connect/${addr}`;
+}

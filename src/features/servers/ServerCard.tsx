@@ -1,6 +1,8 @@
 import React from "react";
 import {
+  Activity,
   Archive,
+  ArrowDownCircle,
   Check,
   Code2,
   Copy,
@@ -18,38 +20,48 @@ import {
   Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { HostedServerItem } from "./types";
+import type { ContainerStatsInfo, HostedServerItem } from "./types";
 
 interface ServerCardProps {
   server: HostedServerItem;
+  stats?: ContainerStatsInfo | null;
   networkMode: "tailscale" | "lan" | "public";
   busy: boolean;
   copiedId: string | null;
   onCopy: (key: string, value: string) => void;
   onCopyGuide: (srv: HostedServerItem) => void;
   onAction: (id: string, action: "start" | "stop" | "restart" | "pin" | "unpin") => void;
+  onUpdateImage: (srv: HostedServerItem) => void;
   onEdit: (srv: HostedServerItem) => void;
   onBackups: (srv: HostedServerItem) => void;
   onConsole: (srv: HostedServerItem) => void;
   onCompose: (srv: HostedServerItem) => void;
+  onExportJson: (srv: HostedServerItem) => void;
+  onClone: (srv: HostedServerItem) => void;
   onDelete: (srv: HostedServerItem) => void;
 }
 
 export function ServerCard({
   server: srv,
+  stats,
   networkMode,
   busy,
   copiedId,
   onCopy,
   onCopyGuide,
   onAction,
+  onUpdateImage,
   onEdit,
   onBackups,
   onConsole,
   onCompose,
+  onExportJson,
+  onClone,
   onDelete,
 }: ServerCardProps) {
   const isOnline = srv.status === "online";
+  const isBooting = srv.status === "booting";
+  const isActive = isOnline || isBooting;
   const host =
     networkMode === "lan"
       ? srv.lanIp
@@ -57,6 +69,7 @@ export function ServerCard({
         ? srv.publicAddr || "Configure Public/playit.gg"
         : srv.tailscaleIp;
   const addr = host.includes(":") || host.startsWith("Configure") ? host : `${host}:${srv.hostPort}`;
+  const steamConnectUrl = srv.steamConnectUrls?.[networkMode] ?? null;
   const companionHost =
     networkMode === "lan" ? srv.lanIp : networkMode === "public" ? srv.publicAddr : srv.tailscaleIp;
   const companionHref =
@@ -72,10 +85,17 @@ export function ServerCard({
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase",
                 isOnline
                   ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  : isBooting
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
               )}
             >
-              <span className={cn("h-1.5 w-1.5 rounded-full", isOnline ? "bg-emerald-500" : "bg-slate-400")} />
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  isOnline ? "bg-emerald-500" : isBooting ? "animate-pulse bg-amber-500" : "bg-slate-400"
+                )}
+              />
               {srv.status}
             </span>
             <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -108,6 +128,12 @@ export function ServerCard({
           </button>
           <button type="button" title="Docker Compose YAML" onClick={() => onCompose(srv)} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300">
             <Code2 className="h-4 w-4" />
+          </button>
+          <button type="button" title="Clone server" onClick={() => onClone(srv)} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300">
+            <Copy className="h-4 w-4" />
+          </button>
+          <button type="button" title="Export JSON config" onClick={() => onExportJson(srv)} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300">
+            <ArrowDownCircle className="h-4 w-4" />
           </button>
           <button type="button" disabled={busy} title="Delete" onClick={() => onDelete(srv)} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:border-rose-400 hover:text-rose-500 dark:border-slate-700 dark:text-slate-400">
             <Trash2 className="h-4 w-4" />
@@ -159,6 +185,19 @@ export function ServerCard({
         <span>{srv.pinAwake ? "Pinned Awake" : `Auto-sleep: ${srv.idleTimeoutMinutes}m`}</span>
       </div>
 
+      {stats && isActive ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-3 rounded-xl bg-emerald-500/8 px-3 py-1.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1">
+            <Activity className="h-3 w-3" />
+            CPU {stats.cpuPct}%
+          </span>
+          <span>
+            RAM {(stats.memUsageMb / 1024).toFixed(2)} / {(stats.memLimitMb / 1024).toFixed(1)} GB
+          </span>
+          {stats.uptime ? <span className="text-slate-500 dark:text-slate-400">{stats.uptime}</span> : null}
+        </div>
+      ) : null}
+
       {srv.mods.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {srv.mods.slice(0, 5).map((m) => (
@@ -173,7 +212,7 @@ export function ServerCard({
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-4 dark:border-slate-800/80">
-        {!isOnline ? (
+        {!isActive ? (
           <button type="button" disabled={busy} onClick={() => onAction(srv.id, "start")} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50">
             <Play className="h-3.5 w-3.5" />
             <span>Start Server</span>
@@ -194,6 +233,17 @@ export function ServerCard({
         <button
           type="button"
           disabled={busy}
+          onClick={() => onUpdateImage(srv)}
+          title="Pull latest Docker image & recreate (with pre-update backup)"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300 disabled:opacity-50"
+        >
+          <ArrowDownCircle className="h-3.5 w-3.5" />
+          <span>Update</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busy}
           onClick={() => onAction(srv.id, srv.pinAwake ? "unpin" : "pin")}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition",
@@ -210,6 +260,13 @@ export function ServerCard({
           <Share2 className="h-3.5 w-3.5" />
           <span>{copiedId === `guide-${srv.id}` ? "Copied" : "Share"}</span>
         </button>
+
+        {steamConnectUrl && isOnline ? (
+          <a href={steamConnectUrl} className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
+            <Play className="h-3 w-3" />
+            <span>Steam Join</span>
+          </a>
+        ) : null}
 
         {companionHref && srv.companionLabel ? (
           <a href={companionHref} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300">

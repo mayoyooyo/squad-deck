@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   ADMIN_COOKIE_NAME,
+  assertSameOrigin,
   checkPinRateLimit,
   clearPinFailures,
   getClientKey,
@@ -26,6 +27,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const csrfError = assertSameOrigin(req);
+  if (csrfError) return csrfError;
   if (!isAdminPinConfigured()) {
     return NextResponse.json(
       {

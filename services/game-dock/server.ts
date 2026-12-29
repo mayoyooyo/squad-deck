@@ -13,7 +13,7 @@ import { connect } from "node:net";
 import { cpus, freemem, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
 
-const VERSION = "0.5.0";
+const VERSION = "0.9.0";
 const PORT = Math.max(1, Number(process.env.PORT || 4090));
 const AGENT_TOKEN = (process.env.GAME_DOCK_AGENT_TOKEN || "").trim();
 const DATA_ROOT = resolve(process.env.GAME_DOCK_DATA_ROOT || "/srv/squad-deck");
@@ -29,9 +29,64 @@ const BACKUP_INTERVAL_MS = Math.max(
   60_000,
   Number(process.env.GAME_DOCK_BACKUP_INTERVAL_MS || 24 * 60 * 60 * 1000)
 );
+const BACKUP_HOUR_RAW = (process.env.GAME_DOCK_BACKUP_HOUR || "").trim();
+const BACKUP_HOUR =
+  BACKUP_HOUR_RAW !== "" && Number.isInteger(Number(BACKUP_HOUR_RAW))
+    ? Math.min(23, Math.max(0, Number(BACKUP_HOUR_RAW)))
+    : null;
 const STATUS_CACHE_TTL_MS = 10_000;
+const STATS_CACHE_TTL_MS = 10_000;
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9-]{0,48}$/;
 const SAFE_BACKUP_NAME_RE = /^[a-z0-9][a-z0-9-]*-\d{4}-\d{2}-\d{2}T[\d-]+Z\.tar\.gz$/;
+
+interface ContainerStats {
+  cpuPct: number;
+  memUsageMb: number;
+  memLimitMb: number;
+  uptime: string;
+}
+const statsCache = new Map<string, { stats: ContainerStats | null; checkedAt: number }>();
+
+function parseMemToMb(raw: string): number {
+  const m = raw.trim().match(/^([\d.]+)\s*([KMGT]?i?B)$/i);
+  if (!m) return 0;
+  const val = Number(m[1]);
+  const unit = m[2].toLowerCase();
+  if (unit.startsWith("t")) return val * 1024 * 1024;
+  if (unit.startsWith("g")) return val * 1024;
+  if (unit.startsWith("k")) return val / 1024;
+  if (unit === "b") return val / (1024 * 1024);
+  return val;
+}
+
+async function getContainerStats(id: string): Promise<ContainerStats | null> {
+  const cached = statsCache.get(id);
+  if (cached && Date.now() - cached.checkedAt < STATS_CACHE_TTL_MS) return cached.stats;
+  const containerName = `sd-${id}`;
+  const res = await runCmd([
+    "docker",
+    "stats",
+    "--no-stream",
+    "--format",
+    "{{.CPUPerc}}|{{.MemUsage}}",
+    containerName,
+  ]);
+  if (!res.ok || !res.stdout.trim()) {
+    statsCache.set(id, { stats: null, checkedAt: Date.now() });
+    return null;
+  }
+  const [cpuRaw = "0%", memRaw = "0MiB / 0MiB"] = res.stdout.trim().split("|");
+  const [usedRaw = "0MiB", limitRaw = "0MiB"] = memRaw.split("/");
+  const psRes = await runCmd(["docker", "ps", "--filter", `name=^/${containerName}$`, "--format", "{{.Status}}"]);
+  const stats: ContainerStats = {
+    cpuPct: Math.round((Number(cpuRaw.replace("%", "")) || 0) * 10) / 10,
+    memUsageMb: Math.round(parseMemToMb(usedRaw)),
+    memLimitMb: Math.round(parseMemToMb(limitRaw)),
+    uptime: psRes.ok ? psRes.stdout.trim() : "",
+  };
+  statsCache.set(id, { stats, checkedAt: Date.now() });
+  return stats;
+}
 
 mkdirSync(SERVERS_ROOT, { recursive: true });
 mkdirSync(BACKUP_ROOT, { recursive: true });
@@ -403,7 +458,8 @@ async function runMaintenanceCycle(): Promise<void> {
       const meta = loadMeta(id);
       if (!meta) continue;
 
-      if (meta.autoBackup && now - (meta.lastBackupAt || 0) >= BACKUP_INTERVAL_MS) {
+      const inBackupWindow = BACKUP_HOUR === null || new Date(now).getHours() === BACKUP_HOUR;
+      if (meta.autoBackup && inBackupWindow && now - (meta.lastBackupAt || 0) >= BACKUP_INTERVAL_MS) {
         const dataDir = join(getServerDir(id), "srv-data", id);
         if (existsSync(dataDir)) {
           await withServerLock(id, async () => {
@@ -462,12 +518,44 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
+const MIN_FREE_DISK_MB = Math.max(
+  0,
+  Number(process.env.GAME_DOCK_MIN_FREE_DISK_MB || 512)
+);
+
+async function getFreeDiskMb(dir: string): Promise<number | null> {
+  const res = await runCmd(["df", "-k", dir]);
+  if (!res.ok) return null;
+  const lines = res.stdout.trim().split("\n");
+  if (lines.length < 2) return null;
+  const cols = lines[1].trim().split(/\s+/);
+  const availKb = Number(cols[3]);
+  return Number.isFinite(availKb) ? Math.round(availKb / 1024) : null;
+}
+
+async function getCrashInfo(id: string): Promise<{ oomKilled: boolean; exitCode: number; error: string } | null> {
+  const res = await runCmd([
+    "docker",
+    "inspect",
+    "--format",
+    "{{.State.OOMKilled}}|{{.State.ExitCode}}|{{.State.Error}}",
+    `sd-${id}`,
+  ]);
+  if (!res.ok || !res.stdout.trim()) return null;
+  const [oomRaw = "false", exitRaw = "0", errRaw = ""] = res.stdout.trim().split("|");
+  const exitCode = Number(exitRaw) || 0;
+  const oomKilled = oomRaw.toLowerCase() === "true";
+  if (!oomKilled && exitCode === 0 && !errRaw) return null;
+  return { oomKilled, exitCode, error: errRaw };
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
   if (req.method === "GET" && path === "/health") {
     const mem = getHostMemoryMb();
+    const freeDiskMb = await getFreeDiskMb(DATA_ROOT);
     const dockerCheck = await runCmd([
       "docker",
       "version",
@@ -483,6 +571,7 @@ async function handleRequest(req: Request): Promise<Response> {
       hostDataRoot: HOST_DATA_ROOT || null,
       hostRamMb: mem.hostRamMb,
       availableRamMb: mem.availableRamMb,
+      freeDiskMb,
       cpuCores: cpus().length,
       dockerAvailable: dockerCheck.ok,
       dockerVersion: dockerCheck.ok ? dockerCheck.stdout : undefined,
@@ -551,10 +640,11 @@ async function handleRequest(req: Request): Promise<Response> {
     );
   }
 
-  const match = path.match(/^\/api\/servers\/([a-z0-9-]+)(?:\/([a-z]+))?$/);
+  const match = path.match(/^\/api\/servers\/([a-z0-9-]+)(?:\/([a-z]+)(?:\/([a-zA-Z0-9._-]+))?)?$/);
   if (!match) return json({ error: "Not found" }, 404);
   const serverId = match[1];
   const sub = match[2] || "";
+  const arg = match[3] || "";
 
   let dir: string;
   try {
@@ -563,6 +653,51 @@ async function handleRequest(req: Request): Promise<Response> {
     return json({ error: (err as Error).message }, 400);
   }
   const composeFile = join(dir, "compose.yml");
+
+  if (req.method === "GET" && sub === "logs" && arg === "stream") {
+    if (!existsSync(composeFile)) return json({ error: "No compose.yml" }, 404);
+    const enc = new TextEncoder();
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stream = new ReadableStream({
+      async start(controller) {
+        const push = async () => {
+          const logs = await runCmd(
+            ["docker", "compose", "-f", composeFile, "logs", "--no-color", "--tail", "200"],
+            dir
+          );
+          const lines = (logs.stdout || logs.stderr || "").split("\n").filter(Boolean);
+          try {
+            controller.enqueue(enc.encode(`data: ${JSON.stringify({ lines, mode: "live_agent" })}\n\n`));
+          } catch {
+            if (timer) clearInterval(timer);
+          }
+        };
+        await push();
+        timer = setInterval(() => {
+          push().catch(() => {});
+        }, 3000);
+        req.signal.addEventListener("abort", () => {
+          if (timer) clearInterval(timer);
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
+        });
+      },
+      cancel() {
+        if (timer) clearInterval(timer);
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  }
 
   if (req.method === "PATCH" && !sub) {
     const spec = (await req.json()) as {
@@ -621,11 +756,71 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "GET" && sub === "status") {
     const running = await isContainerRunning(serverId, true);
     const meta = loadMeta(serverId);
+    let effectiveStatus: "online" | "booting" | "stopped" = "stopped";
+    let playerCount = 0;
+    if (running) {
+      if (meta) {
+        const players = await probePlayerCount(meta);
+        if (players !== null) {
+          effectiveStatus = "online";
+          playerCount = players;
+          meta.lastPlayerCount = players;
+          if (players > 0) meta.lastPlayerSeenAt = Date.now();
+          saveMeta(meta);
+        } else {
+          const graceMs = Math.max(1, meta.bootGraceMinutes || 5) * 60 * 1000;
+          effectiveStatus = Date.now() - (meta.bootedAt || 0) < graceMs ? "booting" : "online";
+          playerCount = meta.lastPlayerCount ?? 0;
+        }
+      } else {
+        effectiveStatus = "online";
+      }
+    }
+    const crash = !running ? await getCrashInfo(serverId) : null;
     return json({
       ok: true,
-      status: running ? "online" : "stopped",
-      playerCount: running ? meta?.lastPlayerCount ?? 0 : 0,
+      status: effectiveStatus,
+      playerCount,
+      crash,
       lastBackupAt: meta?.lastBackupAt || null,
+    });
+  }
+
+  if (req.method === "GET" && sub === "stats") {
+    const running = await isContainerRunning(serverId, true);
+    if (!running) return json({ ok: true, stats: null });
+    const stats = await getContainerStats(serverId);
+    return json({ ok: true, stats });
+  }
+
+  if (req.method === "POST" && sub === "update") {
+    const locked = await withServerLock(serverId, async () => {
+      const meta = loadMeta(serverId);
+      const dataDir = join(dir, "srv-data", serverId);
+      if (meta?.autoBackup && existsSync(dataDir)) {
+        await performBackup(serverId, meta.backupKeep || 7, "pre-update");
+      }
+      const pull = await runCmd(["docker", "compose", "-f", composeFile, "pull"], dir);
+      if (!pull.ok) return { ok: false as const, error: pull.stderr || pull.stdout || "docker compose pull failed" };
+      const wasRunning = await isContainerRunning(serverId, false);
+      if (wasRunning) {
+        const up = await runCmd(["docker", "compose", "-f", composeFile, "up", "-d"], dir);
+        if (!up.ok) return { ok: false as const, error: up.stderr || "docker compose up failed" };
+        if (meta) {
+          meta.bootedAt = Date.now();
+          saveMeta(meta);
+        }
+        statusCache.set(serverId, { running: true, checkedAt: Date.now() });
+        statsCache.delete(serverId);
+      }
+      return { ok: true as const, wasRunning };
+    });
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({
+      ok: true,
+      status: locked.wasRunning ? "booting" : "stopped",
+      message: `Updated image for ${serverId}${locked.wasRunning ? " and recreated container" : ""}.`,
     });
   }
 
@@ -634,6 +829,7 @@ async function handleRequest(req: Request): Promise<Response> {
       const up = await runCmd(["docker", "compose", "-f", composeFile, "up", "-d"], dir);
       if (!up.ok) return { ok: false as const, error: up.stderr || up.stdout || "docker compose up failed" };
       statusCache.set(serverId, { running: true, checkedAt: Date.now() });
+      statsCache.delete(serverId);
       const meta = loadMeta(serverId);
       if (meta) {
         const now = Date.now();
@@ -645,7 +841,7 @@ async function handleRequest(req: Request): Promise<Response> {
     });
     if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
     if (!locked.ok) return json({ error: locked.error }, 500);
-    return json({ ok: true, status: "online", message: `Started container ${serverId}.` });
+    return json({ ok: true, status: "booting", message: `Started container ${serverId} (booting).` });
   }
 
   if (req.method === "POST" && sub === "stop") {
@@ -726,6 +922,13 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (req.method === "POST" && sub === "backup") {
+    const freeDisk = await getFreeDiskMb(BACKUP_ROOT);
+    if (freeDisk !== null && freeDisk < MIN_FREE_DISK_MB) {
+      return json(
+        { error: `Low disk space (${freeDisk} MB free < ${MIN_FREE_DISK_MB} MB required for backup).` },
+        507
+      );
+    }
     const body = (await req.json().catch(() => ({}))) as { keep?: number };
     const keep = Math.min(30, Math.max(1, Number(body.keep || 7)));
     const locked = await withServerLock(serverId, () => performBackup(serverId, keep));
@@ -742,7 +945,7 @@ async function handleRequest(req: Request): Promise<Response> {
     });
   }
 
-  if (req.method === "GET" && sub === "backups") {
+  if (req.method === "GET" && sub === "backups" && !arg) {
     const bDir = getBackupDir(serverId);
     if (!existsSync(bDir)) return json({ ok: true, backups: [] });
     const backups = readdirSync(bDir)
@@ -753,6 +956,29 @@ async function handleRequest(req: Request): Promise<Response> {
       })
       .sort((a, b) => b.createdAt - a.createdAt);
     return json({ ok: true, backups });
+  }
+
+  if (req.method === "GET" && sub === "backups" && arg) {
+    if (!SAFE_BACKUP_NAME_RE.test(arg)) return json({ error: "Invalid backup filename" }, 400);
+    const archivePath = resolve(getBackupDir(serverId), arg);
+    if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
+    const file = readFileSync(archivePath);
+    return new Response(file, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/gzip",
+        "Content-Disposition": `attachment; filename="${arg}"`,
+        "Content-Length": String(file.byteLength),
+      },
+    });
+  }
+
+  if (req.method === "DELETE" && sub === "backups" && arg) {
+    if (!SAFE_BACKUP_NAME_RE.test(arg)) return json({ error: "Invalid backup filename" }, 400);
+    const archivePath = resolve(getBackupDir(serverId), arg);
+    if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
+    rmSync(archivePath, { force: true });
+    return json({ ok: true, deleted: arg });
   }
 
   if (req.method === "POST" && sub === "restore") {

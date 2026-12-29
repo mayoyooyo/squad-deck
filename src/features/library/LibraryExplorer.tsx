@@ -39,6 +39,7 @@ const PAGE_SIZE = 48;
 
 export function LibraryExplorer() {
   const abortRef = useRef<AbortController | null>(null);
+  const autoEnrichStopRef = useRef(false);
 
   const [games, setGames] = useState<LibraryGameItem[]>([]);
   const [stats, setStats] = useState<LibraryStats>({
@@ -60,6 +61,7 @@ export function LibraryExplorer() {
   const [hasMore, setHasMore] = useState(false);
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [enriching, setEnriching] = useState(false);
+  const [autoEnriching, setAutoEnriching] = useState(false);
 
   const [q, setQ] = useState("");
   const [source, setSource] = useState("all");
@@ -191,6 +193,40 @@ export function LibraryExplorer() {
       setEnriching(false);
     }
   };
+
+  const handleAutoEnrichToggle = async () => {
+    if (autoEnriching) {
+      autoEnrichStopRef.current = true;
+      return;
+    }
+    autoEnrichStopRef.current = false;
+    setAutoEnriching(true);
+    setEnriching(true);
+    try {
+      for (let round = 0; round < 200; round++) {
+        if (autoEnrichStopRef.current) break;
+        const res = await fetch("/api/enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ batchSize: 5 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        await Promise.all([fetchLibrary(), fetchTags()]);
+        const remaining = data.progress?.pending ?? 0;
+        if (!res.ok || remaining <= 0 || autoEnrichStopRef.current) break;
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    } finally {
+      setAutoEnriching(false);
+      setEnriching(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      autoEnrichStopRef.current = true;
+    };
+  }, []);
 
   const toggleIncludeTag = (name: string) => {
     setExcludeTags((prev) => prev.filter((t) => t !== name));
@@ -380,29 +416,54 @@ export function LibraryExplorer() {
 
       <section className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8">
         {enrichProgress.pending > 0 ? (
-          <div className="bento-card mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
-            <div className="flex items-center gap-3">
-              <RefreshCw
-                className={cn("h-4 w-4 text-indigo-500", enriching && "animate-spin")}
-              />
-              <div>
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Enrichment Queue: {enrichProgress.done} / {enrichProgress.total} enriched
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Fetching Store categories (Remote Play Together) and community tags politely.
+          <div className="bento-card mb-6 space-y-3 rounded-2xl px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <RefreshCw
+                  className={cn("h-4 w-4 text-indigo-500", enriching && "animate-spin")}
+                />
+                <div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Enrichment Queue: {enrichProgress.done} / {enrichProgress.total} enriched
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Fetching Store categories (Remote Play Together) and community tags politely.
+                  </div>
                 </div>
               </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={enriching && !autoEnriching}
+                  onClick={handleAutoEnrichToggle}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50",
+                    autoEnriching
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "border-indigo-500/35 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                  )}
+                >
+                  <span>{autoEnriching ? "Stop Auto-Enrich" : "Auto-Enrich All"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={enriching}
+                  onClick={handleEnrichBatch}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", enriching && "animate-spin")} />
+                  <span>{enriching ? "Enriching..." : "Enrich Next 5"}</span>
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              disabled={enriching}
-              onClick={handleEnrichBatch}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", enriching && "animate-spin")} />
-              <span>{enriching ? "Enriching..." : "Enrich Next 5"}</span>
-            </button>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+              <div
+                className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+                style={{
+                  width: `${enrichProgress.total > 0 ? Math.min(100, Math.round((enrichProgress.done / enrichProgress.total) * 100)) : 0}%`,
+                }}
+              />
+            </div>
           </div>
         ) : null}
 

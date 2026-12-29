@@ -83,14 +83,16 @@ Default URL: `http://localhost:3080` (health check: `/api/health`).
 | `SQUAD_DECK_TAILSCALE_IP` | `100.64.0.10` | Default Tailscale address shown on `/servers` cards |
 | `SQUAD_DECK_PUBLIC_ADDR` | — | Optional public/tunnel host shown on `/servers` cards |
 
-## Current Dedicated Server Status (`v0.5.0`)
+## Current Status (`v0.9.0` RC)
+
+> Full guides: **[User Guide (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[Debian Deploy Guide (`docs/DEPLOY_DEBIAN.md`)](./docs/DEPLOY_DEBIAN.md)** · **[Changelog](./CHANGELOG.md)**
 
 - **Shipped:**
-  - `/servers` PIN-gated control plane (`SQUAD_DECK_ADMIN_PIN`) + separate Friend Wake page (`/status`, `SQUAD_DECK_FRIEND_PIN`) with live 10s-cached container sync.
-  - 17 built-in Docker templates (accurate per-game `containerDataPath` + `resolveQueryPort()`) + Custom Docker Template UI + in-app **Modrinth live search** for Minecraft.
-  - Live `services/game-dock/` v0.5.0 sidecar with `host.docker.internal` probing, `GAME_DOCK_HOST_DATA_ROOT` bind-mount rewriting, **5-min poll / 15-min Auto-Sleep daemon** (`mc-slp` + `A2S_INFO`), daily auto-backups + **1-click restore**, per-server locking, RCON console (with TCP Source RCON fallback), and optional `--profile tunnel` (`playit.gg`).
-  - Auto-fetched **Free Games List (`/free`)** with Claim tracker, CheapShark cross-store deals button on `/discover`, and **Game Night Scheduler (`/picker`)**.
-  - Production hardening: App Router boundaries, `<GameHeaderImg>` fallbacks, versioned `/api/games` snapshot cache, security headers, Steam fetch timeouts, and automatic expired vote / rate-limit pruning.
+  - `/servers` PIN-gated control plane (`SQUAD_DECK_ADMIN_PIN`) + separate Friend Wake page (`/status`, `SQUAD_DECK_FRIEND_PIN`) with `booting` detection, 5s wake polling, `steam://connect` quick-join links, and **TH / EN** toggle.
+  - 17 built-in Docker templates + Custom Docker Template UI + **Modrinth live search**, **Mod Presets**, and **Steam Workshop Collection ID extractor** (SSRF-allowlisted).
+  - Live `services/game-dock/` v0.9.0 sidecar with `host.docker.internal` probing, `GAME_DOCK_HOST_DATA_ROOT` bind-mount rewriting, live `docker stats`, 1-click **Pull & Update Image**, low-disk pre-flight guard (`507`), `OOMKilled` crash telemetry, **5-min poll / 15-min Auto-Sleep**, daily auto-backups (`GAME_DOCK_BACKUP_HOUR`), download/delete/1-click restore, **SSE live Console stream**, and optional `--profile tunnel` (`playit.gg`) / `--profile backup` (`rclone`).
+  - **In-App Settings (`/settings`)** persisted in SQLite (`app_settings`), **Server Clone & Export/Import JSON**, **Audit Log Search & CSV Export**, WAL-safe SQLite App DB backup (`GET /api/db/backup`), versioned `schema_migrations` with automatic pre-migration snapshot.
+  - Auto-fetched **Free Games List (`/free`)** with Claim tracker, CheapShark cross-store deals on `/discover` & `/games/[appid]`, per-game Play History, **Auto-Enrich All**, PWA manifest + SVG icon, CSP & security headers, CSRF `Origin` protection, and deep `/api/health`.
 
 ### Deploying Live `game-dock` on Debian
 

@@ -190,18 +190,28 @@ CREATE TABLE IF NOT EXISTS free_game_claims (
   PRIMARY KEY (free_game_id, claimer_name)
 );
 
-CREATE TABLE IF NOT EXISTS game_nights (
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mod_presets (
   id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  appid INTEGER,
-  server_id TEXT,
-  scheduled_at INTEGER NOT NULL,
-  rsvps_json TEXT NOT NULL DEFAULT '[]',
+  catalog_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mods_json TEXT NOT NULL DEFAULT '[]',
+  join_pack_url TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_free_games_expires_at ON free_games(expires_at);
-CREATE INDEX IF NOT EXISTS idx_game_nights_scheduled_at ON game_nights(scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_mod_presets_catalog_id ON mod_presets(catalog_id);
 
 CREATE INDEX IF NOT EXISTS idx_game_tags_tag_id ON game_tags(tag_id);
 CREATE INDEX IF NOT EXISTS idx_game_tags_appid ON game_tags(appid);
@@ -215,6 +225,91 @@ CREATE INDEX IF NOT EXISTS idx_server_activity_server_id ON server_activity(serv
 CREATE INDEX IF NOT EXISTS idx_night_history_played_at ON night_history(played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vote_ballots_code ON vote_ballots(code);
 `;
+
+interface MigrationStep {
+  version: string;
+  apply: (sqlite: Database) => void;
+}
+
+const MIGRATIONS: MigrationStep[] = [
+  {
+    version: "001_initial_schema",
+    apply: (sqlite) => {
+      sqlite.exec(INIT_SQL);
+    },
+  },
+  {
+    version: "002_hosted_server_ports",
+    apply: (sqlite) => {
+      const serverCols = sqlite
+        .query("PRAGMA table_info(hosted_servers)")
+        .all() as Array<{ name: string }>;
+      const colNames = new Set(serverCols.map((c) => c.name));
+      if (!colNames.has("companion_port")) {
+        sqlite.exec("ALTER TABLE hosted_servers ADD COLUMN companion_port INTEGER;");
+      }
+      if (!colNames.has("extra_ports_json")) {
+        sqlite.exec(
+          "ALTER TABLE hosted_servers ADD COLUMN extra_ports_json TEXT NOT NULL DEFAULT '[]';"
+        );
+      }
+    },
+  },
+  {
+    version: "003_v09_settings_and_presets",
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value_json TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mod_presets (
+          id TEXT PRIMARY KEY,
+          catalog_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          mods_json TEXT NOT NULL DEFAULT '[]',
+          join_pack_url TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mod_presets_catalog_id ON mod_presets(catalog_id);
+      `);
+    },
+  },
+];
+
+function runMigrations(sqlite: Database, dbPath: string): void {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version TEXT PRIMARY KEY,
+      applied_at INTEGER NOT NULL
+    );
+  `);
+  const appliedRows = sqlite
+    .query("SELECT version FROM schema_migrations")
+    .all() as Array<{ version: string }>;
+  const applied = new Set(appliedRows.map((r) => r.version));
+  const pending = MIGRATIONS.filter((m) => !applied.has(m.version));
+  if (pending.length === 0) return;
+
+  // Automatic pre-migration snapshot if DB already contains tables/data
+  if (applied.size > 0) {
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const snapPath = `${dbPath}.pre-migrate-${stamp}.bak`.replaceAll("'", "''");
+      sqlite.exec(`VACUUM INTO '${snapPath}'`);
+    } catch {
+      // ignore snapshot failure on read-only/ephemeral paths
+    }
+  }
+
+  for (const m of pending) {
+    m.apply(sqlite);
+    sqlite
+      .query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)")
+      .run(m.version, Date.now());
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -237,24 +332,16 @@ function getDbInstance(): BunSQLiteDatabase<typeof schema> {
     sqlite.exec("PRAGMA cache_size = -16000;");
     sqlite.exec("PRAGMA temp_store = MEMORY;");
     sqlite.exec("PRAGMA foreign_keys = ON;");
-    sqlite.exec(INIT_SQL);
-    // Safe additive column migrations for pre-existing squad-deck.db files
-    const serverCols = sqlite
-      .query("PRAGMA table_info(hosted_servers)")
-      .all() as Array<{ name: string }>;
-    const colNames = new Set(serverCols.map((c) => c.name));
-    if (!colNames.has("companion_port")) {
-      sqlite.exec("ALTER TABLE hosted_servers ADD COLUMN companion_port INTEGER;");
-    }
-    if (!colNames.has("extra_ports_json")) {
-      sqlite.exec(
-        "ALTER TABLE hosted_servers ADD COLUMN extra_ports_json TEXT NOT NULL DEFAULT '[]';"
-      );
-    }
+    runMigrations(sqlite, dbPath);
     globalThis.__squadDeckSqlite = sqlite;
     globalThis.__squadDeckDrizzle = drizzle(sqlite, { schema });
   }
   return globalThis.__squadDeckDrizzle;
+}
+
+export function getSqlite(): Database {
+  getDbInstance();
+  return globalThis.__squadDeckSqlite!;
 }
 
 /**

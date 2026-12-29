@@ -1,0 +1,16 @@
+# Squad Deck reverse proxy (auto-HTTPS via Caddy)
+# Replace deck.yourdomain.com with your real domain pointing to your Debian server.
+# Note: Caddy handles Web UI / API / SSE only — game server UDP/TCP traffic uses Tailscale or playit.gg.
+
+deck.yourdomain.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3080 {
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

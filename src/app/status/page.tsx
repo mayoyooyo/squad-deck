@@ -14,6 +14,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface StatusServerItem {
@@ -35,6 +36,11 @@ interface StatusServerItem {
   publicAddr: string;
   companionPort: number | null;
   companionLabel: string | null;
+  steamConnectUrls?: {
+    tailscale: string | null;
+    lan: string | null;
+    public: string | null;
+  };
   mods: string[];
   joinPackUrl: string;
   motd: string;
@@ -42,6 +48,7 @@ interface StatusServerItem {
 }
 
 export default function StatusPage() {
+  const { t } = useI18n();
   const [servers, setServers] = useState<StatusServerItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [networkMode, setNetworkMode] = useState<"public" | "tailscale" | "lan">("public");
@@ -69,13 +76,18 @@ export default function StatusPage() {
     }
   }, []);
 
+  const hasBooting = servers.some((s) => s.status === "booting");
+
   useEffect(() => {
     loadStatus();
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") loadStatus(true);
-    }, 30000);
+    const interval = setInterval(
+      () => {
+        if (document.visibilityState === "visible") loadStatus(true);
+      },
+      hasBooting ? 5000 : 30000
+    );
     return () => clearInterval(interval);
-  }, [loadStatus]);
+  }, [loadStatus, hasBooting]);
 
   const getAddress = (s: StatusServerItem) => {
     const host =
@@ -159,11 +171,10 @@ export default function StatusPage() {
               <span>Friend Status &amp; Wake</span>
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-              Game Servers Live Status
+              {t("status.title")}
             </h1>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-              See which server is online, copy the IP or mod pack, and wake a sleeping
-              server with the Friend PIN. Servers auto-sleep after 15 min empty.
+              {t("status.subtitle")}
             </p>
           </div>
 
@@ -255,7 +266,9 @@ export default function StatusPage() {
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             {servers.map((s) => {
               const online = s.status === "online";
+              const booting = s.status === "booting";
               const addr = getAddress(s);
+              const steamConnectUrl = s.steamConnectUrls?.[networkMode] ?? null;
               return (
                 <article key={s.id} className="bento-card flex flex-col rounded-3xl p-5 shadow-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -265,16 +278,18 @@ export default function StatusPage() {
                           "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase",
                           online
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            : booting
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                         )}
                       >
                         <span
                           className={cn(
                             "h-2 w-2 rounded-full",
-                            online ? "bg-emerald-500" : "bg-slate-400"
+                            online ? "bg-emerald-500" : booting ? "animate-pulse bg-amber-500" : "bg-slate-400"
                           )}
                         />
-                        {online ? "Online" : "Sleeping / Offline"}
+                        {online ? t("status.online") : booting ? t("status.booting") : t("status.offline")}
                       </span>
                       <h2 className="mt-2 font-display text-2xl font-bold text-slate-900 dark:text-white">
                         {s.name}
@@ -345,7 +360,7 @@ export default function StatusPage() {
 
                   {/* Primary Action Row */}
                   <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                    {!online ? (
+                    {!online && !booting ? (
                       <button
                         type="button"
                         disabled={!canWake || wakingId === s.id}
@@ -355,12 +370,24 @@ export default function StatusPage() {
                         <Play className="h-4 w-4" />
                         <span>
                           {wakingId === s.id
-                            ? "Waking..."
+                            ? t("status.waking")
                             : canWake
-                              ? "Wake Server"
-                              : "Unlock PIN to Wake"}
+                              ? t("status.wake")
+                              : t("status.unlock_to_wake")}
                         </span>
                       </button>
+                    ) : online && steamConnectUrl ? (
+                      <a
+                        href={steamConnectUrl}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
+                      >
+                        <Play className="h-4 w-4" />
+                        <span>Join via Steam</span>
+                      </a>
+                    ) : booting ? (
+                      <div className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-4 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                        <span>Waiting for game port (auto-refresh 5s)...</span>
+                      </div>
                     ) : null}
 
                     <button

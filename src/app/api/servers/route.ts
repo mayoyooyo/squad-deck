@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { customTemplates, hostedServers, serverActivity, userGameMeta } from "@/db/schema";
 import {
   allocateServerPorts,
+  buildSteamConnectUrl,
   customTemplateToCatalogEntry,
   generateDockerComposeSnippet,
   generateFullStackCompose,
@@ -26,7 +27,7 @@ import {
 } from "@/lib/servers/agent-client";
 import { requireAdminAuth } from "@/lib/auth";
 import { invalidateLibraryCache } from "@/lib/cache";
-import { APP_CONFIG } from "@/lib/config";
+import { getRuntimeSettings } from "@/lib/settings";
 import { safeJsonParse } from "@/lib/utils";
 
 const ServerConfigFields = {
@@ -209,6 +210,11 @@ export async function GET(req: Request) {
         extraPorts,
         catalogName: catalog?.name ?? row.catalogId,
         companionLabel: catalog?.companionLabel ?? null,
+        steamConnectUrls: {
+          tailscale: buildSteamConnectUrl(catalog, row.tailscaleIp, row.hostPort),
+          lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
+          public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
+        },
         quickCommands: catalog?.quickCommands ?? [],
         composeSnippet,
       };
@@ -285,12 +291,13 @@ export async function POST(req: Request) {
       id = `${slugifyId(catalog.id, input.name)}-${suffix++}`;
     }
 
+    const runtime = getRuntimeSettings();
     const defaultFlavor = catalog.flavors[0];
     const flavor = input.flavor || defaultFlavor?.id || "default";
     const version = input.version || defaultFlavor?.defaultVersion || "latest";
-    const lanIp = input.lanIp || APP_CONFIG.DEFAULT_LAN_IP;
-    const tailscaleIp = input.tailscaleIp || APP_CONFIG.DEFAULT_TAILSCALE_IP;
-    const publicAddr = input.publicAddr ?? APP_CONFIG.DEFAULT_PUBLIC_ADDR;
+    const lanIp = input.lanIp || runtime.defaultLanIp;
+    const tailscaleIp = input.tailscaleIp || runtime.defaultTailscaleIp;
+    const publicAddr = input.publicAddr ?? runtime.defaultPublicAddr;
     const companionUrl =
       allocation.companionPort !== null
         ? `http://${tailscaleIp}:${allocation.companionPort}`

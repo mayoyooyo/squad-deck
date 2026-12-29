@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { I18nProvider } from "@/lib/i18n";
 import { Navbar } from "@/components/Navbar";
 import { APP_CONFIG } from "@/lib/config";
 import "./globals.css";
@@ -49,8 +50,10 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
-          <Navbar />
-          <main className="relative">{children}</main>
+          <I18nProvider>
+            <Navbar />
+            <main className="relative">{children}</main>
+          </I18nProvider>
         </ThemeProvider>
       </body>
     </html>

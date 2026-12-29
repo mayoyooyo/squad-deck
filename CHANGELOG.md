@@ -4,6 +4,53 @@ All notable changes to **Squad Deck** (`squad-deck`) are documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-29
+
+### Added
+- **Schema Migration Runner (`src/db/index.ts`):** Added `schema_migrations` version table with ordered migrations (`001_initial_schema`, `002_hosted_server_ports`, `003_v09_settings_and_presets`) and automatic pre-migration `VACUUM INTO` DB snapshot.
+- **Admin Audit Log Filter & CSV Export (`GET /api/servers/activity`):** Search/filter server activity logs and export CSV from `/servers`.
+- **Content-Security-Policy Header (`next.config.ts`):** Pragmatic CSP header protecting browser clients while allowing Google Fonts, Steam CDN images, and Three.js.
+- **Comprehensive Thai Guides (`docs/USER_GUIDE.md`, `docs/DEPLOY_DEBIAN.md`):** Full walkthrough for every page of the web app, Steam token setup, Debian deploy, Caddy HTTPS, `rclone` backup, and troubleshooting.
+- **Scale & Feature Verification (`tests/v07-v09.test.ts`):** Tests migrations, CSP header, Workshop SSRF guard & parser, settings persistence, mod presets, clone/export/import, audit CSV, per-game history filter, and 1,000-game query benchmark.
+
+## [0.8.0] - 2026-12-29
+
+### Added
+- **Debian Deployment Kit:** Added `scripts/deploy-check.sh` pre-flight check script, `deploy/Caddyfile.example` auto-HTTPS reverse proxy template, and optional `--profile backup` (`rclone`) off-box backup service in `docker-compose.yml`.
+- **`game-dock` Pre-Flight Guards & Crash Telemetry (`services/game-dock/server.ts`):**
+  - Exposes `freeDiskMb` on `/health` and blocks backups with `HTTP 507` when free disk falls below `GAME_DOCK_MIN_FREE_DISK_MB` (default `512`).
+  - Inspects stopped containers for `OOMKilled` / non-zero `ExitCode` via `docker inspect` in `/status`.
+- **Live Console SSE Streaming (`GET /api/servers/[id]/logs/stream`):** Real-time Server-Sent Events stream from `game-dock` (with automatic 3s polling fallback).
+- **Server Clone & Config JSON Export/Import (`GET /api/servers/[id]/export`, `POST /api/servers/import`):** Portable non-secret JSON blueprints (passwords stripped) with automatic fresh port allocation on clone/import.
+
+## [0.7.0] - 2026-12-29
+
+### Added
+- **In-App Settings Control Center (`/settings`, `GET/PATCH /api/app-settings`):** SQLite `app_settings` table for default LAN/Tailscale/Public address, Host RAM Guard, and default idle timeout without editing `.env`.
+- **Game Detail Upgrades (`/games/[appid]`):** Added inline CheapShark **Check Deal** button and per-game **Play History** (`GET /api/history?appid=...`).
+- **Mod Presets & Steam Workshop Collection Parser (`/api/servers/mods/presets`, `/api/servers/mods/workshop-parse`):** Save/apply reusable mod lists and extract Workshop IDs safely from `steamcommunity.com` collection URLs (SSRF-allowlisted).
+- **Lightweight TH / EN Toggle (`src/lib/i18n.tsx`, `Navbar.tsx`):** Switch friend-facing navigation and `/status` UI between Thai and English (`localStorage`).
+
+### Removed
+- Removed **Game Night Scheduler & RSVP** (`GameNightScheduler.tsx`, `/api/schedule*`) per scope refinement.
+
+## [0.6.0] - 2026-12-29
+
+### Added
+- **Live Container Stats (`GET /api/servers/[id]/stats`, `game-dock /stats`):** Displays live CPU %, RAM usage/limit, and container uptime on active `/servers` cards (10s cached).
+- **1-Click Pull & Update Image (`action: "update"`, `game-dock /update`):** Creates a `pre-update` backup when enabled, runs `docker compose pull`, and recreates running containers safely under `withServerLock`.
+- **Backup Download & Delete (`GET/DELETE /api/servers/[id]/backup/[filename]`):** Download `.tar.gz` archives to your computer or delete old snapshots with in-page confirmation.
+- **SQLite App DB Backup (`GET /api/db/backup`):** Admin PIN-gated, WAL-safe `VACUUM INTO` snapshot download (`Backup DB` button on `/servers`).
+- **Live Console Auto-Tail, Search & Download:** Added 3s auto-refresh toggle, client-side log filter, copy, and `.log` download inside the Console modal.
+- **`steam://connect` Quick-Join & Booting State (`/status` & `/servers`):** Generates direct Steam connect links for Source/A2S games (Valheim, L4D2, CS2, ARK, Rust, Barotrauma, 7DTD), reports `booting` until the game port responds, and auto-polls `/status` every 5s while booting.
+- **PWA Manifest & Icon (`src/app/manifest.ts`, `src/app/icon.svg`):** Makes Squad Deck installable on mobile/desktop home screens.
+- **Auto-Enrich Queue Runner (`/`):** One-click `Auto-Enrich All` runner with polite 1.2s delay, progress bar, and stop button.
+- **Security & Reliability:**
+  - Deep `GET /api/health` verifying SQLite (`SELECT 1`) and cached `game-dock` reachability.
+  - CSRF `assertSameOrigin()` check wired into `requireAdminAuth()` (mutating methods), `/api/auth/admin`, `/api/auth/friend`, and `/api/status/[id]/wake`.
+  - Optional `GAME_DOCK_BACKUP_HOUR` (0–23) schedule window in `docker-compose.yml` & `game-dock`.
+  - Automated live HTTP integration test for `services/game-dock/server.ts` in `tests/v06-features.test.ts`.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

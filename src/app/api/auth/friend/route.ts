@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  assertSameOrigin,
   checkPinRateLimit,
   clearPinFailures,
   FRIEND_COOKIE_NAME,
@@ -27,6 +28,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const csrfError = assertSameOrigin(req);
+  if (csrfError) return csrfError;
   if (!isFriendPinConfigured()) {
     return NextResponse.json(
       {

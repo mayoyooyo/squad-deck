@@ -4,33 +4,39 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
-  Archive,
-  Check,
   Code2,
-  Copy,
+  Database,
   Download,
   Lock,
   Plus,
-  RotateCcw,
-  Send,
   Server,
   ShieldCheck,
-  Trash2,
   Wifi,
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
 import { ServerFormModal, type ServerFormValues } from "./ServerFormModal";
+import {
+  BackupsModal,
+  ComposeYamlModal,
+  ConfirmDialogModal,
+  ConsoleModal,
+  CustomTemplateModal,
+  DeleteConfirmModal,
+  type BackupModalState,
+  type ComposeModalState,
+  type ConfirmDialogState,
+  type ConsoleModalState,
+} from "./ServerModals";
 import type {
   ActivityEntry,
   AgentHealthInfo,
   AuthState,
-  BackupEntry,
   CatalogEntry,
+  ContainerStatsInfo,
   HostBudget,
   HostedServerItem,
 } from "./types";
@@ -41,6 +47,7 @@ export function ServersWorkspace() {
 
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [servers, setServers] = useState<HostedServerItem[]>([]);
+  const [statsById, setStatsById] = useState<Record<string, ContainerStatsInfo | null>>({});
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [stackCompose, setStackCompose] = useState("");
   const [agentMode, setAgentMode] = useState<"live_agent" | "local_preview">("local_preview");
@@ -76,37 +83,14 @@ export function ServersWorkspace() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [composeModal, setComposeModal] = useState<{
-    title: string;
-    subtitle: string;
-    filename: string;
-    yaml: string;
-  } | null>(null);
+  const [composeModal, setComposeModal] = useState<ComposeModalState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HostedServerItem | null>(null);
-  const [confirmDialog, setConfirmDialog] = useState<{
-    title: string;
-    description: string;
-    confirmLabel: string;
-    variant: "warning" | "danger";
-    onConfirm: () => Promise<void>;
-  } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [consoleModal, setConsoleModal] = useState<{
-    server: HostedServerItem;
-    mode: string;
-    lines: string[];
-    loading: boolean;
-    commandInput: string;
-    sending: boolean;
-  } | null>(null);
-  const [backupModal, setBackupModal] = useState<{
-    server: HostedServerItem;
-    backups: BackupEntry[];
-    loading: boolean;
-    creating: boolean;
-    restoring: string | null;
-    detail?: string;
-  } | null>(null);
+  const [activityFilter, setActivityFilter] = useState("");
+  const [importingConfig, setImportingConfig] = useState(false);
+  const [consoleModal, setConsoleModal] = useState<ConsoleModalState | null>(null);
+  const [backupModal, setBackupModal] = useState<BackupModalState | null>(null);
   const [showCustomTemplate, setShowCustomTemplate] = useState(false);
   const [tplName, setTplName] = useState("");
   const [tplAppId, setTplAppId] = useState("");
@@ -151,12 +135,32 @@ export function ServersWorkspace() {
       }
       if (!srvRes.ok) return;
       const srvData = await srvRes.json();
-      setServers(srvData.servers || []);
+      const list: HostedServerItem[] = srvData.servers || [];
+      setServers(list);
       setActivity(srvData.activity || []);
       setStackCompose(srvData.stackComposeSnippet || "");
       if (srvData.agentMode) setAgentMode(srvData.agentMode);
       if (srvData.agentHealth) setAgentHealth(srvData.agentHealth);
       if (srvData.hostBudget) setHostBudget(srvData.hostBudget);
+      if (srvData.agentMode === "live_agent" && srvData.agentHealth?.reachable) {
+        const active = list.filter((s) => s.status === "online" || s.status === "booting");
+        if (active.length > 0) {
+          Promise.all(
+            active.map(async (s) => {
+              const r = await fetch(`/api/servers/${encodeURIComponent(s.id)}/stats`);
+              if (!r.ok) return [s.id, null] as const;
+              const d = await r.json().catch(() => ({}));
+              return [s.id, (d.stats as ContainerStatsInfo | null) ?? null] as const;
+            })
+          ).then((entries) => {
+            setStatsById((prev) => {
+              const next = { ...prev };
+              for (const [k, v] of entries) next[k] = v;
+              return next;
+            });
+          });
+        }
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -294,7 +298,7 @@ export function ServersWorkspace() {
 
   const handleAction = async (
     id: string,
-    action: "start" | "stop" | "restart" | "pin" | "unpin" | "delete"
+    action: "start" | "stop" | "restart" | "pin" | "unpin" | "update" | "delete"
   ) => {
     setBusyId(id);
     setBanner(null);
@@ -317,13 +321,156 @@ export function ServersWorkspace() {
     }
   };
 
-  const openConsole = async (srv: HostedServerItem) => {
-    setConsoleModal({ server: srv, mode: agentMode, lines: [], loading: true, commandInput: "", sending: false });
-    const res = await fetch(`/api/servers/${encodeURIComponent(srv.id)}/logs?tail=150`);
+  const promptUpdateImage = (srv: HostedServerItem) => {
+    setConfirmDialog({
+      title: `Update Docker image for "${srv.name}"?`,
+      description:
+        "Runs a pre-update backup (if enabled), pulls the latest image, and recreates the container if currently running.",
+      confirmLabel: "Pull & Update",
+      variant: "warning",
+      onConfirm: () => handleAction(srv.id, "update"),
+    });
+  };
+
+  const refreshConsoleLogs = useCallback(async (serverId: string) => {
+    const res = await fetch(`/api/servers/${encodeURIComponent(serverId)}/logs?tail=200`);
     const data = await res.json().catch(() => ({}));
     setConsoleModal((prev) =>
-      prev ? { ...prev, mode: data.mode || agentMode, lines: data.lines || [], loading: false } : null
+      prev && prev.server.id === serverId
+        ? { ...prev, mode: data.mode || prev.mode, lines: data.lines || [], loading: false }
+        : prev
     );
+  }, []);
+
+  const openConsole = async (srv: HostedServerItem) => {
+    setConsoleModal({
+      server: srv,
+      mode: agentMode,
+      lines: [],
+      loading: true,
+      commandInput: "",
+      sending: false,
+      autoTail: false,
+      filter: "",
+    });
+    await refreshConsoleLogs(srv.id);
+  };
+
+  useEffect(() => {
+    if (!consoleModal?.autoTail) return;
+    const targetId = consoleModal.server.id;
+    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+    let es: EventSource | null = null;
+
+    if (agentMode === "live_agent" && typeof EventSource !== "undefined") {
+      es = new EventSource(`/api/servers/${encodeURIComponent(targetId)}/logs/stream`);
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data) as { lines?: string[]; mode?: string };
+          if (Array.isArray(data.lines)) {
+            setConsoleModal((prev) =>
+              prev && prev.server.id === targetId
+                ? { ...prev, lines: data.lines!, mode: data.mode || prev.mode, loading: false }
+                : prev
+            );
+          }
+        } catch {
+          // ignore malformed SSE packet
+        }
+      };
+      es.onerror = () => {
+        es?.close();
+        if (!fallbackTimer) {
+          fallbackTimer = setInterval(() => {
+            if (document.visibilityState === "visible") refreshConsoleLogs(targetId);
+          }, 3000);
+        }
+      };
+    } else {
+      fallbackTimer = setInterval(() => {
+        if (document.visibilityState === "visible") refreshConsoleLogs(targetId);
+      }, 3000);
+    }
+
+    return () => {
+      es?.close();
+      if (fallbackTimer) clearInterval(fallbackTimer);
+    };
+  }, [consoleModal?.autoTail, consoleModal?.server.id, agentMode, refreshConsoleLogs]);
+
+  const handleExportJson = (srv: HostedServerItem) => {
+    window.location.href = `/api/servers/${encodeURIComponent(srv.id)}/export`;
+  };
+
+  const handleCloneServer = async (srv: HostedServerItem) => {
+    setBusyId(srv.id);
+    try {
+      const res = await fetch("/api/servers/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: "squad-deck-server-v1",
+          server: {
+            catalogId: srv.catalogId,
+            name: `${srv.name} Copy`.slice(0, 60),
+            flavor: srv.flavor,
+            version: srv.version,
+            ramLimitMb: srv.ramLimitMb,
+            cpuLimit: srv.cpuLimit,
+            idleTimeoutMinutes: srv.idleTimeoutMinutes,
+            maxPlayers: srv.maxPlayers,
+            mods: srv.mods,
+            config: srv.config,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBanner({ type: "error", text: data.error || "Failed to clone server" });
+        return;
+      }
+      setBanner({ type: "success", text: `Cloned "${srv.name}" onto port ${data.hostPort}.` });
+      await loadAll();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImportingConfig(true);
+    try {
+      const text = await file.text();
+      const res = await fetch("/api/servers/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: text,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBanner({ type: "error", text: data.error || "Invalid server config JSON" });
+        return;
+      }
+      setBanner({ type: "success", text: `Imported server onto port ${data.hostPort}.` });
+      await loadAll();
+    } catch {
+      setBanner({ type: "error", text: "Failed to read JSON file." });
+    } finally {
+      setImportingConfig(false);
+    }
+  };
+
+  const downloadConsoleLog = () => {
+    if (!consoleModal) return;
+    const blob = new Blob([consoleModal.lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${consoleModal.server.id}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const sendCommand = async (cmdOverride?: string) => {
@@ -350,12 +497,41 @@ export function ServersWorkspace() {
   };
 
   const openBackups = async (srv: HostedServerItem) => {
-    setBackupModal({ server: srv, backups: [], loading: true, creating: false, restoring: null });
+    setBackupModal({ server: srv, backups: [], loading: true, creating: false, restoring: null, deleting: null });
     const res = await fetch(`/api/servers/${encodeURIComponent(srv.id)}/backup`);
     const data = await res.json().catch(() => ({}));
     setBackupModal((prev) =>
       prev ? { ...prev, backups: data.backups || [], detail: data.detail, loading: false } : null
     );
+  };
+
+  const deleteBackup = (filename: string) => {
+    if (!backupModal) return;
+    const targetServer = backupModal.server;
+    setConfirmDialog({
+      title: `Delete backup archive?`,
+      description: `Permanently delete ${filename} for "${targetServer.name}"?`,
+      confirmLabel: "Delete Backup",
+      variant: "danger",
+      onConfirm: async () => {
+        setBackupModal((prev) => (prev ? { ...prev, deleting: filename } : null));
+        const res = await fetch(
+          `/api/servers/${encodeURIComponent(targetServer.id)}/backup/${encodeURIComponent(filename)}`,
+          { method: "DELETE" }
+        );
+        const data = await res.json().catch(() => ({}));
+        setBackupModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                deleting: null,
+                detail: res.ok ? data.detail : data.error,
+                backups: res.ok ? prev.backups.filter((b) => b.filename !== filename) : prev.backups,
+              }
+            : null
+        );
+      },
+    });
   };
 
   const createBackup = async () => {
@@ -464,7 +640,7 @@ export function ServersWorkspace() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
               <Server className="h-3.5 w-3.5" />
-              <span>Dedicated Server Control Plane · v0.5.0</span>
+              <span>Dedicated Server Control Plane · v0.9.0</span>
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
               Home Server Deck
@@ -473,6 +649,18 @@ export function ServersWorkspace() {
 
           {!isLocked ? (
             <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="/api/db/backup"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white/85 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
+              >
+                <Database className="h-3.5 w-3.5" />
+                <span>Backup DB</span>
+              </a>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white/85 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100">
+                <Download className="h-3.5 w-3.5 rotate-180" />
+                <span>{importingConfig ? "Importing..." : "Import JSON"}</span>
+                <input type="file" accept="application/json" onChange={handleImportJsonFile} className="hidden" />
+              </label>
               {servers.length > 0 ? (
                 <button
                   type="button"
@@ -598,12 +786,14 @@ export function ServersWorkspace() {
                     <ServerCard
                       key={srv.id}
                       server={srv}
+                      stats={statsById[srv.id]}
                       networkMode={networkMode}
                       busy={busyId === srv.id}
                       copiedId={copiedId}
                       onCopy={copyText}
                       onCopyGuide={copyFriendGuide}
                       onAction={handleAction}
+                      onUpdateImage={promptUpdateImage}
                       onEdit={(s) => {
                         setEditingServer(s);
                         setFormError(null);
@@ -619,6 +809,8 @@ export function ServersWorkspace() {
                           yaml: s.composeSnippet,
                         })
                       }
+                      onExportJson={handleExportJson}
+                      onClone={handleCloneServer}
                       onDelete={setDeleteTarget}
                     />
                   ))}
@@ -643,9 +835,37 @@ export function ServersWorkspace() {
 
             {activity.length > 0 ? (
               <div className="bento-card mt-10 rounded-3xl p-5">
-                <h2 className="font-display text-base font-bold">Recent Activity</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-base font-bold">Recent Activity &amp; Audit Log</h2>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={activityFilter}
+                      onChange={(e) => setActivityFilter(e.target.value)}
+                      placeholder="Filter server/action..."
+                      className="w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <a
+                      href={`/api/servers/activity?format=csv${activityFilter.trim() ? `&q=${encodeURIComponent(activityFilter.trim())}` : ""}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>CSV</span>
+                    </a>
+                  </div>
+                </div>
                 <div className="mt-3 space-y-2">
-                  {activity.slice(0, 10).map((act) => (
+                  {(activityFilter.trim()
+                    ? activity.filter(
+                        (a) =>
+                          a.serverId.toLowerCase().includes(activityFilter.trim().toLowerCase()) ||
+                          a.action.toLowerCase().includes(activityFilter.trim().toLowerCase()) ||
+                          a.detail.toLowerCase().includes(activityFilter.trim().toLowerCase())
+                      )
+                    : activity
+                  )
+                    .slice(0, 15)
+                    .map((act) => (
                     <div key={act.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/80 px-3.5 py-2 text-xs dark:bg-slate-900/60">
                       <div className="flex items-center gap-2">
                         <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">{act.action}</span>
@@ -675,175 +895,96 @@ export function ServersWorkspace() {
       ) : null}
 
       {deleteTarget ? (
-        <div role="dialog" aria-modal="true" onClick={() => setDeleteTarget(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-md rounded-3xl p-6 shadow-2xl">
-            <h2 className="font-display text-lg font-bold">Delete &quot;{deleteTarget.name}&quot;?</h2>
-            <p className="mt-2 text-xs text-slate-500">World saves on disk are preserved by default.</p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700">Cancel</button>
-              <button type="button" disabled={busyId === deleteTarget.id} onClick={() => handleAction(deleteTarget.id, "delete")} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white">
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Confirm Delete</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteConfirmModal
+          target={deleteTarget}
+          busy={busyId === deleteTarget.id}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => handleAction(deleteTarget.id, "delete")}
+        />
       ) : null}
 
       {composeModal ? (
-        <div role="dialog" aria-modal="true" onClick={() => setComposeModal(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-2xl rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-display text-lg font-bold">{composeModal.title}</h2>
-                <p className="text-xs text-slate-500">{composeModal.subtitle}</p>
-              </div>
-              <button type="button" onClick={() => setComposeModal(null)}><X className="h-5 w-5" /></button>
-            </div>
-            <pre className="mt-4 max-h-96 overflow-auto rounded-2xl bg-slate-950 p-4 font-mono text-xs text-emerald-300">{composeModal.yaml}</pre>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => downloadYaml(composeModal.filename, composeModal.yaml)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold dark:border-slate-700">
-                <Download className="h-3.5 w-3.5" />
-                <span>Download .yml</span>
-              </button>
-              <button type="button" onClick={() => copyText("compose-modal", composeModal.yaml)} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white">
-                {copiedId === "compose-modal" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedId === "compose-modal" ? "Copied" : "Copy YAML"}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ComposeYamlModal
+          modal={composeModal}
+          copied={copiedId === "compose-modal"}
+          onClose={() => setComposeModal(null)}
+          onDownload={() => downloadYaml(composeModal.filename, composeModal.yaml)}
+          onCopy={() => copyText("compose-modal", composeModal.yaml)}
+        />
       ) : null}
 
       {consoleModal ? (
-        <div role="dialog" aria-modal="true" onClick={() => setConsoleModal(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-3xl rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Console &amp; Logs — {consoleModal.server.name}</h2>
-              <button type="button" onClick={() => setConsoleModal(null)}><X className="h-5 w-5" /></button>
-            </div>
-            <pre className="mt-4 max-h-72 overflow-auto rounded-2xl bg-slate-950 p-4 font-mono text-xs text-slate-200">
-              {consoleModal.loading ? "Loading..." : consoleModal.lines.join("\n") || "(empty)"}
-            </pre>
-            {consoleModal.server.quickCommands.length > 0 ? (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {consoleModal.server.quickCommands.map((qc) => (
-                  <button key={qc.command} type="button" disabled={consoleModal.sending} onClick={() => sendCommand(qc.command)} className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                    {qc.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <form onSubmit={(e) => { e.preventDefault(); sendCommand(); }} className="mt-3 flex gap-2">
-              <input type="text" value={consoleModal.commandInput} onChange={(e) => setConsoleModal((p) => (p ? { ...p, commandInput: e.target.value } : null))} placeholder="Send RCON command..." className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-              <button type="submit" disabled={consoleModal.sending || !consoleModal.commandInput.trim()} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white">
-                <Send className="h-3.5 w-3.5" />
-                <span>Send</span>
-              </button>
-            </form>
-          </div>
-        </div>
+        <ConsoleModal
+          modal={consoleModal}
+          copied={copiedId === "console-log"}
+          onClose={() => setConsoleModal(null)}
+          onToggleAutoTail={() =>
+            setConsoleModal((p) => (p ? { ...p, autoTail: !p.autoTail } : null))
+          }
+          onCopyLogs={() => copyText("console-log", consoleModal.lines.join("\n"))}
+          onDownloadLogs={downloadConsoleLog}
+          onFilterChange={(filter) =>
+            setConsoleModal((p) => (p ? { ...p, filter } : null))
+          }
+          onCommandInputChange={(commandInput) =>
+            setConsoleModal((p) => (p ? { ...p, commandInput } : null))
+          }
+          onSendCommand={sendCommand}
+        />
       ) : null}
 
       {backupModal ? (
-        <div role="dialog" aria-modal="true" onClick={() => setBackupModal(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-xl rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Backups — {backupModal.server.name}</h2>
-              <button type="button" onClick={() => setBackupModal(null)}><X className="h-5 w-5" /></button>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-500">{backupModal.detail || "Daily auto-backup + manual snapshots."}</span>
-              <button type="button" disabled={backupModal.creating} onClick={createBackup} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950">
-                <Archive className="h-3.5 w-3.5" />
-                <span>{backupModal.creating ? "Backing up..." : "Create Backup"}</span>
-              </button>
-            </div>
-            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
-              {backupModal.loading ? (
-                <p className="text-xs text-slate-500">Loading...</p>
-              ) : backupModal.backups.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700">No backups yet.</p>
-              ) : (
-                backupModal.backups.map((b) => (
-                  <div key={b.filename} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3.5 py-2 font-mono text-xs dark:bg-slate-900/70">
-                    <span className="truncate">{b.filename}</span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[11px] text-slate-500">{Math.round(b.sizeBytes / 1024)} KB</span>
-                      <button type="button" disabled={backupModal.restoring === b.filename} onClick={() => restoreBackup(b.filename)} className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Restore</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        <BackupsModal
+          modal={backupModal}
+          onClose={() => setBackupModal(null)}
+          onCreate={createBackup}
+          onRestore={restoreBackup}
+          onDelete={deleteBackup}
+        />
       ) : null}
 
       {confirmDialog ? (
-        <div role="dialog" aria-modal="true" onClick={() => !confirmBusy && setConfirmDialog(null)} className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-md rounded-3xl p-6 shadow-2xl">
-            <h2 className="font-display text-lg font-bold">{confirmDialog.title}</h2>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-300">{confirmDialog.description}</p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" disabled={confirmBusy} onClick={() => setConfirmDialog(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700">Cancel</button>
-              <button
-                type="button"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-50",
-                  confirmDialog.variant === "danger" ? "bg-rose-600 hover:bg-rose-500" : "bg-amber-600 hover:bg-amber-500"
-                )}
-              >
-                {confirmDialog.variant === "danger" ? <Trash2 className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
-                <span>{confirmBusy ? "Working..." : confirmDialog.confirmLabel}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialogModal
+          dialog={confirmDialog}
+          busy={confirmBusy}
+          onClose={() => setConfirmDialog(null)}
+          onConfirm={async () => {
+            setConfirmBusy(true);
+            try {
+              await confirmDialog.onConfirm();
+              setConfirmDialog(null);
+            } finally {
+              setConfirmBusy(false);
+            }
+          }}
+        />
       ) : null}
 
       {showCustomTemplate ? (
-        <div role="dialog" aria-modal="true" onClick={() => setShowCustomTemplate(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="bento-card w-full max-w-lg rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">Add Custom Game Template</h2>
-              <button type="button" onClick={() => setShowCustomTemplate(false)}><X className="h-5 w-5" /></button>
-            </div>
-            <form onSubmit={createCustomTemplate} className="mt-4 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <input required type="text" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Game Name" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                <input type="number" value={tplAppId} onChange={(e) => setTplAppId(e.target.value)} placeholder="Steam AppID (optional)" className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-900" />
-              </div>
-              <input required type="text" value={tplImage} onChange={(e) => setTplImage(e.target.value)} placeholder="Docker Image (e.g. owner/game-server:latest)" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-              <div className="grid gap-3 sm:grid-cols-4">
-                <input required type="number" min={1024} max={65535} value={tplPort} onChange={(e) => setTplPort(e.target.value)} placeholder="Port" className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-                <CustomSelect value={tplProtocol} onChange={(v) => setTplProtocol(v as "tcp" | "udp" | "both")} options={[{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }, { value: "both", label: "Both" }]} />
-                <input type="number" step={512} min={512} max={32768} value={tplRam} onChange={(e) => setTplRam(e.target.value)} placeholder="RAM MB" className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-                <input type="number" step={0.5} min={0.5} max={16} value={tplCpu} onChange={(e) => setTplCpu(e.target.value)} placeholder="vCPU" className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-              </div>
-              <input type="text" value={tplVersions} onChange={(e) => setTplVersions(e.target.value)} placeholder="Version presets (comma-separated)" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900" />
-              <label className="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={tplMods} onChange={(e) => setTplMods(e.target.checked)} /><span>Supports Mods</span></label>
-              {tplError ? <div className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{tplError}</div> : null}
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCustomTemplate(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700">Cancel</button>
-                <button type="submit" disabled={tplSaving} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white">{tplSaving ? "Saving..." : "Save Template"}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CustomTemplateModal
+          tplName={tplName}
+          tplAppId={tplAppId}
+          tplImage={tplImage}
+          tplPort={tplPort}
+          tplProtocol={tplProtocol}
+          tplRam={tplRam}
+          tplCpu={tplCpu}
+          tplVersions={tplVersions}
+          tplMods={tplMods}
+          tplSaving={tplSaving}
+          tplError={tplError}
+          onChangeName={setTplName}
+          onChangeAppId={setTplAppId}
+          onChangeImage={setTplImage}
+          onChangePort={setTplPort}
+          onChangeProtocol={setTplProtocol}
+          onChangeRam={setTplRam}
+          onChangeCpu={setTplCpu}
+          onChangeVersions={setTplVersions}
+          onChangeMods={setTplMods}
+          onClose={() => setShowCustomTemplate(false)}
+          onSubmit={createCustomTemplate}
+        />
       ) : null}
     </div>
   );

@@ -19,7 +19,6 @@ import {
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
 import { SpinWheel, type WheelGame } from "@/components/SpinWheel";
-import { GameNightScheduler } from "@/features/picker/GameNightScheduler";
 import { GameHeaderImg } from "@/components/ui/GameHeaderImg";
 import { RemotePlayBadge } from "@/components/ui/RemotePlayBadge";
 import { cn } from "@/lib/utils";
@@ -365,9 +364,6 @@ export default function PickerPage() {
               })}
             </div>
           </div>
-
-          {/* Game Night Scheduler */}
-          <GameNightScheduler />
 
           {/* Play History */}
           <div className="bento-card rounded-3xl p-5">

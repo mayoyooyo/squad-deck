@@ -12,7 +12,7 @@ import { requireAdminAuth } from "@/lib/auth";
 import { invalidateLibraryCache } from "@/lib/cache";
 
 const ActionSchema = z.object({
-  action: z.enum(["start", "stop", "restart", "pin", "unpin", "delete"]),
+  action: z.enum(["start", "stop", "restart", "pin", "unpin", "update", "delete"]),
 });
 
 export async function POST(

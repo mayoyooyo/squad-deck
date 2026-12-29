@@ -11,13 +11,23 @@ const LogHistorySchema = z.object({
   note: z.string().max(500).optional(),
 });
 
-export async function GET() {
-  const rows = db
-    .select()
-    .from(nightHistory)
-    .orderBy(desc(nightHistory.playedAt))
-    .limit(30)
-    .all();
+export async function GET(req: Request) {
+  const appidParam = Number(new URL(req.url).searchParams.get("appid"));
+  const rows =
+    Number.isFinite(appidParam) && appidParam > 0
+      ? db
+          .select()
+          .from(nightHistory)
+          .where(eq(nightHistory.appid, appidParam))
+          .orderBy(desc(nightHistory.playedAt))
+          .limit(30)
+          .all()
+      : db
+          .select()
+          .from(nightHistory)
+          .orderBy(desc(nightHistory.playedAt))
+          .limit(30)
+          .all();
 
   const appids = Array.from(new Set(rows.map((h) => h.appid)));
   const gameMap = new Map(

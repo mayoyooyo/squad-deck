@@ -148,7 +148,9 @@ describe("Performance & Squad Deck Rename Checks", () => {
 
   test("scoped inArray lookups work in /api/vote, /api/history, and /api/wishlist", async () => {
     // History empty then populated
-    const emptyHist = await (await getHistory()).json();
+    const emptyHist = await (
+      await getHistory(new Request("http://localhost:3000/api/history"))
+    ).json();
     expect(emptyHist.history).toHaveLength(0);
 
     await postHistory(
@@ -158,7 +160,9 @@ describe("Performance & Squad Deck Rename Checks", () => {
         body: JSON.stringify({ appid: 892970, players: ["Alex"], note: "Co-op night" }),
       })
     );
-    const histJson = (await (await getHistory()).json()) as {
+    const histJson = (await (
+      await getHistory(new Request("http://localhost:3000/api/history"))
+    ).json()) as {
       history: Array<{ appid: number; gameName: string }>;
     };
     expect(histJson.history).toHaveLength(1);

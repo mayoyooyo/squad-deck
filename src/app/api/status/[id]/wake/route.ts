@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { hostedServers, serverActivity } from "@/db/schema";
 import {
+  assertSameOrigin,
   isFriendPinConfigured,
   isRequestAdminAuthenticated,
   isRequestFriendWakeAllowed,
@@ -16,6 +17,8 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const csrfError = assertSameOrigin(req);
+  if (csrfError) return csrfError;
   const isAdmin = isRequestAdminAuthenticated(req);
   if (!isAdmin && !isRequestFriendWakeAllowed(req)) {
     return NextResponse.json(

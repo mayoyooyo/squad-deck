@@ -16,22 +16,24 @@ import {
   Sun,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useI18n, type I18nKey } from "@/lib/i18n";
 import { APP_CONFIG } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Library", icon: Library },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/free", label: "Free", icon: Gift },
-  { href: "/picker", label: "Picker", icon: Dices },
-  { href: "/status", label: "Status", icon: Activity },
-  { href: "/servers", label: "Servers", icon: Server },
-  { href: "/settings", label: "Sync", icon: Settings },
+const NAV_ITEMS: Array<{ href: string; labelKey: I18nKey; icon: typeof Library }> = [
+  { href: "/", labelKey: "nav.library", icon: Library },
+  { href: "/discover", labelKey: "nav.discover", icon: Compass },
+  { href: "/free", labelKey: "nav.free", icon: Gift },
+  { href: "/picker", labelKey: "nav.picker", icon: Dices },
+  { href: "/status", labelKey: "nav.status", icon: Activity },
+  { href: "/servers", labelKey: "nav.servers", icon: Server },
+  { href: "/settings", labelKey: "nav.sync", icon: Settings },
 ];
 
 export function Navbar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const { lang, toggleLang, t } = useI18n();
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/75 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#07090f]/75">
@@ -77,24 +79,34 @@ export function Navbar() {
                 )}
               >
                 <Icon className="h-4 w-4" />
-                <span className="hidden md:inline">{item.label}</span>
+                <span className="hidden md:inline">{t(item.labelKey)}</span>
               </Link>
             );
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Toggle Dark and Light Mode"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-amber-300"
-        >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4" />
-          ) : (
-            <Moon className="h-4 w-4" />
-          )}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-label="Toggle Thai and English language"
+            className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 px-2.5 font-mono text-xs font-bold text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300"
+          >
+            {lang === "th" ? "TH" : "EN"}
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle Dark and Light Mode"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-amber-300"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -24,12 +24,6 @@ g.__squadDeckDrizzle = undefined;
 const { db } = await import("../src/db");
 const { freeGames } = await import("../src/db/schema");
 const { POST: toggleClaim } = await import("../src/app/api/free-games/claim/route");
-const { GET: getSchedule, POST: createSchedule, DELETE: deleteSchedule } = await import(
-  "../src/app/api/schedule/route"
-);
-const { POST: rsvpSchedule } = await import(
-  "../src/app/api/schedule/[id]/rsvp/route"
-);
 
 afterAll(() => {
   g.__squadDeckSqlite?.close();
@@ -42,7 +36,7 @@ afterAll(() => {
   }
 });
 
-describe("v0.4.0 Catalog, Free Games, Deals & Scheduler", () => {
+describe("v0.4.0 Catalog, Free Games & Deals", () => {
   test("catalog removes Project Zomboid and ships 17 built-in games", () => {
     expect(getCatalogById("project-zomboid")).toBe(undefined);
     expect(getCatalogById("7-days-to-die")).not.toBe(undefined);
@@ -141,43 +135,5 @@ describe("v0.4.0 Catalog, Free Games, Deals & Scheduler", () => {
       )
     ).json()) as { claimed: boolean };
     expect(claimOff.claimed).toBe(false);
-  });
-
-  test("creates, RSVPs, lists, and deletes a scheduled game night", async () => {
-    const createRes = (await (
-      await createSchedule(
-        new Request("http://localhost:3000/api/schedule", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: "Friday Valheim",
-            scheduledAt: Date.now() + 24 * 60 * 60 * 1000,
-          }),
-        })
-      )
-    ).json()) as { id: string };
-
-    const rsvpRes = (await (
-      await rsvpSchedule(
-        new Request(`http://localhost:3000/api/schedule/${createRes.id}/rsvp`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: "Beam", status: "going" }),
-        }),
-        { params: Promise.resolve({ id: createRes.id }) }
-      )
-    ).json()) as { rsvps: Array<{ name: string; status: string }> };
-    expect(rsvpRes.rsvps).toHaveLength(1);
-    expect(rsvpRes.rsvps[0].name).toBe("Beam");
-
-    const listJson = (await (await getSchedule()).json()) as { nights: Array<{ id: string }> };
-    expect(listJson.nights.some((n) => n.id === createRes.id)).toBe(true);
-
-    const delRes = await deleteSchedule(
-      new Request(`http://localhost:3000/api/schedule?id=${createRes.id}`, {
-        method: "DELETE",
-      })
-    );
-    expect(delRes.status).toBe(200);
   });
 });

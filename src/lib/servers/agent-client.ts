@@ -1,7 +1,14 @@
 import { APP_CONFIG } from "@/lib/config";
 import type { AllocatedPortMapping } from "@/lib/servers/catalog";
 
-export type ServerAction = "start" | "stop" | "restart" | "pin" | "unpin";
+export type ServerAction = "start" | "stop" | "restart" | "pin" | "unpin" | "update";
+
+export interface ContainerStats {
+  cpuPct: number;
+  memUsageMb: number;
+  memLimitMb: number;
+  uptime: string;
+}
 
 export interface AgentResult {
   mode: "live_agent" | "local_preview";
@@ -16,6 +23,7 @@ export interface AgentHealth {
   hostRamMb: number;
   hostRamReserveMb: number;
   availableRamMb?: number;
+  freeDiskMb?: number | null;
   cpuCores?: number;
   dockerVersion?: string;
 }
@@ -91,6 +99,7 @@ export async function getAgentHealth(): Promise<AgentHealth> {
     const data = (await res.json().catch(() => ({}))) as {
       hostRamMb?: number;
       availableRamMb?: number;
+      freeDiskMb?: number | null;
       cpuCores?: number;
       dockerVersion?: string;
     };
@@ -100,6 +109,7 @@ export async function getAgentHealth(): Promise<AgentHealth> {
       hostRamMb: data.hostRamMb ?? APP_CONFIG.HOST_RAM_MB,
       hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
       availableRamMb: data.availableRamMb,
+      freeDiskMb: data.freeDiskMb ?? null,
       cpuCores: data.cpuCores,
       dockerVersion: data.dockerVersion,
     };
@@ -239,7 +249,7 @@ export async function dispatchServerAction(
 ): Promise<AgentResult> {
   if (!isLiveAgentConfigured()) {
     const nextStatus =
-      action === "start" || action === "restart"
+      action === "start" || action === "restart" || action === "update"
         ? "online"
         : action === "stop"
           ? "stopped"
@@ -258,7 +268,7 @@ export async function dispatchServerAction(
       method: "POST",
       headers: getAgentHeaders(),
       body: JSON.stringify(payload ?? {}),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(action === "update" ? 120000 : 15000),
     }
   );
 
@@ -551,5 +561,80 @@ export async function getServerStatusFromAgent(serverId: string): Promise<{
   } catch {
     return { mode: "live_agent", ok: false };
   }
+}
+
+export async function getServerStatsFromAgent(serverId: string): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  stats: ContainerStats | null;
+}> {
+  if (!isLiveAgentConfigured()) {
+    return { mode: "local_preview", ok: true, stats: null };
+  }
+  try {
+    const res = await fetch(
+      `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/stats`,
+      {
+        headers: getAgentHeaders(),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return { mode: "live_agent", ok: false, stats: null };
+    const data = (await res.json().catch(() => ({}))) as { stats?: ContainerStats | null };
+    return { mode: "live_agent", ok: true, stats: data.stats ?? null };
+  } catch {
+    return { mode: "live_agent", ok: false, stats: null };
+  }
+}
+
+export async function downloadServerBackupFromAgent(
+  serverId: string,
+  filename: string
+): Promise<{ ok: boolean; status: number; body?: ArrayBuffer; error?: string }> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Live game-dock sidecar is not configured (no archive on disk in Local Preview).",
+    };
+  }
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/backups/${encodeURIComponent(filename)}`,
+    {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(60000),
+    }
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return { ok: false, status: res.status, error: text };
+  }
+  return { ok: true, status: 200, body: await res.arrayBuffer() };
+}
+
+export async function deleteServerBackupOnAgent(
+  serverId: string,
+  filename: string
+): Promise<{ mode: "live_agent" | "local_preview"; ok: boolean; detail: string }> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      detail: `Simulated delete of "${filename}" in Local Preview mode.`,
+    };
+  }
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/backups/${encodeURIComponent(filename)}`,
+    {
+      method: "DELETE",
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return { ok: false, mode: "live_agent", detail: `Agent returned ${res.status}: ${text}` };
+  }
+  return { ok: true, mode: "live_agent", detail: `Deleted backup "${filename}".` };
 }
 

@@ -428,7 +428,7 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
     );
     expect(cmdRes.status).toBe(200);
 
-    expect(APP_CONFIG.APP_VERSION).toBe("0.5.0");
+    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
 
     // Lock clears session cookie
     const lockRes = await lockPin();

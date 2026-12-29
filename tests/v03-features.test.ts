@@ -61,8 +61,8 @@ describe("v0.3.0 Friend Wake, Custom Templates, Join Pack & Restore", () => {
   let customTplId = "";
   let serverId = "";
 
-  test("version 0.5.0 defaults idle timeout to 15m and poll to 5m", () => {
-    expect(APP_CONFIG.APP_VERSION).toBe("0.5.0");
+  test("version 0.9.0 defaults idle timeout to 15m and poll to 5m", () => {
+    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
     expect(APP_CONFIG.DEFAULT_IDLE_TIMEOUT_MINUTES).toBe(15);
     expect(APP_CONFIG.AUTO_SLEEP_POLL_INTERVAL_MS).toBe(5 * 60 * 1000);
   });

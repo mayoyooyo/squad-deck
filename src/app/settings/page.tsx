@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FileUp,
   KeyRound,
+  Server,
   ShieldCheck,
   Sparkles,
   Users,
@@ -31,6 +32,60 @@ export default function SettingsPage() {
 
   // Demo Mode
   const [demoBusy, setDemoBusy] = useState(false);
+
+  // Runtime Home Server Defaults (Admin PIN gated)
+  const [srvDefaults, setSrvDefaults] = useState({
+    defaultLanIp: "192.168.1.50",
+    defaultTailscaleIp: "100.64.0.10",
+    defaultPublicAddr: "",
+    hostRamMb: 16384,
+    hostRamReserveMb: 2048,
+    defaultIdleTimeoutMinutes: 15,
+  });
+  const [srvSettingsLoaded, setSrvSettingsLoaded] = useState(false);
+  const [srvSettingsLocked, setSrvSettingsLocked] = useState(false);
+  const [srvSettingsBusy, setSrvSettingsBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/app-settings")
+      .then(async (r) => {
+        if (r.status === 401 || r.status === 503) {
+          setSrvSettingsLocked(true);
+          return;
+        }
+        if (!r.ok) return;
+        const d = await r.json();
+        if (d.settings) {
+          setSrvDefaults(d.settings);
+          setSrvSettingsLoaded(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveServerDefaults = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSrvSettingsBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/app-settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(srvDefaults),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save defaults");
+      setSrvDefaults(data.settings);
+      setMessage({ type: "success", text: "Saved Home Server default settings to SQLite." });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to save defaults",
+      });
+    } finally {
+      setSrvSettingsBusy(false);
+    }
+  };
 
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -188,7 +243,7 @@ export default function SettingsPage() {
               <span>Instant Demo Steam Family Library</span>
             </div>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-              Populates 14 realistic owned + family-shared co-op titles with Remote Play Together
+              Populates 13 realistic owned + family-shared co-op titles with Remote Play Together
               flags, copy counts, weighted tags, and sample server/mod notes.
             </p>
           </div>
@@ -309,6 +364,101 @@ export default function SettingsPage() {
           >
             {importBusy ? "Importing..." : "Import JSON / CSV"}
           </button>
+        </form>
+
+        {/* Home Server Defaults (stored in SQLite app_settings) */}
+        <form onSubmit={handleSaveServerDefaults} className="bento-card rounded-3xl p-6">
+          <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+            <Server className="h-5 w-5 text-indigo-500" />
+            <span>Home Server Defaults (SQLite)</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            Override default LAN / Tailscale / Public address, host RAM guard, and auto-sleep timer
+            without editing <code className="font-mono">.env</code> or restarting the container.
+          </p>
+          {srvSettingsLocked ? (
+            <p className="mt-4 rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+              Unlock Admin PIN in <code className="font-mono">/servers</code> first to edit server defaults.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">LAN IP</label>
+                <input
+                  type="text"
+                  value={srvDefaults.defaultLanIp}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, defaultLanIp: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">Tailscale IP</label>
+                <input
+                  type="text"
+                  value={srvDefaults.defaultTailscaleIp}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, defaultTailscaleIp: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">Public / playit.gg</label>
+                <input
+                  type="text"
+                  value={srvDefaults.defaultPublicAddr}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, defaultPublicAddr: e.target.value }))}
+                  placeholder="play.example.com"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">Host RAM (MB)</label>
+                <input
+                  type="number"
+                  step={1024}
+                  min={2048}
+                  value={srvDefaults.hostRamMb}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamMb: Number(e.target.value) || 16384 }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">RAM Reserve (MB)</label>
+                <input
+                  type="number"
+                  step={512}
+                  min={512}
+                  value={srvDefaults.hostRamReserveMb}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamReserveMb: Number(e.target.value) || 2048 }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-500">Default Auto-Sleep (min)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={srvDefaults.defaultIdleTimeoutMinutes}
+                  onChange={(e) =>
+                    setSrvDefaults((p) => ({
+                      ...p,
+                      defaultIdleTimeoutMinutes: Number(e.target.value) || 15,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <button
+                  type="submit"
+                  disabled={srvSettingsBusy || !srvSettingsLoaded}
+                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {srvSettingsBusy ? "Saving..." : "Save Server Defaults"}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       </section>
     </div>

@@ -139,6 +139,10 @@ export function isRequestAdminAuthenticated(req: Request): boolean {
  * or null when allowed to proceed.
  */
 export function requireAdminAuth(req: Request): NextResponse | null {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    const csrfError = assertSameOrigin(req);
+    if (csrfError) return csrfError;
+  }
   if (!isAdminAuthRequired()) return null;
 
   if (!isAdminPinConfigured()) {
@@ -231,4 +235,36 @@ export function isHttpsRequest(req: Request): boolean {
   const proto = req.headers.get("x-forwarded-proto");
   if (proto) return proto.split(",")[0].trim().toLowerCase() === "https";
   return req.url.startsWith("https://");
+}
+
+/**
+ * Lightweight CSRF Origin check for cookie-authenticated mutating routes.
+ * Allows requests with no Origin header (CLI / server-to-server / unit tests);
+ * rejects cross-origin browser requests with 403.
+ */
+export function assertSameOrigin(req: Request): NextResponse | null {
+  const origin = req.headers.get("origin");
+  if (!origin) return null;
+  let originHost = "";
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return NextResponse.json({ error: "Invalid Origin header" }, { status: 403 });
+  }
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0].trim().toLowerCase();
+  const hostHeader = req.headers.get("host")?.trim().toLowerCase();
+  let urlHost = "";
+  try {
+    urlHost = new URL(req.url).host.toLowerCase();
+  } catch {
+    // ignore malformed URL
+  }
+  const expected = forwardedHost || hostHeader || urlHost;
+  if (expected && originHost !== expected) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected" },
+      { status: 403 }
+    );
+  }
+  return null;
 }

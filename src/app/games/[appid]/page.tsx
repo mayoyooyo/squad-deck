@@ -8,9 +8,11 @@ import {
   Check,
   Clock,
   ExternalLink,
+  History,
   Play,
   Save,
   Server,
+  Tag,
   Users,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
@@ -68,6 +70,15 @@ export default function GameDetailPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [playHistory, setPlayHistory] = useState<Array<{ id: number; playedAt: number; note: string }>>([]);
+  const [deal, setDeal] = useState<{
+    loading: boolean;
+    found: boolean;
+    storeName?: string;
+    salePriceUsd?: number;
+    savingsPct?: number;
+    url?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!appid) return;
@@ -81,7 +92,35 @@ export default function GameDetailPage() {
           setNotes(data.game.notes || "");
         }
       });
+    fetch(`/api/history?appid=${encodeURIComponent(appid)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.history)) setPlayHistory(data.history);
+      });
   }, [appid]);
+
+  const checkDeal = async () => {
+    if (!appid) return;
+    setDeal({ loading: true, found: false });
+    try {
+      const res = await fetch(`/api/discover/deal?appid=${encodeURIComponent(appid)}`);
+      const data = await res.json();
+      if (!data.deal) {
+        setDeal({ loading: false, found: false });
+        return;
+      }
+      setDeal({
+        loading: false,
+        found: true,
+        storeName: data.deal.storeName,
+        salePriceUsd: data.deal.salePriceUsd,
+        savingsPct: data.deal.savingsPct,
+        url: data.deal.url,
+      });
+    } catch {
+      setDeal({ loading: false, found: false });
+    }
+  };
 
   const handleSaveMeta = async () => {
     if (!appid) return;
@@ -205,6 +244,36 @@ export default function GameDetailPage() {
                   <ExternalLink className="h-4 w-4" />
                   <span>Steam Store</span>
                 </a>
+                {deal?.found && deal.url ? (
+                  <a
+                    href={deal.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-2.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
+                    <Tag className="h-3.5 w-3.5" />
+                    <span>
+                      {deal.storeName} ${deal.salePriceUsd?.toFixed(2)}
+                      {deal.savingsPct ? ` (-${deal.savingsPct}%)` : ""}
+                    </span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={deal?.loading}
+                    onClick={checkDeal}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <Tag className="h-3.5 w-3.5" />
+                    <span>
+                      {deal?.loading
+                        ? "Checking..."
+                        : deal && !deal.found
+                          ? "No deal found"
+                          : "Check Deal"}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -277,25 +346,55 @@ export default function GameDetailPage() {
             </button>
           </div>
 
-          <div className="bento-card rounded-3xl p-6 md:col-span-5">
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Community Tags (SteamSpy)
-            </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Weighted by community tag vote count.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {game.tags.map((t) => (
-                <span
-                  key={t.name}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
-                >
-                  <span>{t.name}</span>
-                  <span className="font-mono text-[10px] text-slate-400">
-                    {t.votes.toLocaleString()}
+          <div className="space-y-6 md:col-span-5">
+            <div className="bento-card rounded-3xl p-6">
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Community Tags (SteamSpy)
+              </h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Weighted by community tag vote count.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {game.tags.map((t) => (
+                  <span
+                    key={t.name}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
+                  >
+                    <span>{t.name}</span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {t.votes.toLocaleString()}
+                    </span>
                   </span>
-                </span>
-              ))}
+                ))}
+              </div>
+            </div>
+
+            <div className="bento-card rounded-3xl p-6">
+              <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
+                <History className="h-4 w-4 text-indigo-500" />
+                <span>Play History</span>
+              </div>
+              {playHistory.length === 0 ? (
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  No nights logged for this game yet.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {playHistory.slice(0, 6).map((h) => (
+                    <li
+                      key={h.id}
+                      className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/60 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/60"
+                    >
+                      <span className="truncate text-slate-700 dark:text-slate-200">
+                        {h.note || "Squad night"}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                        {new Date(h.playedAt).toLocaleDateString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>
