@@ -15,9 +15,19 @@ import {
 } from "@/lib/steam/recommender";
 import { safeJsonParse } from "@/lib/utils";
 
+interface DealsCacheEntry {
+  items: DiscoverCandidate[];
+  fetchedAt: number;
+}
+
+let DEALS_CACHE: DealsCacheEntry | null = null;
+const DEALS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (refresh once daily)
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
+    const q = (searchParams.get("q") || "").trim();
+    const forceRefresh = searchParams.get("refresh") === "1";
     const customTags = (searchParams.get("tags") || "")
       .split(",")
       .map((t) => t.trim())
@@ -28,7 +38,6 @@ export async function GET(req: Request) {
       maxPriceParam && Number(maxPriceParam) > 0 ? Number(maxPriceParam) : null;
     const remotePlayOnly = searchParams.get("remotePlayOnly") === "true";
     const onlineCoopOnly = searchParams.get("onlineCoopOnly") === "true";
-    const q = (searchParams.get("q") || "").trim();
     const minReviewParam = searchParams.get("minReviewPct");
     const minReviewPct =
       minReviewParam && Number(minReviewParam) > 0
@@ -37,46 +46,6 @@ export async function GET(req: Request) {
 
     const ownedRows = db.select().from(games).all();
     const ownedAppIds = new Set(ownedRows.map((g) => g.appid));
-
-    // Fetch live Steam Store featured categories (specials + top sellers in THB)
-    let steamFeatured: DiscoverCandidate[] = [];
-    try {
-      const fr = await fetch(
-        "https://store.steampowered.com/api/featuredcategories?cc=TH&l=english",
-        {
-          headers: { "User-Agent": "SquadDeck/0.9.3" },
-          signal: AbortSignal.timeout(7000),
-        }
-      );
-      if (fr.ok) {
-        const fd = (await fr.json()) as {
-          specials?: { items?: Array<{ id: number; name: string; header_image?: string; large_capsule_image?: string; final_price?: number; discount_percent?: number }> };
-          top_sellers?: { items?: Array<{ id: number; name: string; header_image?: string; large_capsule_image?: string; final_price?: number; discount_percent?: number }> };
-        };
-        const raw = [...(fd.specials?.items || []), ...(fd.top_sellers?.items || [])];
-        const seen = new Set<number>();
-        for (const item of raw) {
-          if (!item?.id || seen.has(item.id) || ownedAppIds.has(item.id)) continue;
-          seen.add(item.id);
-          steamFeatured.push({
-            appid: item.id,
-            name: item.name,
-            headerImage:
-              item.header_image ||
-              item.large_capsule_image ||
-              `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
-            remotePlayTogether: false,
-            onlineCoop: true,
-            reviewPct: null,
-            priceThb: typeof item.final_price === "number" ? item.final_price : null,
-            discountPct: item.discount_percent ?? 0,
-            tags: item.discount_percent ? ["On Sale", "Co-op"] : ["Top Seller"],
-          });
-        }
-      }
-    } catch {
-      // keep curated catalog if Steam featured API is unavailable
-    }
 
     const tagWeights = new Map<string, number>();
     const gamePlaytimeMap = new Map(
@@ -94,29 +63,31 @@ export async function GET(req: Request) {
       .all();
 
     for (const row of allTagRows) {
-      const playBoost = Math.log10((gamePlaytimeMap.get(row.appid) ?? 60) + 10);
-      const prev = tagWeights.get(row.tagName) ?? 0;
-      tagWeights.set(row.tagName, prev + row.votes * playBoost);
+      const playtimeBoost = Math.log1p(gamePlaytimeMap.get(row.appid) ?? 60);
+      const contribution = Math.log1p(Math.max(1, row.votes)) * playtimeBoost;
+      tagWeights.set(row.tagName, (tagWeights.get(row.tagName) ?? 0) + contribution);
     }
 
     const libraryProfile = Array.from(tagWeights.entries())
       .map(([tagName, weight]) => ({ tagName, weight }))
-      .sort((a, b) => b.weight - a.weight)
-      .slice(0, 15);
+      .sort((a, b) => b.weight - a.weight);
 
-    const cachedRows = db.select().from(discoverCache).all();
     const candidateMap = new Map<number, DiscoverCandidate>();
 
     for (const c of CURATED_DISCOVER_CATALOG) {
       candidateMap.set(c.appid, c);
     }
+
+    const cachedRows = db.select().from(discoverCache).all();
     for (const row of cachedRows) {
       candidateMap.set(row.appid, {
         appid: row.appid,
         name: row.name,
-        headerImage: row.headerImage || "",
-        remotePlayTogether: Boolean(row.remotePlayTogether),
-        onlineCoop: Boolean(row.onlineCoop),
+        headerImage:
+          row.headerImage ||
+          `https://cdn.cloudflare.steamstatic.com/steam/apps/${row.appid}/header.jpg`,
+        remotePlayTogether: row.remotePlayTogether === 1,
+        onlineCoop: row.onlineCoop === 1,
         reviewPct: row.reviewPct,
         priceThb: row.priceThb,
         discountPct: row.discountPct,
@@ -124,17 +95,136 @@ export async function GET(req: Request) {
       });
     }
 
+    // 24-hour cached multi-source deals aggregator (Steam TH + CheapShark multi-store)
+    let liveDeals: DiscoverCandidate[] = [];
+    if (!forceRefresh && DEALS_CACHE && Date.now() - DEALS_CACHE.fetchedAt < DEALS_TTL_MS) {
+      liveDeals = DEALS_CACHE.items;
+    } else {
+      const freshMap = new Map<number, DiscoverCandidate>();
+      const [steamFeatRes, csRatingRes, csSavingsRes, csMetaRes] = await Promise.all([
+        fetch("https://store.steampowered.com/api/featuredcategories?cc=TH&l=english", {
+          headers: { "User-Agent": "SquadDeck/0.9.4" },
+          signal: AbortSignal.timeout(7000),
+        }).catch(() => null),
+        fetch(
+          "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,11,15,25&sortBy=Deal%20Rating&pageSize=60&onSale=1&metacritic=70",
+          {
+            headers: { "User-Agent": "SquadDeck/0.9.4" },
+            signal: AbortSignal.timeout(7000),
+          }
+        ).catch(() => null),
+        fetch(
+          "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,11,15,25&sortBy=Savings&pageSize=40&onSale=1&metacritic=75",
+          {
+            headers: { "User-Agent": "SquadDeck/0.9.4" },
+            signal: AbortSignal.timeout(7000),
+          }
+        ).catch(() => null),
+        fetch(
+          "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,11,15,25&sortBy=Metacritic&pageSize=40&onSale=1&steamRating=80",
+          {
+            headers: { "User-Agent": "SquadDeck/0.9.4" },
+            signal: AbortSignal.timeout(7000),
+          }
+        ).catch(() => null),
+      ]);
+
+      if (steamFeatRes && steamFeatRes.ok) {
+        const fd = (await steamFeatRes.json()) as {
+          specials?: {
+            items?: Array<{
+              id: number;
+              name: string;
+              header_image?: string;
+              large_capsule_image?: string;
+              final_price?: number;
+              discount_percent?: number;
+            }>;
+          };
+          top_sellers?: {
+            items?: Array<{
+              id: number;
+              name: string;
+              header_image?: string;
+              large_capsule_image?: string;
+              final_price?: number;
+              discount_percent?: number;
+            }>;
+          };
+        };
+        for (const item of [...(fd.specials?.items || []), ...(fd.top_sellers?.items || [])]) {
+          if (!item?.id || freshMap.has(item.id)) continue;
+          freshMap.set(item.id, {
+            appid: item.id,
+            name: item.name,
+            headerImage:
+              item.header_image ||
+              item.large_capsule_image ||
+              `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
+            remotePlayTogether: false,
+            onlineCoop: true,
+            reviewPct: null,
+            priceThb: typeof item.final_price === "number" ? item.final_price : null,
+            discountPct: item.discount_percent ?? 0,
+            tags: item.discount_percent ? ["Steam TH", "On Sale"] : ["Top Seller"],
+          });
+        }
+      }
+
+      for (const r of [csRatingRes, csSavingsRes, csMetaRes]) {
+        if (!r || !r.ok) continue;
+        const deals = (await r.json().catch(() => [])) as Array<{
+          title?: string;
+          steamAppID?: string | null;
+          salePrice?: string;
+          savings?: string;
+          steamRatingPercent?: string;
+        }>;
+        for (const d of deals) {
+          const appid = d.steamAppID ? Number(d.steamAppID) : 0;
+          if (!appid || !d.title || freshMap.has(appid)) continue;
+          const usd = Number(d.salePrice || "0");
+          const discountPct = Math.round(Number(d.savings || "0"));
+          const rating = d.steamRatingPercent ? Number(d.steamRatingPercent) : null;
+          freshMap.set(appid, {
+            appid,
+            name: d.title,
+            headerImage: `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`,
+            remotePlayTogether: false,
+            onlineCoop: true,
+            reviewPct: Number.isFinite(rating) && rating! > 0 ? rating : null,
+            priceThb: Number.isFinite(usd) && usd > 0 ? Math.round(usd * 34 * 100) : null,
+            discountPct,
+            tags: discountPct >= 60 ? ["Hot Deal", "Steam Sale"] : ["Global Deal"],
+          });
+        }
+      }
+
+      if (freshMap.size > 0) {
+        DEALS_CACHE = { items: Array.from(freshMap.values()), fetchedAt: Date.now() };
+      }
+      liveDeals = Array.from(freshMap.values());
+    }
+
+    for (const d of liveDeals) {
+      if (!candidateMap.has(d.appid)) candidateMap.set(d.appid, d);
+    }
+
     // Live Steam Store search when query is provided
-    let liveSearchResults: Array<DiscoverCandidate & { score: number; matchedTags: string[]; reason: string }> = [];
+    let liveSearchResults: Array<
+      DiscoverCandidate & { score: number; matchedTags: string[]; reason: string }
+    > = [];
     if (q.length >= 2) {
       try {
-        const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
-          q
-        )}&l=english&cc=TH`;
-        const sr = await fetch(searchUrl, {
-          headers: { "User-Agent": "SquadDeck/0.9.2" },
-          signal: AbortSignal.timeout(7000),
-        });
+        const sr = await fetch(
+          `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
+            q
+          )}&l=english&cc=TH`,
+          {
+            headers: { "User-Agent": "SquadDeck/0.9.4" },
+            signal: AbortSignal.timeout(7000),
+          }
+        );
         if (sr.ok) {
           const sd = (await sr.json()) as {
             items?: Array<{
@@ -146,81 +236,33 @@ export async function GET(req: Request) {
           };
           liveSearchResults = (sd.items || [])
             .filter((item) => !ownedAppIds.has(item.id))
-            .map((item) => {
-              const priceThb = item.price?.final ?? null;
-              const discountPct = item.price?.discount_percent ?? 0;
-              return {
-                appid: item.id,
-                name: item.name,
-                headerImage:
-                  item.tiny_image ||
-                  `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
-                remotePlayTogether: false,
-                onlineCoop: true,
-                reviewPct: null,
-                priceThb,
-                discountPct,
-                tags: ["Steam Search"],
-                score: 95,
-                matchedTags: [q],
-                reason: `Live Steam Store search for "${q}"`,
-              };
-            })
+            .map((item) => ({
+              appid: item.id,
+              name: item.name,
+              headerImage:
+                item.tiny_image ||
+                `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
+              remotePlayTogether: false,
+              onlineCoop: true,
+              reviewPct: null,
+              priceThb: item.price?.final ?? null,
+              discountPct: item.price?.discount_percent ?? 0,
+              tags: ["Steam Search"],
+              score: 95,
+              matchedTags: [q],
+              reason: `Steam Store search for "${q}"`,
+            }))
             .filter((c) => {
               if (onSaleOnly && c.discountPct <= 0) return false;
-              if (maxPriceThb !== null && c.priceThb !== null && c.priceThb > maxPriceThb * 100) return false;
+              if (maxPriceThb !== null && c.priceThb !== null && c.priceThb > maxPriceThb * 100) {
+                return false;
+              }
               return true;
             });
         }
       } catch {
-        // fall back to local catalog filtering
+        // fallback to local filtering
       }
-    }
-
-    // Pull top-rated live Steam deals globally from CheapShark (converts rough USD -> THB satang for consistent UI)
-    try {
-      const csr = await fetch(
-        "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,11,15,25&sortBy=Deal%20Rating&pageSize=50&onSale=1&metacritic=70",
-        {
-          headers: { "User-Agent": "SquadDeck/0.9.4" },
-          signal: AbortSignal.timeout(7000),
-        }
-      );
-      if (csr.ok) {
-        const deals = (await csr.json()) as Array<{
-          title?: string;
-          steamAppID?: string | null;
-          salePrice?: string;
-          savings?: string;
-          steamRatingPercent?: string;
-          thumb?: string;
-        }>;
-        for (const d of deals) {
-          const appid = d.steamAppID ? Number(d.steamAppID) : 0;
-          if (!appid || !d.title || ownedAppIds.has(appid) || candidateMap.has(appid)) continue;
-          const usd = Number(d.salePrice || "0");
-          const priceThbSatang = Number.isFinite(usd) && usd > 0 ? Math.round(usd * 34 * 100) : null;
-          const discountPct = Math.round(Number(d.savings || "0"));
-          const rating = d.steamRatingPercent ? Number(d.steamRatingPercent) : null;
-          candidateMap.set(appid, {
-            appid,
-            name: d.title,
-            headerImage: `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`,
-            remotePlayTogether: false,
-            onlineCoop: true,
-            reviewPct: Number.isFinite(rating) && rating! > 0 ? rating : null,
-            priceThb: priceThbSatang,
-            discountPct,
-            tags: discountPct >= 50 ? ["Hot Deal", "Steam Sale"] : ["Steam Deal"],
-          });
-        }
-      }
-    } catch {
-      // ignore if CheapShark is temporarily unavailable
-    }
-
-    for (const sf of steamFeatured) {
-      if (!candidateMap.has(sf.appid)) candidateMap.set(sf.appid, sf);
     }
 
     const recommendations = rankDiscoverCandidates(
@@ -258,9 +300,17 @@ export async function GET(req: Request) {
     const wishlistRows = db.select().from(squadWishlist).all();
     const wishlistMap = new Map(wishlistRows.map((w) => [w.appid, w]));
 
+    const finalRecs =
+      q.length >= 2 && liveSearchResults.length > 0
+        ? liveSearchResults
+        : q.length >= 2
+          ? recommendations.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()))
+          : recommendations;
+
     return NextResponse.json({
       topLibraryTags: libraryProfile.slice(0, 8).map((p) => p.tagName),
-      recommendations: (q.length >= 2 && liveSearchResults.length > 0 ? liveSearchResults : q.length >= 2 ? recommendations.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : recommendations).map((r) => ({
+      dealsCachedAt: DEALS_CACHE?.fetchedAt ?? null,
+      recommendations: finalRecs.map((r) => ({
         ...r,
         inWishlist: wishlistMap.has(r.appid),
       })),

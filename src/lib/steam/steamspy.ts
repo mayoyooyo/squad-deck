@@ -68,7 +68,7 @@ async function throttleSteamSpy(): Promise<void> {
 
 function getSteamSpyEndpoint(): string | null {
   const base = process.env.STEAMSPY_API_ENDPOINT?.trim();
-  return base || null;
+  return base || "https://steamspy.com/api.php";
 }
 
 export async function fetchSteamSpyAppDetails(

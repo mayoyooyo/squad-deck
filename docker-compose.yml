@@ -20,6 +20,7 @@ services:
       # Connect to game-dock sidecar when running with `--profile host`
       - GAME_DOCK_AGENT_URL=${GAME_DOCK_AGENT_URL:-}
       - GAME_DOCK_AGENT_TOKEN=${GAME_DOCK_AGENT_TOKEN:-}
+      - STEAMSPY_API_ENDPOINT=${STEAMSPY_API_ENDPOINT:-https://steamspy.com/api.php}
       # Optional: Default host addresses shown on Server Bento cards
       - SQUAD_DECK_LAN_IP=${SQUAD_DECK_LAN_IP:-192.168.1.50}
       - SQUAD_DECK_TAILSCALE_IP=${SQUAD_DECK_TAILSCALE_IP:-100.64.0.10}
@@ -40,6 +41,7 @@ services:
     environment:
       - PORT=4090
       - GAME_DOCK_AGENT_TOKEN=${GAME_DOCK_AGENT_TOKEN:-}
+      - STEAMSPY_API_ENDPOINT=${STEAMSPY_API_ENDPOINT:-https://steamspy.com/api.php}
       - GAME_DOCK_DATA_ROOT=/srv/squad-deck
       # Actual path on the Debian host for Docker-out-of-Docker bind mounts
       - GAME_DOCK_HOST_DATA_ROOT=${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}
