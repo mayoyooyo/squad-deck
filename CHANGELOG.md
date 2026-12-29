@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.2 (2026-12-29)
+
+- **Steam Sync & Accounts (`/settings`):**
+  - Single-mode switcher (`Squad Mode` recommended default, `Steam Family token` advanced) with full bilingual TH/EN step-by-step guides.
+  - Removed Manual JSON/CSV import from the UI and tucked Demo/Mock seeding into a collapsed `Advanced` section.
+  - Added `GET/PATCH/POST /api/steam/accounts`: shows synced SteamID64s with inline renaming, 1-click Copy, `Fill into Squad Mode`, and `Fetch Steam Names` (`GetPlayerSummaries/v2`).
+  - Removed stale demo accounts from the local SQLite database.
+- **Discover (`/discover`):**
+  - Added debounced live Steam Store search (`storesearch` with TH pricing & discounts) alongside the existing tag-affinity recommender.
+- **Library (`/`):**
+  - Added `IntersectionObserver` infinite scroll auto-fetch when scrolling to the bottom of the library.
+- **Navigation & Motion:**
+  - Removed `/picker` from the top navigation bar to keep the navbar focused.
+  - Smoothed `MouseParallaxLayer` lerp damping + mouse-leave reset and refined `.bento-card` hover elevation/glow transitions.
+- **Home Server Deck (`/servers`):**
+  - Split the catalog into **Ready & Optimized** (featuring **Core Keeper** first) vs **More Templates** tabs with TH/EN labels.
+  - Added `GET /api/servers/catalog/info` to fetch live Docker Hub image tags/versions (e.g. `escaping/core-keeper-dedicated`) and display clickable version pills inside `ServerFormModal`.
+
+
 All notable changes to **Squad Deck** (`squad-deck`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).

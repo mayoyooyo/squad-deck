@@ -5,6 +5,8 @@ import {
   Bookmark,
   BookmarkCheck,
   Compass,
+  Search,
+  X,
   CopyPlus,
   ExternalLink,
   Flame,
@@ -77,6 +79,8 @@ export default function DiscoverPage() {
 
   const [topLibraryTags, setTopLibraryTags] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [onSaleOnly, setOnSaleOnly] = useState(false);
   const [under300, setUnder300] = useState(false);
   const [remotePlayOnly, setRemotePlayOnly] = useState(false);
@@ -88,6 +92,11 @@ export default function DiscoverPage() {
   const [dealsByAppId, setDealsByAppId] = useState<Record<number, DealState>>({});
   const [loading, setLoading] = useState(true);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 320);
+    return () => clearTimeout(t);
+  }, [query]);
+
   const fetchDiscover = useCallback(async () => {
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -96,7 +105,8 @@ export default function DiscoverPage() {
     try {
       const params = new URLSearchParams();
       if (selectedTags.length > 0) params.set("tags", selectedTags.join(","));
-      if (onSaleOnly) params.set("onSaleOnly", "true");
+      if (debouncedQuery) params.set("q", debouncedQuery);
+    if (onSaleOnly) params.set("onSaleOnly", "true");
       if (under300) params.set("maxPriceThb", "300");
       if (remotePlayOnly) params.set("remotePlayOnly", "true");
       if (highReview) params.set("minReviewPct", "85");
@@ -119,7 +129,7 @@ export default function DiscoverPage() {
     } finally {
       if (abortRef.current === controller) setLoading(false);
     }
-  }, [selectedTags, onSaleOnly, under300, remotePlayOnly, highReview]);
+  }, [debouncedQuery, selectedTags, onSaleOnly, under300, remotePlayOnly, highReview]);
 
   useEffect(() => {
     fetchDiscover();
@@ -252,6 +262,26 @@ export default function DiscoverPage() {
           <>
             {/* Filter Controls */}
             <div className="bento-card mb-6 rounded-3xl p-4 sm:p-5">
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search Steam Store for any unowned game (e.g. Valheim, Core Keeper, Palworld)..."
+                  className="w-full rounded-xl border border-slate-200 bg-white/90 py-2.5 pr-9 pl-10 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

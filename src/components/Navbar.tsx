@@ -24,7 +24,6 @@ const NAV_ITEMS: Array<{ href: string; labelKey: I18nKey; icon: typeof Library }
   { href: "/", labelKey: "nav.library", icon: Library },
   { href: "/discover", labelKey: "nav.discover", icon: Compass },
   { href: "/free", labelKey: "nav.free", icon: Gift },
-  { href: "/picker", labelKey: "nav.picker", icon: Dices },
   { href: "/status", labelKey: "nav.status", icon: Activity },
   { href: "/servers", labelKey: "nav.servers", icon: Server },
   { href: "/settings", labelKey: "nav.sync", icon: Settings },

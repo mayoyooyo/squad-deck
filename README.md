@@ -10,7 +10,7 @@
 
 **Unified Steam Family library explorer, Remote Play Together finder, spin-wheel voting rooms, and self-hosted dedicated game server control plane.**
 
-[![Version](https://img.shields.io/badge/version-v0.9.0%20RC-6366f1?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.9.2-6366f1?style=flat-square)](./CHANGELOG.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![Bun](https://img.shields.io/badge/Bun-1.4-fbf0df?style=flat-square&logo=bun&logoColor=14151a)](https://bun.sh/)

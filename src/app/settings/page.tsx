@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   Copy,
   Database,
+  Pencil,
+  RefreshCw,
+  X,
   ExternalLink,
   Info,
   KeyRound,
@@ -55,6 +58,52 @@ export default function SettingsPage() {
     }>
   >([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [fetchingNames, setFetchingNames] = useState(false);
+
+  const handleRenameAccount = async (steamId: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) return;
+    try {
+      const r = await fetch("/api/steam/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ steamId, displayName: trimmed }),
+      });
+      if (!r.ok) throw new Error("Rename failed");
+      setEditingId(null);
+      await loadSyncedAccounts();
+    } catch {
+      setMessage({ type: "error", text: isTh ? "แก้ไขชื่อไม่สำเร็จ" : "Failed to rename account." });
+    }
+  };
+
+  const handleFetchNames = async () => {
+    setFetchingNames(true);
+    setMessage(null);
+    try {
+      const r = await fetch("/api/steam/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: apiKey || undefined }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Failed");
+      await loadSyncedAccounts();
+      setMessage({
+        type: "success",
+        text: isTh ? `อัปเดตชื่อ Steam แล้ว ${d.updated} บัญชี` : `Updated ${d.updated} Steam display names.`,
+      });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : isTh ? "กรุณากรอก Steam Web API Key ก่อนดึงชื่อ" : "Enter a Steam Web API Key first.",
+      });
+    } finally {
+      setFetchingNames(false);
+    }
+  };
 
   const loadSyncedAccounts = async () => {
     try {
@@ -349,49 +398,99 @@ export default function SettingsPage() {
                     : `Synced SteamID64 Accounts (${syncedAccounts.length})`}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const realIds = syncedAccounts
-                    .map((a) => a.steamId)
-                    .filter((id) => !id.startsWith("7656119800000000"));
-                  const target = realIds.length > 0 ? realIds : syncedAccounts.map((a) => a.steamId);
-                  setSquadIdsText(target.join(",\n"));
-                  setActiveTab("squad");
-                }}
-                className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
-              >
-                {isTh ? "ใส่ลงช่อง Squad Mode" : "Fill into Squad Mode"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={fetchingNames}
+                  onClick={handleFetchNames}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
+                >
+                  <RefreshCw className={`h-3 w-3 ${fetchingNames ? "animate-spin" : ""}`} />
+                  <span>{isTh ? "ดึงชื่อจาก Steam" : "Fetch Steam Names"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const realIds = syncedAccounts
+                      .map((a) => a.steamId)
+                      .filter((id) => !id.startsWith("7656119800000000"));
+                    const target = realIds.length > 0 ? realIds : syncedAccounts.map((a) => a.steamId);
+                    setSquadIdsText(target.join(",\n"));
+                    setActiveTab("squad");
+                  }}
+                  className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+                >
+                  {isTh ? "ใส่ลงช่อง Squad Mode" : "Fill into Squad Mode"}
+                </button>
+              </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {syncedAccounts.map((acc) => {
                 const isDemo = acc.steamId.startsWith("7656119800000000");
                 return (
-                  <button
+                  <div
                     key={acc.steamId}
-                    type="button"
-                    onClick={() => handleCopyId(acc.steamId)}
-                    title={isTh ? "คลิกเพื่อคัดลอก SteamID64" : "Click to copy SteamID64"}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/80 px-3 py-1.5 text-left transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/70"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3 py-1.5 text-left dark:border-slate-700 dark:bg-slate-900/70"
                   >
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      {acc.displayName}
-                    </span>
-                    <code className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      {acc.steamId}
-                    </code>
-                    {isDemo ? (
-                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                        Demo
-                      </span>
-                    ) : null}
-                    {copiedId === acc.steamId ? (
-                      <Check className="h-3 w-3 text-emerald-500" />
+                    {editingId === acc.steamId ? (
+                      <form
+                        className="inline-flex items-center gap-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleRenameAccount(acc.steamId);
+                        }}
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          className="w-28 rounded-md border border-indigo-400 bg-white px-2 py-0.5 text-xs text-slate-900 focus:outline-none dark:bg-slate-950 dark:text-white"
+                        />
+                        <button type="submit" className="text-emerald-500 hover:text-emerald-400" title="Save">
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="text-slate-400 hover:text-slate-600"
+                          title="Cancel"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </form>
                     ) : (
-                      <Copy className="h-3 w-3 text-slate-400" />
+                      <>
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          {acc.displayName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(acc.steamId);
+                            setEditingName(acc.displayName);
+                          }}
+                          title={isTh ? "แก้ไขชื่อ" : "Rename"}
+                          className="text-slate-400 hover:text-indigo-500"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyId(acc.steamId)}
+                      title={isTh ? "คลิกเพื่อคัดลอก SteamID64" : "Click to copy SteamID64"}
+                      className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 hover:text-indigo-500 dark:text-slate-400"
+                    >
+                      <span>{acc.steamId}</span>
+                      {copiedId === acc.steamId ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-slate-400" />
+                      )}
+                    </button>
+                  </div>
                 );
               })}
             </div>

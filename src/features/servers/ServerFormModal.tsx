@@ -115,6 +115,29 @@ export function ServerFormModal({
         !initialEntry.versionPresets.includes(editingServer.version)
     )
   );
+  const [liveTags, setLiveTags] = useState<string[]>([]);
+  const [liveTagSource, setLiveTagSource] = useState<string>("presets");
+  const [loadingTags, setLoadingTags] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingTags(true);
+    fetch(`/api/servers/catalog/info?id=${encodeURIComponent(selectedCatalogId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d) return;
+        if (Array.isArray(d.tags) && d.tags.length > 0) setLiveTags(d.tags);
+        if (d.source) setLiveTagSource(d.source);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingTags(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCatalogId]);
+
   const [ramLimitMb, setRamLimitMb] = useState(
     String(editingServer?.ramLimitMb ?? initialEntry.recommendedRamMb)
   );
@@ -364,7 +387,47 @@ export function ServerFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {tab === "general" ? (
+          <div className="mb-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-indigo-500/5 to-transparent p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                    <span>{currentCatalog.name}</span>
+                    <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      {liveTagSource === "dockerhub" ? "Live Docker Hub" : "Presets"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    {currentCatalog.image}
+                  </div>
+                </div>
+                <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                  {loadingTags ? "Fetching versions..." : `${liveTags.length} versions available`}
+                </div>
+              </div>
+              {liveTags.length > 0 ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {liveTags.slice(0, 10).map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setVersion(tag);
+                        setCustomVersion(false);
+                      }}
+                      className={cn(
+                        "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
+                        version === tag
+                          ? "border-emerald-500 bg-emerald-500 text-slate-950"
+                          : "border-slate-200 bg-white/80 text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                      )}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {tab === "general" ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 {!editingServer ? (

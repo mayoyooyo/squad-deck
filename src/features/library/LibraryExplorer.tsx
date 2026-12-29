@@ -143,6 +143,8 @@ export function LibraryExplorer() {
     }
   }, [buildFilterParams]);
 
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
@@ -157,6 +159,21 @@ export function LibraryExplorer() {
       setLoadingMore(false);
     }
   };
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMore || loadingMore || loading) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void handleLoadMore();
+        }
+      },
+      { rootMargin: "320px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 
   useEffect(() => {
     const timer = setTimeout(fetchLibrary, 120);
@@ -737,7 +754,7 @@ export function LibraryExplorer() {
             )}
 
             {!loading && hasMore ? (
-              <div className="mt-8 flex justify-center">
+              <div ref={loadMoreRef} className="mt-8 flex justify-center">
                 <button
                   type="button"
                   disabled={loadingMore}

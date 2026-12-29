@@ -1,6 +1,12 @@
-import React from "react";
-import { Plus, Trash2 } from "lucide-react";
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Plus, Sparkles, Trash2, Wrench } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { CatalogEntry } from "./types";
+
+const READY_IDS = ["core-keeper", "minecraft-java", "terraria", "valheim", "factorio"];
 
 interface CatalogSectionProps {
   catalog: CatalogEntry[];
@@ -15,82 +21,161 @@ export function CatalogSection({
   onAddCustom,
   onDeleteCustom,
 }: CatalogSectionProps) {
+  const { lang } = useI18n();
+  const isTh = lang === "th";
+  const [tab, setTab] = useState<"ready" | "other">("ready");
+
+  const { readyList, otherList } = useMemo(() => {
+    const ready: CatalogEntry[] = [];
+    const other: CatalogEntry[] = [];
+    for (const id of READY_IDS) {
+      const found = catalog.find((c) => c.id === id);
+      if (found) ready.push(found);
+    }
+    for (const c of catalog) {
+      if (!READY_IDS.includes(c.id)) other.push(c);
+    }
+    return { readyList: ready, otherList: other };
+  }, [catalog]);
+
+  const visible = tab === "ready" ? readyList : otherList;
+
   return (
     <div className="mt-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-            Self-Hostable Game Catalog ({catalog.length})
+          <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+            {isTh ? "สร้างเซิร์ฟเวอร์เกมใหม่" : "Create a Game Server"}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Pick a built-in template or add your own Docker image. Next free ports
-            are pre-allocated automatically.
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {isTh
+              ? "เลือกเกมที่จูนค่าพร้อมใช้งานแล้ว (เริ่มจาก Core Keeper) หรือเลือกเทมเพลตอื่น ๆ — ระบบดึงเวอร์ชันล่าสุดจาก Docker Hub ให้ตอนตั้งค่า"
+              : "Start with optimized ready-to-host templates (Core Keeper featured first) or browse all other templates."}
           </p>
         </div>
+
         <button
           type="button"
           onClick={onAddCustom}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>Add Custom Game</span>
+          <span>{isTh ? "เพิ่ม Docker Image เอง" : "Add Custom Game"}</span>
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        {catalog.map((item) => (
-          <div key={item.id} className="bento-card flex flex-col justify-between rounded-2xl p-4">
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  {item.name}
-                </h3>
-                <div className="flex items-center gap-1">
-                  {item.isCustom ? (
-                    <span className="shrink-0 rounded-full bg-purple-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">
-                      Custom
-                    </span>
-                  ) : item.ownedInLibrary ? (
-                    <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      In Library ({item.copyCount}x)
-                    </span>
-                  ) : item.appid === null ? (
-                    <span className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
-                      Non-Steam
-                    </span>
-                  ) : null}
-                  {item.isCustom ? (
-                    <button
-                      type="button"
-                      title="Remove custom template"
-                      onClick={() => onDeleteCustom(item.id, item.name)}
-                      className="rounded p-1 text-slate-400 hover:text-rose-500"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {item.shortDesc}
-              </p>
-            </div>
+      {/* Tabs */}
+      <div className="mt-4 inline-flex rounded-2xl border border-slate-200/90 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+        <button
+          type="button"
+          onClick={() => setTab("ready")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition",
+            tab === "ready"
+              ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>
+            {isTh
+              ? `พร้อมใช้งาน / จูนแล้ว (${readyList.length})`
+              : `Ready & Optimized (${readyList.length})`}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("other")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition",
+            tab === "other"
+              ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          )}
+        >
+          <Wrench className="h-3.5 w-3.5" />
+          <span>
+            {isTh
+              ? `เทมเพลตอื่น (${otherList.length})`
+              : `More Templates (${otherList.length})`}
+          </span>
+        </button>
+      </div>
 
-            <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 dark:border-slate-800/80">
-              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                Rec: {(item.recommendedRamMb / 1024).toFixed(0)} GB · Next {item.suggestedPort ?? item.defaultPort}
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {visible.map((item) => {
+          const isFeatured = item.id === "core-keeper";
+          return (
+            <div
+              key={item.id}
+              className={cn(
+                "bento-card flex flex-col justify-between rounded-2xl p-5",
+                isFeatured &&
+                  "border-emerald-500/45 bg-gradient-to-br from-emerald-500/[0.07] via-transparent to-indigo-500/[0.06] ring-1 ring-emerald-500/20"
+              )}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      {item.name}
+                    </h3>
+                    <div className="mt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      {item.image}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {isFeatured ? (
+                      <span className="shrink-0 rounded-full bg-emerald-500 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                        {isTh ? "พร้อมสุด" : "Featured"}
+                      </span>
+                    ) : item.isCustom ? (
+                      <span className="shrink-0 rounded-full bg-purple-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">
+                        Custom
+                      </span>
+                    ) : item.ownedInLibrary ? (
+                      <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        In Library ({item.copyCount}x)
+                      </span>
+                    ) : null}
+                    {item.isCustom ? (
+                      <button
+                        type="button"
+                        title="Remove custom template"
+                        onClick={() => onDeleteCustom(item.id, item.name)}
+                        className="rounded p-1 text-slate-400 hover:text-rose-500"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {item.shortDesc}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onConfigure(item)}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-600 dark:bg-white dark:text-slate-950 dark:hover:bg-indigo-400"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Configure</span>
-              </button>
+
+              <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 dark:border-slate-800/80">
+                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  {(item.recommendedRamMb / 1024).toFixed(0)} GB RAM · {item.defaultCpu} vCPU · :{item.suggestedPort ?? item.defaultPort}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onConfigure(item)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+                    isFeatured
+                      ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                      : "bg-slate-900 text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950 dark:hover:bg-indigo-400"
+                  )}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{isTh ? "ตั้งค่า" : "Configure"}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

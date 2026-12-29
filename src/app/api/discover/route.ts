@@ -28,6 +28,7 @@ export async function GET(req: Request) {
       maxPriceParam && Number(maxPriceParam) > 0 ? Number(maxPriceParam) : null;
     const remotePlayOnly = searchParams.get("remotePlayOnly") === "true";
     const onlineCoopOnly = searchParams.get("onlineCoopOnly") === "true";
+    const q = (searchParams.get("q") || "").trim();
     const minReviewParam = searchParams.get("minReviewPct");
     const minReviewPct =
       minReviewParam && Number(minReviewParam) > 0
@@ -83,6 +84,59 @@ export async function GET(req: Request) {
       });
     }
 
+    // Live Steam Store search when query is provided
+    let liveSearchResults: Array<DiscoverCandidate & { score: number; matchedTags: string[]; reason: string }> = [];
+    if (q.length >= 2) {
+      try {
+        const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
+          q
+        )}&l=english&cc=TH`;
+        const sr = await fetch(searchUrl, {
+          headers: { "User-Agent": "SquadDeck/0.9.2" },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (sr.ok) {
+          const sd = (await sr.json()) as {
+            items?: Array<{
+              id: number;
+              name: string;
+              tiny_image?: string;
+              price?: { final?: number; discount_percent?: number };
+            }>;
+          };
+          liveSearchResults = (sd.items || [])
+            .filter((item) => !ownedAppIds.has(item.id))
+            .map((item) => {
+              const priceThb = item.price?.final ?? null;
+              const discountPct = item.price?.discount_percent ?? 0;
+              return {
+                appid: item.id,
+                name: item.name,
+                headerImage:
+                  item.tiny_image ||
+                  `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
+                remotePlayTogether: false,
+                onlineCoop: true,
+                reviewPct: null,
+                priceThb,
+                discountPct,
+                tags: ["Steam Search"],
+                score: 95,
+                matchedTags: [q],
+                reason: `Live Steam Store search for "${q}"`,
+              };
+            })
+            .filter((c) => {
+              if (onSaleOnly && c.discountPct <= 0) return false;
+              if (maxPriceThb !== null && c.priceThb !== null && c.priceThb > maxPriceThb * 100) return false;
+              return true;
+            });
+        }
+      } catch {
+        // fall back to local catalog filtering
+      }
+    }
+
     const recommendations = rankDiscoverCandidates(
       Array.from(candidateMap.values()),
       ownedAppIds,
@@ -120,7 +174,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       topLibraryTags: libraryProfile.slice(0, 8).map((p) => p.tagName),
-      recommendations: recommendations.map((r) => ({
+      recommendations: (q.length >= 2 && liveSearchResults.length > 0 ? liveSearchResults : q.length >= 2 ? recommendations.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : recommendations).map((r) => ({
         ...r,
         inWishlist: wishlistMap.has(r.appid),
       })),
