@@ -245,7 +245,7 @@ export default function DiscoverPage() {
                   },
                   {
                     id: "wishlist",
-                    label: `Squad Wishlist (${wishlistItems.length})`,
+                    label: `Friends Wishlist (${friendsWishlist.length || wishlistItems.length})`,
                   },
                 ].map((t) => (
                   <button
@@ -585,7 +585,59 @@ export default function DiscoverPage() {
             )}
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    Friends&apos; Steam Wishlists ({friendsWishlist.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Live public Steam wishlists across your synced squad accounts via{" "}
+                    <code className="font-mono">IWishlistService</code>.
+                  </p>
+                </div>
+              </div>
+              {friendsWishlistLoading ? (
+                <div className="rounded-2xl border border-slate-200 bg-white/60 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40">
+                  Loading friends&apos; Steam wishlists...
+                </div>
+              ) : friendsWishlist.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
+                  No public Steam wishlists found on synced accounts.
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {friendsWishlist.map((fw) => (
+                    <a
+                      key={fw.appid}
+                      href={`https://store.steampowered.com/app/${fw.appid}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bento-card overflow-hidden rounded-2xl transition hover:border-indigo-400"
+                    >
+                      <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
+                        <GameHeaderImg src={fw.headerImage} alt={fw.name} />
+                      </div>
+                      <div className="p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="truncate font-display text-sm font-bold text-slate-900 dark:text-white">
+                            {fw.name}
+                          </h3>
+                          <span className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
+                            {fw.friendCount} {fw.friendCount > 1 ? "friends" : "friend"}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {fw.friends.map((f) => f.displayName).join(", ")}
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {wishlistItems.length === 0 ? (
               <div className="bento-card rounded-3xl p-10 text-center">
                 <p className="font-display text-lg font-bold text-slate-900 dark:text-white">

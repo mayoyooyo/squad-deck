@@ -138,7 +138,7 @@ export default function VoteRoomPage() {
           {error}
         </h1>
         <Link
-          href="/picker"
+          href="/"
           className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
         >
           Create a New Vote Room

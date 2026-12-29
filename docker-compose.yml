@@ -65,7 +65,7 @@ services:
   # PLAYIT_SECRET=your_secret docker compose --profile host --profile tunnel up -d
   playit:
     profiles: ["tunnel"]
-    image: ghcr.io/playit-cloud/playit-agent:0.15
+    image: ghcr.io/playit-cloud/playit-agent:2.1
     container_name: playit-agent
     restart: unless-stopped
     network_mode: host
