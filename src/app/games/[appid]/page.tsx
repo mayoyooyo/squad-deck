@@ -279,81 +279,20 @@ export default function GameDetailPage() {
           </div>
         </div>
 
-        {/* Persistent Server / Mod Notes & Status Editor */}
-        <div className="mt-6 grid gap-6 md:grid-cols-12">
-          <div className="bento-card rounded-3xl p-6 md:col-span-7">
-            <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-              <Server className="h-5 w-5 text-indigo-500" />
-              <span>Persistent Server &amp; Mod Notes</span>
-            </div>
+        {/* Community Tags */}
+        <div className="mt-6">
+          <div className="bento-card rounded-3xl p-6">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Community Tags (SteamSpy)
+            </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Survives Steam resyncs. Save dedicated server IPs, modpack versions,
-              or world seeds here.
+              Weighted by community tag vote count.
             </p>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <CustomSelect
-                label="Play Status"
-                value={status}
-                onChange={setStatus}
-                options={[
-                  { value: "none", label: "None" },
-                  { value: "want", label: "Want to Play" },
-                  { value: "installed", label: "Installed & Ready" },
-                  { value: "active", label: "Currently Playing" },
-                  { value: "done", label: "Completed" },
-                  { value: "skip", label: "Skip" },
-                ]}
-              />
-              <CustomSelect
-                label="Session Length"
-                value={sessionLength}
-                onChange={setSessionLength}
-                options={[
-                  { value: "none", label: "Not Set" },
-                  { value: "quick", label: "Quick (< 1h)" },
-                  { value: "medium", label: "Medium (1–3h)" },
-                  { value: "deep", label: "Deep / Campaign" },
-                ]}
-              />
-            </div>
-
-            <textarea
-              rows={5}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Server IP, Tailscale hostname, modpack code, Terraria world seed..."
-              className="mt-4 w-full rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
-            />
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSaveMeta}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
-            >
-              {savedToast ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>Saved to SQLite</span>
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4" />
-                  <span>{saving ? "Saving..." : "Save Notes & Metadata"}</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="space-y-6 md:col-span-5">
-            <div className="bento-card rounded-3xl p-6">
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                Community Tags (SteamSpy)
-              </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Weighted by community tag vote count.
+            {game.tags.length === 0 ? (
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                No tags yet — run Auto-Enrich All on the Library page to fetch SteamSpy tags.
               </p>
+            ) : (
               <div className="mt-4 flex flex-wrap gap-2">
                 {game.tags.map((t) => (
                   <span
@@ -367,35 +306,7 @@ export default function GameDetailPage() {
                   </span>
                 ))}
               </div>
-            </div>
-
-            <div className="bento-card rounded-3xl p-6">
-              <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
-                <History className="h-4 w-4 text-indigo-500" />
-                <span>Play History</span>
-              </div>
-              {playHistory.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  No nights logged for this game yet.
-                </p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {playHistory.slice(0, 6).map((h) => (
-                    <li
-                      key={h.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/60 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/60"
-                    >
-                      <span className="truncate text-slate-700 dark:text-slate-200">
-                        {h.note || "Squad night"}
-                      </span>
-                      <span className="shrink-0 font-mono text-[11px] text-slate-400">
-                        {new Date(h.playedAt).toLocaleDateString()}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>
