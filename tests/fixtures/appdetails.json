@@ -1,0 +1,30 @@
+{
+  "1243830": {
+    "success": true,
+    "data": {
+      "steam_appid": 1243830,
+      "name": "Overcooked! All You Can Eat",
+      "is_free": false,
+      "header_image": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1243830/header.jpg",
+      "platforms": { "windows": true, "mac": false, "linux": false },
+      "categories": [
+        { "id": 1, "description": "Multi-player" },
+        { "id": 9, "description": "Co-op" },
+        { "id": 38, "description": "Online Co-op" },
+        { "id": 39, "description": "Shared/Split Screen Co-op" },
+        { "id": 44, "description": "Remote Play Together" }
+      ],
+      "genres": [
+        { "id": "1", "description": "Action" },
+        { "id": "4", "description": "Casual" }
+      ],
+      "price_overview": {
+        "currency": "THB",
+        "initial": 72900,
+        "final": 24786,
+        "discount_percent": 66
+      },
+      "release_date": { "coming_soon": false, "date": "23 Mar, 2021" }
+    }
+  }
+}

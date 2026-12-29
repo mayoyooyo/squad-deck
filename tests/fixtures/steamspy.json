@@ -1,0 +1,13 @@
+{
+  "appid": 1243830,
+  "name": "Overcooked! All You Can Eat",
+  "positive": 12400,
+  "negative": 2100,
+  "median_forever": 310,
+  "tags": {
+    "Co-op": 920,
+    "Local Co-Op": 870,
+    "Cooking": 790,
+    "Casual": 610
+  }
+}

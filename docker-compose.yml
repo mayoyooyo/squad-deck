@@ -1,0 +1,73 @@
+services:
+  squad-deck:
+    build: .
+    container_name: squad-deck
+    restart: unless-stopped
+    ports:
+      - "3080:3000"
+    environment:
+      - NEXT_PUBLIC_APP_NAME=Squad Deck
+      - DATABASE_PATH=/app/data/squad-deck.db
+      # Required in production: PIN gate before creating/managing game servers
+      - SQUAD_DECK_ADMIN_PIN=${SQUAD_DECK_ADMIN_PIN:-}
+      # Optional separate Friend PIN: lets friends ONLY view /status and wake offline servers
+      - SQUAD_DECK_FRIEND_PIN=${SQUAD_DECK_FRIEND_PIN:-}
+      - SQUAD_DECK_SESSION_SECRET=${SQUAD_DECK_SESSION_SECRET:-}
+      - SQUAD_DECK_HOST_RAM_MB=${SQUAD_DECK_HOST_RAM_MB:-16384}
+      - SQUAD_DECK_HOST_RAM_RESERVE_MB=${SQUAD_DECK_HOST_RAM_RESERVE_MB:-2048}
+      # Optional: Set your Steam Web API key for Squad Mode public profile sync
+      # - STEAM_WEB_API_KEY=your_key_here
+      # Connect to game-dock sidecar when running with `--profile host`
+      - GAME_DOCK_AGENT_URL=${GAME_DOCK_AGENT_URL:-}
+      - GAME_DOCK_AGENT_TOKEN=${GAME_DOCK_AGENT_TOKEN:-}
+      # Optional: Default host addresses shown on Server Bento cards
+      - SQUAD_DECK_LAN_IP=${SQUAD_DECK_LAN_IP:-192.168.1.50}
+      - SQUAD_DECK_TAILSCALE_IP=${SQUAD_DECK_TAILSCALE_IP:-100.64.0.10}
+      - SQUAD_DECK_PUBLIC_ADDR=${SQUAD_DECK_PUBLIC_ADDR:-}
+    volumes:
+      - ./data:/app/data
+    networks:
+      - default
+      - squad-internal
+
+  # Authenticated Debian Docker sidecar — start with:
+  # GAME_DOCK_AGENT_URL=http://game-dock:4090 docker compose --profile host up -d --build
+  game-dock:
+    profiles: ["host"]
+    build: ./services/game-dock
+    container_name: game-dock
+    restart: unless-stopped
+    environment:
+      - PORT=4090
+      - GAME_DOCK_AGENT_TOKEN=${GAME_DOCK_AGENT_TOKEN:-}
+      - GAME_DOCK_DATA_ROOT=/srv/squad-deck
+      # Actual path on the Debian host for Docker-out-of-Docker bind mounts
+      - GAME_DOCK_HOST_DATA_ROOT=${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}
+      # Probe host-published game ports via host gateway instead of container loopback
+      - GAME_DOCK_PROBE_HOST=${GAME_DOCK_PROBE_HOST:-host.docker.internal}
+      # Auto-sleep poll every 5 minutes (300000 ms) only when servers are running
+      - GAME_DOCK_POLL_INTERVAL_MS=${GAME_DOCK_POLL_INTERVAL_MS:-300000}
+      # Scheduled backup interval (default daily = 86400000 ms)
+      - GAME_DOCK_BACKUP_INTERVAL_MS=${GAME_DOCK_BACKUP_INTERVAL_MS:-86400000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}:/srv/squad-deck
+    networks:
+      - squad-internal
+
+  # Optional CGNAT-friendly game tunnel — start with:
+  # PLAYIT_SECRET=your_secret docker compose --profile host --profile tunnel up -d
+  playit:
+    profiles: ["tunnel"]
+    image: ghcr.io/playit-cloud/playit-agent:0.15
+    container_name: playit-agent
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - SECRET_KEY=${PLAYIT_SECRET:-}
+
+networks:
+  squad-internal:
+    internal: true

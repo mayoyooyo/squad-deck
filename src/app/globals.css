@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f8f7f4;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: rgba(255, 255, 255, 0.84);
+  --bg-subtle: #f1efe9;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-indigo: #4f46e5;
+  --accent-mint: #059669;
+  --accent-amber: #d97706;
+  --mesh-1: rgba(99, 102, 241, 0.22);
+  --mesh-2: rgba(16, 185, 129, 0.18);
+  --mesh-3: rgba(245, 158, 11, 0.14);
+  --mesh-4: rgba(56, 189, 248, 0.16);
+}
+
+.dark {
+  --bg-canvas: #07090f;
+  --bg-surface: #0e121d;
+  --bg-surface-elevated: rgba(16, 21, 34, 0.78);
+  --bg-subtle: #151b2b;
+  --border-subtle: rgba(148, 163, 184, 0.13);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-indigo: #818cf8;
+  --accent-mint: #34d399;
+  --accent-amber: #fbbf24;
+  --mesh-1: rgba(99, 102, 241, 0.30);
+  --mesh-2: rgba(16, 185, 129, 0.22);
+  --mesh-3: rgba(245, 158, 11, 0.14);
+  --mesh-4: rgba(14, 165, 233, 0.20);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-body), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display), system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono), ui-monospace, monospace;
+  }
+}
+
+/* Impeccable Bento Surface */
+.bento-card {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.bento-card:hover {
+  border-color: var(--border-strong);
+}
+
+/* Animated Mesh Gradient Keyframes */
+@keyframes meshDriftA {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(8%, 6%, 0) scale(1.12) rotate(12deg);
+  }
+  66% {
+    transform: translate3d(-3%, 10%, 0) scale(0.95) rotate(-8deg);
+  }
+  100% {
+    transform: translate3d(-6%, -4%, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes meshDriftB {
+  0% {
+    transform: translate3d(6%, 4%, 0) scale(1.05) rotate(0deg);
+  }
+  40% {
+    transform: translate3d(-10%, -6%, 0) scale(0.94) rotate(-14deg);
+  }
+  75% {
+    transform: translate3d(4%, -8%, 0) scale(1.14) rotate(10deg);
+  }
+  100% {
+    transform: translate3d(6%, 4%, 0) scale(1.05) rotate(0deg);
+  }
+}
+
+@keyframes meshDriftC {
+  0% {
+    transform: translate3d(0%, 8%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-8%, -5%, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(0%, 8%, 0) scale(1);
+  }
+}
+
+.animate-mesh-a {
+  animation: meshDriftA 18s ease-in-out infinite;
+}
+.animate-mesh-b {
+  animation: meshDriftB 23s ease-in-out infinite;
+}
+.animate-mesh-c {
+  animation: meshDriftC 27s ease-in-out infinite;
+}
+
+/* Animated SVG Wave Keyframes */
+@keyframes waveFlowSlow {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes waveFlowMedium {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-wave-slow {
+  animation: waveFlowSlow 24s linear infinite;
+}
+.animate-wave-medium {
+  animation: waveFlowMedium 16s linear infinite;
+}
+.animate-wave-fast {
+  animation: waveFlowSlow 11s linear infinite;
+}
+
+/* Lightweight CSS entrance animation (replaces GSAP on list/hero views) */
+@keyframes fadeUpIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUpIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mesh-a,
+  .animate-mesh-b,
+  .animate-mesh-c,
+  .animate-wave-slow,
+  .animate-wave-medium,
+  .animate-wave-fast,
+  .animate-fade-up {
+    animation: none !important;
+  }
+}

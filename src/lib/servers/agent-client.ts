@@ -1,0 +1,555 @@
+import { APP_CONFIG } from "@/lib/config";
+import type { AllocatedPortMapping } from "@/lib/servers/catalog";
+
+export type ServerAction = "start" | "stop" | "restart" | "pin" | "unpin";
+
+export interface AgentResult {
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  status?: "online" | "booting" | "sleeping" | "stopped";
+  detail: string;
+}
+
+export interface AgentHealth {
+  mode: "live_agent" | "local_preview";
+  reachable: boolean;
+  hostRamMb: number;
+  hostRamReserveMb: number;
+  availableRamMb?: number;
+  cpuCores?: number;
+  dockerVersion?: string;
+}
+
+export interface AgentProvisionSpec {
+  id: string;
+  catalogId: string;
+  name: string;
+  containerName: string;
+  image: string;
+  flavor: string;
+  version: string;
+  ramLimitMb: number;
+  cpuLimit: number;
+  hostPort: number;
+  companionPort: number | null;
+  extraPorts: AllocatedPortMapping[];
+  protocol: string;
+  idleTimeoutMinutes: number;
+  maxPlayers: number;
+  mods: string[];
+  config: Record<string, string>;
+  composeYaml: string;
+  queryProtocol?: string;
+  queryPort?: number;
+  stopGraceSeconds?: number;
+  bootGraceMinutes?: number;
+  containerDataPath?: string;
+  rconPort?: number | null;
+}
+
+export function isLiveAgentConfigured(): boolean {
+  return Boolean(APP_CONFIG.GAME_DOCK_AGENT_URL.trim());
+}
+
+function getAgentHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (APP_CONFIG.GAME_DOCK_AGENT_TOKEN) {
+    headers.Authorization = `Bearer ${APP_CONFIG.GAME_DOCK_AGENT_TOKEN}`;
+  }
+  return headers;
+}
+
+function getAgentBaseUrl(): string {
+  return APP_CONFIG.GAME_DOCK_AGENT_URL.replace(/\/+$/, "");
+}
+
+export async function getAgentHealth(): Promise<AgentHealth> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      reachable: false,
+      hostRamMb: APP_CONFIG.HOST_RAM_MB,
+      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+    };
+  }
+
+  try {
+    const res = await fetch(`${getAgentBaseUrl()}/health`, {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) {
+      return {
+        mode: "live_agent",
+        reachable: false,
+        hostRamMb: APP_CONFIG.HOST_RAM_MB,
+        hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+      };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      hostRamMb?: number;
+      availableRamMb?: number;
+      cpuCores?: number;
+      dockerVersion?: string;
+    };
+    return {
+      mode: "live_agent",
+      reachable: true,
+      hostRamMb: data.hostRamMb ?? APP_CONFIG.HOST_RAM_MB,
+      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+      availableRamMb: data.availableRamMb,
+      cpuCores: data.cpuCores,
+      dockerVersion: data.dockerVersion,
+    };
+  } catch {
+    return {
+      mode: "live_agent",
+      reachable: false,
+      hostRamMb: APP_CONFIG.HOST_RAM_MB,
+      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+    };
+  }
+}
+
+export async function provisionServerOnAgent(
+  spec: AgentProvisionSpec
+): Promise<AgentResult> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      status: "stopped",
+      detail: `Created "${spec.name}" in Local Preview mode (Docker Compose YAML ready).`,
+    };
+  }
+
+  const res = await fetch(`${getAgentBaseUrl()}/api/servers`, {
+    method: "POST",
+    headers: getAgentHeaders(),
+    body: JSON.stringify(spec),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent failed to provision server (${res.status}): ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: "online" | "booting" | "sleeping" | "stopped";
+    message?: string;
+  };
+  return {
+    mode: "live_agent",
+    ok: true,
+    status: data.status ?? "stopped",
+    detail: data.message || `Provisioned "${spec.name}" on Debian sidecar.`,
+  };
+}
+
+export async function updateServerOnAgent(
+  serverId: string,
+  spec: AgentProvisionSpec
+): Promise<AgentResult> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      detail: `Updated "${spec.name}" configuration in Local Preview mode.`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}`,
+    {
+      method: "PATCH",
+      headers: getAgentHeaders(),
+      body: JSON.stringify(spec),
+      signal: AbortSignal.timeout(15000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent failed to update server (${res.status}): ${text}`,
+    };
+  }
+
+  return {
+    mode: "live_agent",
+    ok: true,
+    detail: `Updated "${spec.name}" on Debian sidecar.`,
+  };
+}
+
+export async function deleteServerOnAgent(
+  serverId: string,
+  removeData = false
+): Promise<AgentResult> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      detail: `Removed server "${serverId}" from Local Preview registry.`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}?removeData=${removeData ? "true" : "false"}`,
+    {
+      method: "DELETE",
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(15000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent failed to delete container (${res.status}): ${text}`,
+    };
+  }
+
+  return {
+    mode: "live_agent",
+    ok: true,
+    detail: `Removed container "${serverId}" on Debian sidecar (world data preserved: ${!removeData}).`,
+  };
+}
+
+/**
+ * Forwards lifecycle actions to the authenticated game-dock sidecar on Debian when configured.
+ * Falls back cleanly to Local Preview mode so the UI and config generator work standalone on Mac.
+ */
+export async function dispatchServerAction(
+  serverId: string,
+  action: ServerAction,
+  payload?: Record<string, unknown>
+): Promise<AgentResult> {
+  if (!isLiveAgentConfigured()) {
+    const nextStatus =
+      action === "start" || action === "restart"
+        ? "online"
+        : action === "stop"
+          ? "stopped"
+          : undefined;
+    return {
+      mode: "local_preview",
+      ok: true,
+      status: nextStatus,
+      detail: `Simulated "${action}" in Local Preview mode (configure GAME_DOCK_AGENT_URL for live Debian Docker control).`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/${action}`,
+    {
+      method: "POST",
+      headers: getAgentHeaders(),
+      body: JSON.stringify(payload ?? {}),
+      signal: AbortSignal.timeout(15000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent returned ${res.status}: ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: "online" | "booting" | "sleeping" | "stopped";
+    message?: string;
+  };
+  return {
+    mode: "live_agent",
+    ok: true,
+    status: data.status,
+    detail: data.message || `Agent executed "${action}" successfully.`,
+  };
+}
+
+export async function getServerLogsFromAgent(
+  serverId: string,
+  tail = 150
+): Promise<{ mode: "live_agent" | "local_preview"; ok: boolean; lines: string[]; detail?: string }> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      lines: [
+        "[local-preview] No live game-dock sidecar configured.",
+        "[local-preview] Set GAME_DOCK_AGENT_URL and GAME_DOCK_AGENT_TOKEN to stream live container logs.",
+      ],
+    };
+  }
+
+  const boundedTail = Math.min(500, Math.max(10, Math.floor(tail)));
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/logs?tail=${boundedTail}`,
+    {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      lines: [],
+      detail: `Agent returned ${res.status}: ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { lines?: string[] };
+  return {
+    mode: "live_agent",
+    ok: true,
+    lines: Array.isArray(data.lines) ? data.lines : [],
+  };
+}
+
+export interface BackupEntry {
+  filename: string;
+  sizeBytes: number;
+  createdAt: number;
+}
+
+export async function createServerBackupOnAgent(
+  serverId: string,
+  keepCount = 7
+): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  backup?: BackupEntry;
+  detail: string;
+}> {
+  if (!isLiveAgentConfigured()) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    return {
+      mode: "local_preview",
+      ok: true,
+      backup: {
+        filename: `${serverId}-${stamp}.tar.gz`,
+        sizeBytes: 0,
+        createdAt: Date.now(),
+      },
+      detail: `Simulated backup snapshot in Local Preview mode (connect game-dock for real tar.gz backups).`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/backup`,
+    {
+      method: "POST",
+      headers: getAgentHeaders(),
+      body: JSON.stringify({ keep: Math.min(30, Math.max(1, keepCount)) }),
+      signal: AbortSignal.timeout(60000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent backup failed (${res.status}): ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    backup?: BackupEntry;
+    message?: string;
+  };
+  return {
+    mode: "live_agent",
+    ok: true,
+    backup: data.backup,
+    detail: data.message || `Created backup archive for "${serverId}".`,
+  };
+}
+
+export async function listServerBackupsOnAgent(serverId: string): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  backups: BackupEntry[];
+  detail?: string;
+}> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      backups: [],
+      detail: "Connect game-dock sidecar to browse real archive files on disk.",
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/backups`,
+    {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      backups: [],
+      detail: `Agent returned ${res.status}: ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { backups?: BackupEntry[] };
+  return {
+    mode: "live_agent",
+    ok: true,
+    backups: Array.isArray(data.backups) ? data.backups : [],
+  };
+}
+
+export async function restoreServerBackupOnAgent(
+  serverId: string,
+  filename: string
+): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  detail: string;
+}> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      detail: `Simulated restore from "${filename}" in Local Preview mode.`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/restore`,
+    {
+      method: "POST",
+      headers: getAgentHeaders(),
+      body: JSON.stringify({ filename }),
+      signal: AbortSignal.timeout(90000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      detail: `Agent restore failed (${res.status}): ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { message?: string };
+  return {
+    mode: "live_agent",
+    ok: true,
+    detail: data.message || `Restored "${serverId}" from ${filename}.`,
+  };
+}
+
+export async function sendServerCommandToAgent(
+  serverId: string,
+  command: string
+): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  output: string;
+  detail: string;
+}> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      mode: "local_preview",
+      ok: true,
+      output: `[local-preview] Executed "${command}" on ${serverId} (simulated).`,
+      detail: `Simulated command "${command}" in Local Preview mode.`,
+    };
+  }
+
+  const res = await fetch(
+    `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/command`,
+    {
+      method: "POST",
+      headers: getAgentHeaders(),
+      body: JSON.stringify({ command }),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    return {
+      mode: "live_agent",
+      ok: false,
+      output: "",
+      detail: `Agent command failed (${res.status}): ${text}`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    output?: string;
+    message?: string;
+  };
+  return {
+    mode: "live_agent",
+    ok: true,
+    output: data.output || "",
+    detail: data.message || `Sent command "${command}".`,
+  };
+}
+
+export async function getServerStatusFromAgent(serverId: string): Promise<{
+  mode: "live_agent" | "local_preview";
+  ok: boolean;
+  status?: "online" | "booting" | "sleeping" | "stopped";
+  playerCount?: number;
+}> {
+  if (!isLiveAgentConfigured()) {
+    return { mode: "local_preview", ok: true };
+  }
+
+  try {
+    const res = await fetch(
+      `${getAgentBaseUrl()}/api/servers/${encodeURIComponent(serverId)}/status`,
+      {
+        headers: getAgentHeaders(),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) return { mode: "live_agent", ok: false };
+    const data = (await res.json().catch(() => ({}))) as {
+      status?: "online" | "booting" | "sleeping" | "stopped";
+      playerCount?: number;
+    };
+    return {
+      mode: "live_agent",
+      ok: true,
+      status: data.status,
+      playerCount: data.playerCount,
+    };
+  } catch {
+    return { mode: "live_agent", ok: false };
+  }
+}
+

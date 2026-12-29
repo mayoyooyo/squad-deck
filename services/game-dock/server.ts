@@ -1,0 +1,812 @@
+import { timingSafeEqual } from "node:crypto";
+import { createSocket } from "node:dgram";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { connect } from "node:net";
+import { cpus, freemem, totalmem } from "node:os";
+import { join, resolve, sep } from "node:path";
+
+const VERSION = "0.5.0";
+const PORT = Math.max(1, Number(process.env.PORT || 4090));
+const AGENT_TOKEN = (process.env.GAME_DOCK_AGENT_TOKEN || "").trim();
+const DATA_ROOT = resolve(process.env.GAME_DOCK_DATA_ROOT || "/srv/squad-deck");
+const HOST_DATA_ROOT = (process.env.GAME_DOCK_HOST_DATA_ROOT || "").trim().replace(/\/+$/, "");
+const PROBE_HOST = (process.env.GAME_DOCK_PROBE_HOST || "host.docker.internal").trim();
+const BACKUP_ROOT = join(DATA_ROOT, "backups");
+const SERVERS_ROOT = join(DATA_ROOT, "servers");
+const POLL_INTERVAL_MS = Math.max(
+  15_000,
+  Number(process.env.GAME_DOCK_POLL_INTERVAL_MS || 5 * 60 * 1000)
+);
+const BACKUP_INTERVAL_MS = Math.max(
+  60_000,
+  Number(process.env.GAME_DOCK_BACKUP_INTERVAL_MS || 24 * 60 * 60 * 1000)
+);
+const STATUS_CACHE_TTL_MS = 10_000;
+const SAFE_ID_RE = /^[a-z0-9][a-z0-9-]{0,48}$/;
+const SAFE_BACKUP_NAME_RE = /^[a-z0-9][a-z0-9-]*-\d{4}-\d{2}-\d{2}T[\d-]+Z\.tar\.gz$/;
+
+mkdirSync(SERVERS_ROOT, { recursive: true });
+mkdirSync(BACKUP_ROOT, { recursive: true });
+
+interface ServerMeta {
+  id: string;
+  catalogId: string;
+  hostPort: number;
+  queryPort?: number;
+  queryProtocol?: string;
+  stopGraceSeconds?: number;
+  bootGraceMinutes: number;
+  containerDataPath?: string;
+  rconPort?: number | null;
+  rconPassword?: string;
+  idleTimeoutMinutes: number;
+  pinAwake: boolean;
+  autoBackup: boolean;
+  backupKeep: number;
+  bootedAt: number;
+  lastPlayerSeenAt: number;
+  lastPlayerCount: number;
+  lastBackupAt: number;
+}
+
+// Mutex guards against overlapping maintenance cycles or concurrent start/stop/restore
+let isMaintenanceRunning = false;
+const activeServerLocks = new Set<string>();
+const statusCache = new Map<string, { running: boolean; checkedAt: number }>();
+
+async function withServerLock<T>(id: string, fn: () => Promise<T>): Promise<T | "busy"> {
+  if (activeServerLocks.has(id)) return "busy";
+  activeServerLocks.add(id);
+  try {
+    return await fn();
+  } finally {
+    activeServerLocks.delete(id);
+  }
+}
+
+function isAuthorized(req: Request): boolean {
+  if (!AGENT_TOKEN) return false;
+  const header = req.headers.get("authorization") || "";
+  if (!header.startsWith("Bearer ")) return false;
+  const token = header.slice(7).trim();
+  const a = Buffer.from(token);
+  const b = Buffer.from(AGENT_TOKEN);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function getServerDir(id: string): string {
+  if (!SAFE_ID_RE.test(id)) throw new Error("Invalid server id");
+  const dir = resolve(SERVERS_ROOT, id);
+  if (!dir.startsWith(`${SERVERS_ROOT}${sep}`)) {
+    throw new Error("Path outside allowlisted DATA_ROOT");
+  }
+  return dir;
+}
+
+function getBackupDir(id: string): string {
+  if (!SAFE_ID_RE.test(id)) throw new Error("Invalid server id");
+  const dir = resolve(BACKUP_ROOT, id);
+  if (!dir.startsWith(`${BACKUP_ROOT}${sep}`)) {
+    throw new Error("Path outside allowlisted BACKUP_ROOT");
+  }
+  return dir;
+}
+
+function rewriteBindMountForHost(composeYaml: string, serverId: string): string {
+  if (!HOST_DATA_ROOT) return composeYaml;
+  const hostPath = `${HOST_DATA_ROOT}/servers/${serverId}/srv-data/${serverId}`;
+  return composeYaml.replace(
+    new RegExp(`- \\./srv-data/${serverId}:`, "g"),
+    `- ${hostPath}:`
+  );
+}
+
+function loadMeta(id: string): ServerMeta | null {
+  try {
+    const file = join(getServerDir(id), "meta.json");
+    if (!existsSync(file)) return null;
+    return JSON.parse(readFileSync(file, "utf8")) as ServerMeta;
+  } catch {
+    return null;
+  }
+}
+
+function saveMeta(meta: ServerMeta): void {
+  const dir = getServerDir(meta.id);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "meta.json"), JSON.stringify(meta, null, 2), "utf8");
+}
+
+function getHostMemoryMb(): { hostRamMb: number; availableRamMb: number } {
+  const hostRamMb = Math.round(totalmem() / 1024 / 1024);
+  try {
+    if (existsSync("/proc/meminfo")) {
+      const meminfo = readFileSync("/proc/meminfo", "utf8");
+      const match = meminfo.match(/^MemAvailable:\s+(\d+)\s+kB$/m);
+      if (match) {
+        return { hostRamMb, availableRamMb: Math.round(Number(match[1]) / 1024) };
+      }
+    }
+  } catch {
+    // Fallback
+  }
+  return { hostRamMb, availableRamMb: Math.round(freemem() / 1024 / 1024) };
+}
+
+async function runCmd(
+  args: string[],
+  cwd?: string
+): Promise<{ ok: boolean; stdout: string; stderr: string; exitCode: number }> {
+  try {
+    const proc = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return { ok: exitCode === 0, stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
+  } catch (err) {
+    return {
+      ok: false,
+      stdout: "",
+      stderr: err instanceof Error ? err.message : String(err),
+      exitCode: 127,
+    };
+  }
+}
+
+function encodeVarInt(value: number): Buffer {
+  const bytes: number[] = [];
+  let v = value >>> 0;
+  do {
+    let temp = v & 0x7f;
+    v >>>= 7;
+    if (v !== 0) temp |= 0x80;
+    bytes.push(temp);
+  } while (v !== 0);
+  return Buffer.from(bytes);
+}
+
+async function probeMinecraftPlayers(port: number, host = PROBE_HOST): Promise<number | null> {
+  return new Promise((resolvePromise) => {
+    const socket = connect({ host, port });
+    let settled = false;
+    const chunks: Buffer[] = [];
+    const done = (val: number | null) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolvePromise(val);
+    };
+
+    socket.setTimeout(3000, () => done(null));
+    socket.on("error", () => done(null));
+    socket.on("connect", () => {
+      const hostBuf = Buffer.from(host, "utf8");
+      const portBuf = Buffer.alloc(2);
+      portBuf.writeUInt16BE(port, 0);
+      const handshakeBody = Buffer.concat([
+        encodeVarInt(0x00),
+        encodeVarInt(767),
+        encodeVarInt(hostBuf.length),
+        hostBuf,
+        portBuf,
+        encodeVarInt(0x01),
+      ]);
+      const handshake = Buffer.concat([encodeVarInt(handshakeBody.length), handshakeBody]);
+      socket.write(Buffer.concat([handshake, Buffer.from([0x01, 0x00])]));
+    });
+    socket.on("data", (buf: Buffer) => {
+      chunks.push(buf);
+      const text = Buffer.concat(chunks).toString("utf8");
+      const jsonStart = text.indexOf("{");
+      if (jsonStart !== -1) {
+        try {
+          const parsed = JSON.parse(text.slice(jsonStart)) as {
+            players?: { online?: number };
+          };
+          if (typeof parsed.players?.online === "number") {
+            done(parsed.players.online);
+          }
+        } catch {
+          // Wait for remaining packet bytes
+        }
+      }
+    });
+  });
+}
+
+async function probeA2SPlayers(port: number, host = PROBE_HOST): Promise<number | null> {
+  return new Promise((resolvePromise) => {
+    const client = createSocket("udp4");
+    let settled = false;
+    const done = (val: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        client.close();
+      } catch {
+        // ignore
+      }
+      resolvePromise(val);
+    };
+
+    const timer = setTimeout(() => done(null), 2500);
+    const payload = Buffer.concat([
+      Buffer.from([0xff, 0xff, 0xff, 0xff, 0x54]),
+      Buffer.from("Source Engine Query\0", "ascii"),
+    ]);
+
+    client.on("error", () => done(null));
+    client.on("message", (msg: Buffer) => {
+      if (msg.length >= 9 && msg[4] === 0x41) {
+        client.send(Buffer.concat([payload, msg.subarray(5, 9)]), port, host);
+        return;
+      }
+      if (msg.length > 10 && msg[4] === 0x49) {
+        let idx = 6;
+        for (let s = 0; s < 4; s++) {
+          const nul = msg.indexOf(0x00, idx);
+          if (nul === -1) return done(null);
+          idx = nul + 1;
+        }
+        idx += 2;
+        if (idx < msg.length) return done(msg[idx]);
+      }
+      done(null);
+    });
+    client.send(payload, port, host);
+  });
+}
+
+async function probePlayerCount(meta: ServerMeta): Promise<number | null> {
+  const port = meta.queryPort ?? meta.hostPort;
+  const proto = meta.queryProtocol ?? (meta.catalogId === "minecraft" ? "mc-slp" : "a2s");
+  if (proto === "mc-slp") return probeMinecraftPlayers(port);
+  if (proto === "a2s") return probeA2SPlayers(port);
+  return null;
+}
+
+/**
+ * Pure Node TCP Source RCON client (works even if container lacks rcon-cli).
+ */
+function encodeRconPacket(id: number, type: number, body: string): Buffer {
+  const bodyBuf = Buffer.from(body, "utf8");
+  const len = 4 + 4 + bodyBuf.length + 2;
+  const buf = Buffer.alloc(4 + len);
+  buf.writeInt32LE(len, 0);
+  buf.writeInt32LE(id, 4);
+  buf.writeInt32LE(type, 8);
+  bodyBuf.copy(buf, 12);
+  buf.writeInt16LE(0, 12 + bodyBuf.length);
+  return buf;
+}
+
+async function sendSourceRcon(
+  host: string,
+  port: number,
+  password: string,
+  command: string
+): Promise<{ ok: boolean; output: string }> {
+  return new Promise((resolvePromise) => {
+    const socket = connect({ host, port });
+    let stage: "auth" | "cmd" = "auth";
+    let settled = false;
+    const done = (ok: boolean, output: string) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolvePromise({ ok, output });
+    };
+
+    socket.setTimeout(4000, () => done(false, "RCON connection timed out"));
+    socket.on("error", (err) => done(false, err.message));
+    socket.on("connect", () => {
+      socket.write(encodeRconPacket(1, 3, password)); // SERVERDATA_AUTH
+    });
+    socket.on("data", (buf: Buffer) => {
+      if (buf.length < 12) return;
+      const respId = buf.readInt32LE(4);
+      if (stage === "auth") {
+        if (respId === -1) return done(false, "RCON authentication failed");
+        stage = "cmd";
+        socket.write(encodeRconPacket(2, 2, command)); // SERVERDATA_EXECCOMMAND
+      } else {
+        const len = buf.readInt32LE(0);
+        const bodyEnd = Math.min(buf.length - 2, 4 + len - 2);
+        const body = buf.subarray(12, Math.max(12, bodyEnd)).toString("utf8").trim();
+        done(true, body || "(command executed)");
+      }
+    });
+  });
+}
+
+async function performBackup(
+  id: string,
+  keep: number,
+  tag?: string
+): Promise<{ ok: boolean; filename?: string; sizeBytes?: number; error?: string }> {
+  const dir = getServerDir(id);
+  const bDir = getBackupDir(id);
+  mkdirSync(bDir, { recursive: true });
+  const dataDir = join(dir, "srv-data", id);
+  mkdirSync(dataDir, { recursive: true });
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const filename = `${id}-${tag ? `${tag}-` : ""}${stamp}.tar.gz`;
+  const archivePath = join(bDir, filename);
+
+  const tarRes = await runCmd(["tar", "-czf", archivePath, "-C", dataDir, "."]);
+  if (!tarRes.ok) {
+    return { ok: false, error: tarRes.stderr || "tar backup failed" };
+  }
+
+  const archives = readdirSync(bDir)
+    .filter((f) => f.endsWith(".tar.gz"))
+    .map((f) => ({ f, mtime: statSync(join(bDir, f)).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+  for (const old of archives.slice(keep)) {
+    rmSync(join(bDir, old.f), { force: true });
+  }
+
+  const meta = loadMeta(id);
+  if (meta) {
+    meta.lastBackupAt = Date.now();
+    saveMeta(meta);
+  }
+
+  const st = statSync(archivePath);
+  return { ok: true, filename, sizeBytes: st.size };
+}
+
+async function isContainerRunning(id: string, useCache = true): Promise<boolean> {
+  const cached = statusCache.get(id);
+  if (useCache && cached && Date.now() - cached.checkedAt < STATUS_CACHE_TTL_MS) {
+    return cached.running;
+  }
+  const dir = getServerDir(id);
+  const composeFile = join(dir, "compose.yml");
+  if (!existsSync(composeFile)) return false;
+  const ps = await runCmd(
+    ["docker", "compose", "-f", composeFile, "ps", "--status", "running", "-q"],
+    dir
+  );
+  const running = ps.ok && ps.stdout.length > 0;
+  statusCache.set(id, { running, checkedAt: Date.now() });
+  return running;
+}
+
+async function runMaintenanceCycle(): Promise<void> {
+  if (isMaintenanceRunning) return;
+  isMaintenanceRunning = true;
+  try {
+    const now = Date.now();
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(SERVERS_ROOT).filter((e) => SAFE_ID_RE.test(e));
+    } catch {
+      return;
+    }
+
+    for (const id of entries) {
+      if (activeServerLocks.has(id)) continue;
+      const meta = loadMeta(id);
+      if (!meta) continue;
+
+      if (meta.autoBackup && now - (meta.lastBackupAt || 0) >= BACKUP_INTERVAL_MS) {
+        const dataDir = join(getServerDir(id), "srv-data", id);
+        if (existsSync(dataDir)) {
+          await withServerLock(id, async () => {
+            const res = await performBackup(id, meta.backupKeep || 7);
+            if (res.ok) console.log(`[scheduled-backup] ${id} -> ${res.filename}`);
+          });
+        }
+      }
+
+      const running = await isContainerRunning(id, false);
+      if (!running) continue;
+
+      const players = await probePlayerCount(meta);
+      if (players !== null) {
+        meta.lastPlayerCount = players;
+        if (players > 0) meta.lastPlayerSeenAt = now;
+        saveMeta(meta);
+      }
+
+      if (meta.pinAwake || players === null || players > 0) continue;
+      if (now - (meta.bootedAt || 0) < (meta.bootGraceMinutes || 10) * 60 * 1000) continue;
+
+      const idleMs = now - (meta.lastPlayerSeenAt || meta.bootedAt || now);
+      const timeoutMs = Math.max(5, meta.idleTimeoutMinutes || 15) * 60 * 1000;
+
+      if (idleMs >= timeoutMs) {
+        await withServerLock(id, async () => {
+          console.log(
+            `[auto-sleep] ${id} idle ${Math.round(idleMs / 60000)}m (limit ${meta.idleTimeoutMinutes}m). Stopping...`
+          );
+          if (meta.autoBackup) await performBackup(id, meta.backupKeep || 7);
+          const dir = getServerDir(id);
+          const grace = String(meta.stopGraceSeconds || 60);
+          await runCmd(["docker", "compose", "-f", join(dir, "compose.yml"), "stop", "-t", grace], dir);
+          statusCache.set(id, { running: false, checkedAt: Date.now() });
+          meta.lastPlayerCount = 0;
+          saveMeta(meta);
+        });
+      }
+    }
+  } finally {
+    isMaintenanceRunning = false;
+  }
+}
+
+const pollTimer = setInterval(() => {
+  runMaintenanceCycle().catch((err) =>
+    console.error("[maintenance-error]", err instanceof Error ? err.message : err)
+  );
+}, POLL_INTERVAL_MS);
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function handleRequest(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (req.method === "GET" && path === "/health") {
+    const mem = getHostMemoryMb();
+    const dockerCheck = await runCmd([
+      "docker",
+      "version",
+      "--format",
+      "{{.Server.Version}}",
+    ]);
+    return json({
+      ok: true,
+      service: "game-dock",
+      version: VERSION,
+      pollIntervalSeconds: Math.round(POLL_INTERVAL_MS / 1000),
+      probeHost: PROBE_HOST,
+      hostDataRoot: HOST_DATA_ROOT || null,
+      hostRamMb: mem.hostRamMb,
+      availableRamMb: mem.availableRamMb,
+      cpuCores: cpus().length,
+      dockerAvailable: dockerCheck.ok,
+      dockerVersion: dockerCheck.ok ? dockerCheck.stdout : undefined,
+    });
+  }
+
+  if (!AGENT_TOKEN) {
+    return json({ error: "GAME_DOCK_AGENT_TOKEN is not configured" }, 503);
+  }
+  if (!isAuthorized(req)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  if (req.method === "POST" && path === "/api/servers") {
+    const spec = (await req.json()) as {
+      id?: string;
+      catalogId?: string;
+      name?: string;
+      hostPort?: number;
+      queryPort?: number;
+      queryProtocol?: string;
+      stopGraceSeconds?: number;
+      bootGraceMinutes?: number;
+      containerDataPath?: string;
+      rconPort?: number | null;
+      idleTimeoutMinutes?: number;
+      config?: Record<string, string>;
+      composeYaml?: string;
+    };
+    if (!spec.id || !SAFE_ID_RE.test(spec.id) || !spec.composeYaml) {
+      return json({ error: "Invalid server spec (id / composeYaml required)" }, 400);
+    }
+    const dir = getServerDir(spec.id);
+    mkdirSync(join(dir, "srv-data", spec.id), { recursive: true });
+    writeFileSync(
+      join(dir, "compose.yml"),
+      rewriteBindMountForHost(spec.composeYaml, spec.id),
+      "utf8"
+    );
+
+    const now = Date.now();
+    saveMeta({
+      id: spec.id,
+      catalogId: spec.catalogId || "custom",
+      hostPort: spec.hostPort || 25565,
+      queryPort: spec.queryPort ?? spec.hostPort ?? 25565,
+      queryProtocol: spec.queryProtocol || (spec.catalogId === "minecraft" ? "mc-slp" : "a2s"),
+      stopGraceSeconds: spec.stopGraceSeconds ?? 60,
+      bootGraceMinutes: spec.bootGraceMinutes ?? 10,
+      containerDataPath: spec.containerDataPath || "/data",
+      rconPort: spec.rconPort ?? null,
+      rconPassword: spec.config?.password || undefined,
+      idleTimeoutMinutes: Math.max(5, Number(spec.idleTimeoutMinutes || 15)),
+      pinAwake: false,
+      autoBackup: spec.config?.autoBackup !== "false",
+      backupKeep: Math.min(30, Math.max(1, Number(spec.config?.backupKeep || 7))),
+      bootedAt: now,
+      lastPlayerSeenAt: now,
+      lastPlayerCount: 0,
+      lastBackupAt: 0,
+    });
+
+    return json(
+      { ok: true, status: "stopped", message: `Wrote compose.yml for "${spec.name || spec.id}".` },
+      201
+    );
+  }
+
+  const match = path.match(/^\/api\/servers\/([a-z0-9-]+)(?:\/([a-z]+))?$/);
+  if (!match) return json({ error: "Not found" }, 404);
+  const serverId = match[1];
+  const sub = match[2] || "";
+
+  let dir: string;
+  try {
+    dir = getServerDir(serverId);
+  } catch (err) {
+    return json({ error: (err as Error).message }, 400);
+  }
+  const composeFile = join(dir, "compose.yml");
+
+  if (req.method === "PATCH" && !sub) {
+    const spec = (await req.json()) as {
+      idleTimeoutMinutes?: number;
+      queryPort?: number;
+      queryProtocol?: string;
+      stopGraceSeconds?: number;
+      config?: Record<string, string>;
+      composeYaml?: string;
+    };
+    if (!spec.composeYaml) return json({ error: "composeYaml required" }, 400);
+    mkdirSync(join(dir, "srv-data", serverId), { recursive: true });
+    writeFileSync(composeFile, rewriteBindMountForHost(spec.composeYaml, serverId), "utf8");
+
+    const meta = loadMeta(serverId);
+    if (meta) {
+      if (spec.idleTimeoutMinutes) meta.idleTimeoutMinutes = Math.max(5, spec.idleTimeoutMinutes);
+      if (spec.queryPort) meta.queryPort = spec.queryPort;
+      if (spec.queryProtocol) meta.queryProtocol = spec.queryProtocol;
+      if (spec.stopGraceSeconds) meta.stopGraceSeconds = spec.stopGraceSeconds;
+      if (spec.config?.password !== undefined) meta.rconPassword = spec.config.password || undefined;
+      if (spec.config?.autoBackup !== undefined) meta.autoBackup = spec.config.autoBackup !== "false";
+      if (spec.config?.backupKeep) {
+        meta.backupKeep = Math.min(30, Math.max(1, Number(spec.config.backupKeep)));
+      }
+      saveMeta(meta);
+    }
+
+    if (await isContainerRunning(serverId, false)) {
+      const up = await runCmd(["docker", "compose", "-f", composeFile, "up", "-d"], dir);
+      if (!up.ok) return json({ error: up.stderr || "Failed to recreate container" }, 500);
+    }
+    statusCache.delete(serverId);
+    return json({ ok: true, message: `Updated compose.yml for ${serverId}.` });
+  }
+
+  if (req.method === "DELETE" && !sub) {
+    const locked = await withServerLock(serverId, async () => {
+      const removeData = url.searchParams.get("removeData") === "true";
+      if (existsSync(composeFile)) {
+        await runCmd(["docker", "compose", "-f", composeFile, "down"], dir);
+      }
+      if (removeData && existsSync(dir)) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      statusCache.delete(serverId);
+    });
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    return json({ ok: true, message: `Stopped & removed container ${serverId}.` });
+  }
+
+  if (!existsSync(composeFile) && sub !== "backups") {
+    return json({ error: `No compose.yml provisioned for ${serverId}` }, 404);
+  }
+
+  if (req.method === "GET" && sub === "status") {
+    const running = await isContainerRunning(serverId, true);
+    const meta = loadMeta(serverId);
+    return json({
+      ok: true,
+      status: running ? "online" : "stopped",
+      playerCount: running ? meta?.lastPlayerCount ?? 0 : 0,
+      lastBackupAt: meta?.lastBackupAt || null,
+    });
+  }
+
+  if (req.method === "POST" && sub === "start") {
+    const locked = await withServerLock(serverId, async () => {
+      const up = await runCmd(["docker", "compose", "-f", composeFile, "up", "-d"], dir);
+      if (!up.ok) return { ok: false as const, error: up.stderr || up.stdout || "docker compose up failed" };
+      statusCache.set(serverId, { running: true, checkedAt: Date.now() });
+      const meta = loadMeta(serverId);
+      if (meta) {
+        const now = Date.now();
+        meta.bootedAt = now;
+        meta.lastPlayerSeenAt = now;
+        saveMeta(meta);
+      }
+      return { ok: true as const };
+    });
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({ ok: true, status: "online", message: `Started container ${serverId}.` });
+  }
+
+  if (req.method === "POST" && sub === "stop") {
+    const locked = await withServerLock(serverId, async () => {
+      const meta = loadMeta(serverId);
+      if (meta?.autoBackup) await performBackup(serverId, meta.backupKeep || 7);
+      const grace = String(meta?.stopGraceSeconds || 60);
+      const stop = await runCmd(["docker", "compose", "-f", composeFile, "stop", "-t", grace], dir);
+      if (!stop.ok) return { ok: false as const, error: stop.stderr || "docker compose stop failed" };
+      statusCache.set(serverId, { running: false, checkedAt: Date.now() });
+      return { ok: true as const };
+    });
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({ ok: true, status: "stopped", message: `Gracefully stopped ${serverId}.` });
+  }
+
+  if (req.method === "POST" && sub === "restart") {
+    const locked = await withServerLock(serverId, async () => {
+      const meta = loadMeta(serverId);
+      const grace = String(meta?.stopGraceSeconds || 60);
+      const restart = await runCmd(["docker", "compose", "-f", composeFile, "restart", "-t", grace], dir);
+      if (!restart.ok) return { ok: false as const, error: restart.stderr || "docker compose restart failed" };
+      statusCache.set(serverId, { running: true, checkedAt: Date.now() });
+      return { ok: true as const };
+    });
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({ ok: true, status: "online", message: `Restarted container ${serverId}.` });
+  }
+
+  if (req.method === "POST" && (sub === "pin" || sub === "unpin")) {
+    const meta = loadMeta(serverId);
+    if (meta) {
+      meta.pinAwake = sub === "pin";
+      saveMeta(meta);
+    }
+    return json({ ok: true, message: `Updated pin state (${sub}) for ${serverId}.` });
+  }
+
+  if (req.method === "GET" && sub === "logs") {
+    const tail = Math.min(500, Math.max(10, Number(url.searchParams.get("tail") || "150")));
+    const logs = await runCmd(
+      ["docker", "compose", "-f", composeFile, "logs", "--no-color", "--tail", String(tail)],
+      dir
+    );
+    return json({ ok: true, lines: (logs.stdout || logs.stderr || "").split("\n").filter(Boolean) });
+  }
+
+  if (req.method === "POST" && sub === "command") {
+    const body = (await req.json().catch(() => ({}))) as { command?: string };
+    const command = (body.command || "").trim();
+    if (!command || command.length > 240) return json({ error: "Invalid command" }, 400);
+
+    const execRes = await runCmd(["docker", "exec", `sd-${serverId}`, "rcon-cli", command]);
+    if (execRes.ok) {
+      return json({
+        ok: true,
+        output: execRes.stdout || "(command executed)",
+        message: `Sent command "${command}".`,
+      });
+    }
+
+    // Fallback to pure TCP Source RCON when rcon-cli isn't installed in the image
+    const meta = loadMeta(serverId);
+    if (meta?.rconPort && meta?.rconPassword) {
+      const rcon = await sendSourceRcon(PROBE_HOST, meta.rconPort, meta.rconPassword, command);
+      if (rcon.ok) {
+        return json({ ok: true, output: rcon.output, message: `Sent RCON "${command}".` });
+      }
+      return json({ error: rcon.output }, 502);
+    }
+
+    return json(
+      { error: execRes.stderr || "Command failed (ensure container is running with rcon-cli or RCON configured)." },
+      502
+    );
+  }
+
+  if (req.method === "POST" && sub === "backup") {
+    const body = (await req.json().catch(() => ({}))) as { keep?: number };
+    const keep = Math.min(30, Math.max(1, Number(body.keep || 7)));
+    const locked = await withServerLock(serverId, () => performBackup(serverId, keep));
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({
+      ok: true,
+      backup: {
+        filename: locked.filename!,
+        sizeBytes: locked.sizeBytes!,
+        createdAt: Date.now(),
+      },
+      message: `Created backup ${locked.filename} (${Math.round((locked.sizeBytes || 0) / 1024)} KB).`,
+    });
+  }
+
+  if (req.method === "GET" && sub === "backups") {
+    const bDir = getBackupDir(serverId);
+    if (!existsSync(bDir)) return json({ ok: true, backups: [] });
+    const backups = readdirSync(bDir)
+      .filter((f) => f.endsWith(".tar.gz"))
+      .map((filename) => {
+        const st = statSync(join(bDir, filename));
+        return { filename, sizeBytes: st.size, createdAt: st.mtimeMs };
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return json({ ok: true, backups });
+  }
+
+  if (req.method === "POST" && sub === "restore") {
+    const body = (await req.json().catch(() => ({}))) as { filename?: string };
+    const filename = (body.filename || "").trim();
+    if (!SAFE_BACKUP_NAME_RE.test(filename)) return json({ error: "Invalid backup filename" }, 400);
+    const archivePath = resolve(getBackupDir(serverId), filename);
+    if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
+
+    const locked = await withServerLock(serverId, async () => {
+      const wasRunning = await isContainerRunning(serverId, false);
+      if (wasRunning) {
+        const meta = loadMeta(serverId);
+        await runCmd(["docker", "compose", "-f", composeFile, "stop", "-t", String(meta?.stopGraceSeconds || 60)], dir);
+      }
+      await performBackup(serverId, 10, "pre-restore");
+      const dataDir = join(dir, "srv-data", serverId);
+      rmSync(dataDir, { recursive: true, force: true });
+      mkdirSync(dataDir, { recursive: true });
+      const extract = await runCmd(["tar", "-xzf", archivePath, "-C", dataDir]);
+      if (!extract.ok) return { ok: false as const, error: extract.stderr || "tar restore failed" };
+      if (wasRunning) {
+        await runCmd(["docker", "compose", "-f", composeFile, "up", "-d"], dir);
+        statusCache.set(serverId, { running: true, checkedAt: Date.now() });
+      }
+      return { ok: true as const, wasRunning };
+    });
+
+    if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
+    if (!locked.ok) return json({ error: locked.error }, 500);
+    return json({
+      ok: true,
+      message: `Restored ${serverId} from ${filename}${locked.wasRunning ? " and restarted server" : ""}.`,
+    });
+  }
+
+  return json({ error: "Method not allowed" }, 405);
+}
+
+const server = Bun.serve({
+  port: PORT,
+  hostname: "0.0.0.0",
+  fetch: handleRequest,
+});
+
+const shutdown = (signal: string) => {
+  console.log(`[game-dock] received ${signal}, shutting down cleanly...`);
+  clearInterval(pollTimer);
+  server.stop();
+  process.exit(0);
+};
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+console.log(
+  `game-dock v${VERSION} listening on :${PORT} (probe: ${PROBE_HOST}, poll: ${Math.round(POLL_INTERVAL_MS / 1000)}s, root: ${DATA_ROOT})`
+);

@@ -1,0 +1,396 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  Check,
+  Copy,
+  Download,
+  Lock,
+  Package,
+  Play,
+  ShieldCheck,
+  Users,
+  Wifi,
+} from "lucide-react";
+import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
+import { cn } from "@/lib/utils";
+
+interface StatusServerItem {
+  id: string;
+  name: string;
+  catalogId: string;
+  catalogName: string;
+  flavor: string;
+  version: string;
+  status: "online" | "booting" | "sleeping" | "stopped";
+  playerCount: number;
+  maxPlayers: number;
+  idleTimeoutMinutes: number;
+  pinAwake: boolean;
+  hostPort: number;
+  protocol: string;
+  lanIp: string;
+  tailscaleIp: string;
+  publicAddr: string;
+  companionPort: number | null;
+  companionLabel: string | null;
+  mods: string[];
+  joinPackUrl: string;
+  motd: string;
+  hasPassword: boolean;
+}
+
+export default function StatusPage() {
+  const [servers, setServers] = useState<StatusServerItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [networkMode, setNetworkMode] = useState<"public" | "tailscale" | "lan">("public");
+  const [canWake, setCanWake] = useState(false);
+  const [friendPinConfigured, setFriendPinConfigured] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [wakingId, setWakingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+
+  const loadStatus = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch("/api/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      setServers(data.servers || []);
+      setCanWake(Boolean(data.canWake));
+      setFriendPinConfigured(Boolean(data.friendPinConfigured));
+      setIsAdmin(Boolean(data.isAdmin));
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStatus();
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") loadStatus(true);
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [loadStatus]);
+
+  const getAddress = (s: StatusServerItem) => {
+    const host =
+      networkMode === "lan"
+        ? s.lanIp
+        : networkMode === "tailscale"
+          ? s.tailscaleIp
+          : s.publicAddr || s.tailscaleIp;
+    return host.includes(":") ? host : `${host}:${s.hostPort}`;
+  };
+
+  const copyText = (key: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedId(key);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const buildJoinGuide = (s: StatusServerItem) => {
+    const lines = [
+      `🎮 ${s.name} (${s.catalogName})`,
+      `Address: ${getAddress(s)}`,
+      `Version: ${s.flavor} ${s.version}`,
+    ];
+    if (s.hasPassword) lines.push(`Password: Ask host`);
+    if (s.joinPackUrl) lines.push(`Mod Pack / Join Pack: ${s.joinPackUrl}`);
+    if (s.mods.length > 0) lines.push(`Mods: ${s.mods.join(", ")}`);
+    return lines.join("\n");
+  };
+
+  const handleUnlockFriendPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/auth/friend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinInput }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({ type: "error", text: data.error || "Incorrect Friend PIN." });
+        return;
+      }
+      setPinInput("");
+      setMessage({ type: "success", text: "Wake access unlocked! You can now wake offline servers." });
+      await loadStatus(true);
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleWake = async (s: StatusServerItem) => {
+    setWakingId(s.id);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/status/${encodeURIComponent(s.id)}/wake`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({ type: "error", text: data.error || "Could not wake server." });
+        return;
+      }
+      setMessage({ type: "success", text: data.detail || `Woke ${s.name}!` });
+      await loadStatus(true);
+    } finally {
+      setWakingId(null);
+    }
+  };
+
+  return (
+    <div className="relative min-h-screen pb-24">
+      <MeshGradientBackdrop intensity="subtle" />
+
+      <div className="relative z-10 mx-auto max-w-5xl px-4 pt-8 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <Activity className="h-3.5 w-3.5" />
+              <span>Friend Status &amp; Wake</span>
+            </div>
+            <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
+              Game Servers Live Status
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
+              See which server is online, copy the IP or mod pack, and wake a sleeping
+              server with the Friend PIN. Servers auto-sleep after 15 min empty.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Wifi className="h-3.5 w-3.5 text-slate-400" />
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
+              {(["public", "tailscale", "lan"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setNetworkMode(m)}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 capitalize transition",
+                    networkMode === m
+                      ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Friend Wake PIN Bar */}
+        {!canWake && friendPinConfigured ? (
+          <form
+            onSubmit={handleUnlockFriendPin}
+            className="bento-card mt-6 flex flex-wrap items-center gap-3 rounded-2xl p-4"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <Lock className="h-4 w-4 text-amber-500" />
+              <span>Have a Friend Wake PIN?</span>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Enter Friend PIN"
+              className="w-44 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={pinBusy || !pinInput.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{pinBusy ? "Checking..." : "Unlock Wake Button"}</span>
+            </button>
+          </form>
+        ) : canWake ? (
+          <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>{isAdmin ? "Admin session — Wake enabled" : "Friend Wake unlocked"}</span>
+          </div>
+        ) : null}
+
+        {message ? (
+          <div
+            className={cn(
+              "mt-4 rounded-2xl border px-4 py-3 text-xs font-medium",
+              message.type === "error"
+                ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+            )}
+          >
+            {message.text}
+          </div>
+        ) : null}
+
+        {/* Server Cards */}
+        {loading ? (
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="h-48 animate-pulse rounded-3xl bg-slate-200/50 dark:bg-slate-800/40" />
+            <div className="h-48 animate-pulse rounded-3xl bg-slate-200/50 dark:bg-slate-800/40" />
+          </div>
+        ) : servers.length === 0 ? (
+          <div className="bento-card mt-6 rounded-3xl p-10 text-center">
+            <p className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              No servers created yet
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Ask the host to set up a game server in `/servers`.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {servers.map((s) => {
+              const online = s.status === "online";
+              const addr = getAddress(s);
+              return (
+                <article key={s.id} className="bento-card flex flex-col rounded-3xl p-5 shadow-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase",
+                          online
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "h-2 w-2 rounded-full",
+                            online ? "bg-emerald-500" : "bg-slate-400"
+                          )}
+                        />
+                        {online ? "Online" : "Sleeping / Offline"}
+                      </span>
+                      <h2 className="mt-2 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                        {s.name}
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {s.catalogName} · {s.flavor} {s.version}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1 rounded-xl bg-slate-100/90 px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      <Users className="h-3.5 w-3.5" />
+                      <span>
+                        {s.playerCount}/{s.maxPlayers}
+                      </span>
+                    </div>
+                  </div>
+
+                  {s.motd ? (
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{s.motd}</p>
+                  ) : null}
+
+                  {/* Big Copyable Address */}
+                  <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/70">
+                    <div className="min-w-0 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                      {addr}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(s.id, addr)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      {copiedId === s.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy IP</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Mod Sync / Join Pack */}
+                  {(s.joinPackUrl || s.mods.length > 0) ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                      {s.joinPackUrl ? (
+                        <a
+                          href={s.joinPackUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Get Mod Pack</span>
+                        </a>
+                      ) : null}
+                      {s.mods.length > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                          <Package className="h-3.5 w-3.5" />
+                          {s.mods.length} mod(s)
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {/* Primary Action Row */}
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+                    {!online ? (
+                      <button
+                        type="button"
+                        disabled={!canWake || wakingId === s.id}
+                        onClick={() => handleWake(s)}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Play className="h-4 w-4" />
+                        <span>
+                          {wakingId === s.id
+                            ? "Waking..."
+                            : canWake
+                              ? "Wake Server"
+                              : "Unlock PIN to Wake"}
+                        </span>
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => copyText(`guide-${s.id}`, buildJoinGuide(s))}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/80 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
+                    >
+                      {copiedId === `guide-${s.id}` ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                          <span>Copied Guide</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy Join Guide</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 font-mono text-[10px] text-slate-400">
+                    {s.pinAwake ? "Pinned Awake" : `Auto-sleeps after ${s.idleTimeoutMinutes}m empty`}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
