@@ -20,6 +20,7 @@ ENV DATABASE_PATH=/app/data/squad-deck.db
 COPY --from=builder --chown=bun:bun /app/package.json /app/bun.lock ./
 COPY --from=builder --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=builder --chown=bun:bun /app/.next ./.next
+COPY --from=builder --chown=bun:bun /app/public ./public
 COPY --from=builder --chown=bun:bun /app/next.config.ts ./next.config.ts
 
 RUN mkdir -p /app/data && chown -R bun:bun /app/data

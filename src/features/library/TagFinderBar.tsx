@@ -27,25 +27,25 @@ export function TagFinderBar({
   if (tagCloud.length === 0) return null;
 
   return (
-    <div className="mt-3.5 min-w-0 overflow-hidden border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
+    <div className="mt-3.5 min-w-0 overflow-hidden border-t border-[#e2e5ea] pt-3.5 dark:border-[#252a34]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-          <TagIcon className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-          <span>Tag Finder</span>
-          <span className="font-normal text-slate-400">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+          <TagIcon className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
+          <span className="text-[#0f1115] dark:text-[#f0f2f5]">Tag Finder</span>
+          <span className="font-normal text-[#6b7280]">
             (Click to include · Shift+Click or Ban icon to exclude)
           </span>
         </div>
         {includeTags.length > 1 ? (
-          <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold dark:border-slate-700">
+          <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-0.5 text-[11px] font-medium dark:border-[#252a34] dark:bg-[#0d0f13]">
             <button
               type="button"
               onClick={() => onSetTagMode("and")}
               className={cn(
-                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition",
+                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition-colors",
                 tagMode === "and"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-500 dark:text-slate-400"
+                  ? "bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                  : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
               )}
             >
               Match ALL (AND)
@@ -54,10 +54,10 @@ export function TagFinderBar({
               type="button"
               onClick={() => onSetTagMode("or")}
               className={cn(
-                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition",
+                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition-colors",
                 tagMode === "or"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-500 dark:text-slate-400"
+                  ? "bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                  : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
               )}
             >
               Match ANY (OR)
@@ -74,12 +74,12 @@ export function TagFinderBar({
             <div
               key={tag.id}
               className={cn(
-                "inline-flex h-7 max-w-full items-center overflow-hidden rounded-full border text-xs font-medium leading-none transition",
+                "inline-flex h-7 max-w-full items-center overflow-hidden rounded-md border text-xs font-medium leading-none transition-colors",
                 isInc
-                  ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200"
+                  ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
                   : isExc
-                    ? "border-rose-500/60 bg-rose-500/15 text-rose-700 line-through dark:text-rose-300"
-                    : "border-slate-200/90 bg-white/75 text-slate-700 hover:border-indigo-400/60 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300"
+                    ? "border-rose-500/40 bg-rose-500/10 text-rose-700 line-through dark:text-rose-400"
+                    : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
               )}
             >
               <button
@@ -102,7 +102,7 @@ export function TagFinderBar({
                 title={`Exclude ${tag.name}`}
                 aria-label={`Exclude ${tag.name}`}
                 onClick={() => onToggleExclude(tag.name)}
-                className="inline-flex h-full shrink-0 items-center justify-center border-l border-current/15 px-1.5 opacity-55 transition hover:opacity-100"
+                className="inline-flex h-full shrink-0 items-center justify-center border-l border-current/15 px-1.5 opacity-55 transition-opacity hover:opacity-100"
               >
                 <Ban className="h-3 w-3" />
               </button>

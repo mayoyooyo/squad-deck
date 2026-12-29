@@ -55,37 +55,37 @@ export function Navbar() {
 
   const roleBadgeClass =
     user?.familyRole === "head"
-      ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
       : user?.familyRole === "member"
-        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
-        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
+        ? "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]"
+        : "bg-[#f3f4f6] text-[#6b7280] dark:bg-[#171a21] dark:text-[#6b7280]";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/75 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#07090f]/75">
+    <header className="sticky top-0 z-50 border-b border-[#e2e5ea] bg-[#f8f9fb]/92 backdrop-blur-md dark:border-[#252a34] dark:bg-[#0a0b0e]/92">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="group flex min-w-0 shrink-0 items-center gap-2.5 text-slate-900 dark:text-white"
+          className="group flex min-w-0 shrink-0 items-center gap-2.5 text-[#0f1115] dark:text-[#f0f2f5]"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 text-white shadow-sm shadow-indigo-500/25 transition group-hover:scale-105">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0f1115] text-white transition group-hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:group-hover:bg-white">
             <Gamepad2 className="h-5 w-5" />
           </span>
           <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-1.5">
-              <span className="truncate font-display text-base font-bold leading-tight tracking-tight">
+              <span className="truncate font-display text-base font-semibold leading-tight tracking-tight">
                 {APP_CONFIG.APP_NAME}
               </span>
-              <span className="hidden shrink-0 rounded-md bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 sm:inline dark:bg-indigo-400/15 dark:text-indigo-300">
+              <span className="hidden shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6b7280] sm:inline dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                 v{APP_CONFIG.APP_VERSION}
               </span>
             </div>
-            <span className="hidden truncate text-[11px] leading-tight text-slate-500 sm:block dark:text-slate-400">
+            <span className="hidden truncate text-[11px] leading-tight text-[#6b7280] sm:block dark:text-[#9aa3b2]">
               Steam Family Library &amp; Server Deck
             </span>
           </div>
         </Link>
 
-        <nav className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+        <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-1 dark:border-[#252a34] dark:bg-[#111318]">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active =
@@ -97,13 +97,13 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium leading-none transition sm:px-3",
+                  "flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-none transition sm:px-3",
                   active
-                    ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                    ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                    : "text-[#4b5563] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                 <span className="hidden lg:inline">{item.label}</span>
               </Link>
             );
@@ -116,17 +116,17 @@ export function Navbar() {
               <Link
                 href="/profile"
                 className={cn(
-                  "inline-flex h-9 min-w-0 items-center gap-2 rounded-xl border px-2.5 text-xs font-semibold leading-none transition",
+                  "inline-flex h-9 min-w-0 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium leading-none transition",
                   pathname.startsWith("/profile")
-                    ? "border-indigo-500/60 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
-                    : "border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-400/60 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200"
+                    ? "border-[#cfd5de] bg-[#f3f4f6] text-[#0f1115] dark:border-[#323946] dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                    : "border-[#e2e5ea] bg-white text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                 )}
               >
                 {user.steamAvatarUrl ? (
                   <img
                     src={user.steamAvatarUrl}
                     alt={user.displayName}
-                    className="h-5 w-5 shrink-0 rounded-md object-cover"
+                    className="h-5 w-5 shrink-0 rounded object-cover"
                   />
                 ) : user.familyRole === "head" ? (
                   <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -138,7 +138,7 @@ export function Navbar() {
                 </span>
                 <span
                   className={cn(
-                    "hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase sm:inline",
+                    "hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase sm:inline",
                     roleBadgeClass
                   )}
                 >
@@ -150,17 +150,17 @@ export function Navbar() {
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label="Sign out"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-600 transition hover:border-rose-400/60 hover:text-rose-500 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-400 dark:hover:text-rose-400"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-rose-400/60 hover:text-rose-600 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-rose-500/40 dark:hover:text-rose-400"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
           ) : !loading ? (
             <Link
               href="/login"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
             >
-              <LogIn className="h-3.5 w-3.5 shrink-0" />
+              <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span className="hidden sm:inline">Sign In</span>
             </Link>
           ) : null}
@@ -169,12 +169,12 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle dark and light mode"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-amber-300"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
           >
             {theme === "dark" ? (
-              <Sun className="h-4 w-4" />
+              <Sun className="h-4 w-4" strokeWidth={1.75} />
             ) : (
-              <Moon className="h-4 w-4" />
+              <Moon className="h-4 w-4" strokeWidth={1.75} />
             )}
           </button>
         </div>

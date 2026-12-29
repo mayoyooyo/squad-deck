@@ -2,10 +2,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { APP_CONFIG } from "@/lib/config";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 export interface RuntimeSettings {
-  defaultLanIp: string;
   defaultPublicAddr: string;
   hostRamMb: number;
   hostRamReserveMb: number;
@@ -16,8 +15,9 @@ const SETTINGS_KEY = "server_defaults";
 
 export function getRuntimeSettings(): RuntimeSettings {
   const defaults: RuntimeSettings = {
-    defaultLanIp: APP_CONFIG.DEFAULT_LAN_IP,
-    defaultPublicAddr: APP_CONFIG.DEFAULT_PUBLIC_ADDR,
+    defaultPublicAddr: isPublicAddress(APP_CONFIG.DEFAULT_PUBLIC_ADDR)
+      ? APP_CONFIG.DEFAULT_PUBLIC_ADDR.trim()
+      : "",
     hostRamMb: APP_CONFIG.HOST_RAM_MB,
     hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
     defaultIdleTimeoutMinutes: APP_CONFIG.DEFAULT_IDLE_TIMEOUT_MINUTES,
@@ -31,12 +31,9 @@ export function getRuntimeSettings(): RuntimeSettings {
     if (!row) return defaults;
     const saved = safeJsonParse<Partial<RuntimeSettings>>(row.valueJson, {});
     return {
-      defaultLanIp:
-        typeof saved.defaultLanIp === "string" && saved.defaultLanIp.trim()
-          ? saved.defaultLanIp.trim()
-          : defaults.defaultLanIp,
       defaultPublicAddr:
-        typeof saved.defaultPublicAddr === "string"
+        typeof saved.defaultPublicAddr === "string" &&
+        isPublicAddress(saved.defaultPublicAddr)
           ? saved.defaultPublicAddr.trim()
           : defaults.defaultPublicAddr,
       hostRamMb:
@@ -61,9 +58,19 @@ export function getRuntimeSettings(): RuntimeSettings {
 export function updateRuntimeSettings(
   patch: Partial<RuntimeSettings>
 ): RuntimeSettings {
+  const current = getRuntimeSettings();
+  const nextPublic =
+    patch.defaultPublicAddr !== undefined
+      ? isPublicAddress(patch.defaultPublicAddr)
+        ? patch.defaultPublicAddr.trim()
+        : ""
+      : current.defaultPublicAddr;
   const merged: RuntimeSettings = {
-    ...getRuntimeSettings(),
-    ...patch,
+    defaultPublicAddr: nextPublic,
+    hostRamMb: patch.hostRamMb ?? current.hostRamMb,
+    hostRamReserveMb: patch.hostRamReserveMb ?? current.hostRamReserveMb,
+    defaultIdleTimeoutMinutes:
+      patch.defaultIdleTimeoutMinutes ?? current.defaultIdleTimeoutMinutes,
   };
   const now = Date.now();
   db.insert(appSettings)

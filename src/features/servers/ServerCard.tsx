@@ -26,13 +26,12 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { ContainerStatsInfo, HostedServerItem, NetworkMode } from "./types";
+import { cn, isPublicAddress } from "@/lib/utils";
+import type { ContainerStatsInfo, HostedServerItem } from "./types";
 
 interface ServerCardProps {
   server: HostedServerItem;
   stats?: ContainerStatsInfo | null;
-  networkMode: NetworkMode;
   busy: boolean;
   busyAction?: string | null;
   copiedId: string | null;
@@ -61,10 +60,18 @@ function formatCountdown(sec: number): string {
   return `Auto-sleep in ${mins}m`;
 }
 
+function formatVersionLabel(flavor: string, version: string): string {
+  const f = (flavor || "").trim();
+  const v = (version || "").trim();
+  if (!f) return v || "latest";
+  if (!v) return f;
+  if (f.toLowerCase() === v.toLowerCase()) return v;
+  return `${f} · ${v}`;
+}
+
 export function ServerCard({
   server: srv,
   stats,
-  networkMode,
   busy,
   busyAction,
   copiedId,
@@ -90,18 +97,18 @@ export function ServerCard({
   const liveStats = stats ?? srv.stats ?? null;
   const liveGameId = srv.catalogId === "core-keeper" && isActive ? srv.gameId || null : null;
 
-  const host =
-    networkMode === "lan"
-      ? srv.lanIp
-      : srv.publicAddr || "Configure Public / playit.gg";
-  const isUnconfiguredPublic = networkMode === "public" && !srv.publicAddr;
-  const addr =
-    isUnconfiguredPublic || host.includes(":") ? host : `${host}:${srv.hostPort}`;
+  const validPublicHost = isPublicAddress(srv.publicAddr || "") ? (srv.publicAddr || "").trim() : "";
+  const addr = validPublicHost
+    ? validPublicHost.includes(":")
+      ? validPublicHost
+      : `${validPublicHost}:${srv.hostPort}`
+    : "";
 
-  const steamConnectUrl = srv.steamConnectUrls?.[networkMode] ?? null;
-  const companionHost = networkMode === "lan" ? srv.lanIp : srv.publicAddr;
+  const steamConnectUrl = validPublicHost ? srv.steamConnectUrls?.public ?? null : null;
   const companionHref =
-    srv.companionPort && companionHost ? `http://${companionHost}:${srv.companionPort}` : "";
+    srv.companionPort && validPublicHost
+      ? `http://${validPublicHost.split(":")[0]}:${srv.companionPort}`
+      : "";
 
   const statusLabel = isOnline
     ? "Online"
@@ -130,16 +137,17 @@ export function ServerCard({
   };
 
   const isActionBusy = (act: string) => busy && busyAction === act;
+  const versionLabel = formatVersionLabel(srv.flavor, srv.version);
 
   return (
     <article
       className={cn(
-        "bento-card flex min-w-0 flex-col overflow-hidden rounded-3xl p-5 shadow-xs transition",
+        "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white p-5 transition dark:bg-[#111318]",
         isOnline
-          ? "border-emerald-500/30 dark:border-emerald-500/25"
+          ? "border-[#cfd5de] dark:border-[#323946]"
           : isBooting
-            ? "border-amber-500/35 dark:border-amber-500/30"
-            : ""
+            ? "border-amber-500/40 dark:border-amber-500/35"
+            : "border-[#e2e5ea] dark:border-[#252a34]"
       )}
     >
       {/* Top Header */}
@@ -148,14 +156,12 @@ export function ServerCard({
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={cn(
-                "inline-flex h-5 items-center gap-1.5 rounded-full px-2.5 font-mono text-[10px] font-bold uppercase leading-none tracking-wide",
+                "inline-flex h-5 items-center gap-1.5 rounded-full px-2 font-mono text-[10px] font-semibold uppercase leading-none tracking-wide",
                 isOnline
-                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                   : isBooting
-                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : isSleeping
-                      ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
-                      : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                    : "bg-[#f3f4f6] text-[#6b7280] dark:bg-[#171a21] dark:text-[#9aa3b2]"
               )}
             >
               {isSleeping ? (
@@ -168,36 +174,36 @@ export function ServerCard({
                       ? "bg-emerald-500"
                       : isBooting
                         ? "animate-pulse bg-amber-500"
-                        : "bg-slate-400"
+                        : "bg-[#6b7280]"
                   )}
                 />
               )}
               {statusLabel}
             </span>
 
-            <span className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-              {srv.flavor} · {srv.version}
+            <span className="truncate font-mono text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
+              {versionLabel}
             </span>
 
             {srv.hasPassword ? (
-              <span className="inline-flex h-5 items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 font-mono text-[10px] font-semibold leading-none text-amber-700 dark:text-amber-300">
+              <span className="inline-flex h-5 items-center gap-0.5 rounded-md bg-amber-500/12 px-1.5 font-mono text-[10px] font-medium leading-none text-amber-700 dark:text-amber-400">
                 <Lock className="h-2.5 w-2.5" />
                 PW
               </span>
             ) : null}
 
             {srv.pinAwake ? (
-              <span className="inline-flex h-5 items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 font-mono text-[10px] font-semibold leading-none text-amber-700 dark:text-amber-300">
+              <span className="inline-flex h-5 items-center gap-0.5 rounded-md bg-amber-500/12 px-1.5 font-mono text-[10px] font-medium leading-none text-amber-700 dark:text-amber-400">
                 <Pin className="h-2.5 w-2.5" />
                 Pinned
               </span>
             ) : null}
           </div>
 
-          <h3 className="mt-2 truncate font-display text-xl font-bold text-slate-900 dark:text-white">
+          <h3 className="mt-2 truncate font-display text-lg font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
             {srv.name}
           </h3>
-          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+          <p className="truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
             {srv.catalogName} · <code className="font-mono">{srv.containerName}</code>
           </p>
         </div>
@@ -209,7 +215,7 @@ export function ServerCard({
             disabled={busy}
             title="Edit configuration"
             onClick={() => onEdit(srv)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 hover:text-indigo-500 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -218,7 +224,7 @@ export function ServerCard({
             disabled={busy}
             title="Clone server"
             onClick={() => onClone(srv)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 hover:text-indigo-500 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
           >
             {isActionBusy("clone") ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -230,7 +236,7 @@ export function ServerCard({
             type="button"
             title="Docker Compose YAML"
             onClick={() => onCompose(srv)}
-            className="hidden h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 hover:text-indigo-500 sm:inline-flex dark:border-slate-700 dark:text-slate-300"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] sm:inline-flex dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
           >
             <Code2 className="h-3.5 w-3.5" />
           </button>
@@ -238,7 +244,7 @@ export function ServerCard({
             type="button"
             title="Export JSON"
             onClick={() => onExportJson(srv)}
-            className="hidden h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 hover:text-indigo-500 sm:inline-flex dark:border-slate-700 dark:text-slate-300"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] sm:inline-flex dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
           >
             <ArrowDownCircle className="h-3.5 w-3.5" />
           </button>
@@ -247,7 +253,7 @@ export function ServerCard({
             disabled={busy}
             title="Delete server"
             onClick={() => onDelete(srv)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-rose-400 hover:text-rose-500 disabled:opacity-50 dark:border-slate-700 dark:text-slate-400"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#6b7280] transition hover:border-rose-500/40 hover:text-rose-500 disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-rose-500/40 dark:hover:text-rose-400"
           >
             {isActionBusy("delete") ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-rose-500" />
@@ -260,7 +266,7 @@ export function ServerCard({
 
       {/* Crash Alert */}
       {srv.crash ? (
-        <div className="mt-3 flex min-w-0 items-start gap-2 overflow-hidden rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300">
+        <div className="mt-3 flex min-w-0 items-start gap-2 overflow-hidden rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-400">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <span className="font-semibold">
@@ -277,23 +283,23 @@ export function ServerCard({
 
       {/* Prominent Core Keeper Game ID Copy Badge */}
       {liveGameId ? (
-        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5">
+        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] px-3.5 py-2.5">
           <div className="min-w-0 flex-1">
-            <div className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
-              Core Keeper Game ID (Direct Join)
+            <div className="truncate font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700/85 dark:text-emerald-400/85">
+              Session Game ID
             </div>
-            <div className="truncate font-mono text-sm font-bold text-emerald-800 dark:text-emerald-200">
+            <div className="truncate font-mono text-sm font-semibold tracking-wide text-emerald-800 dark:text-emerald-300">
               {liveGameId}
             </div>
           </div>
           <button
             type="button"
             onClick={handleCopyGameId}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
           >
             {copiedGameId ? (
               <>
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
                 <span>Copied</span>
               </>
             ) : (
@@ -305,56 +311,60 @@ export function ServerCard({
           </button>
         </div>
       ) : srv.catalogId === "core-keeper" && isBooting ? (
-        <div className="mt-3 flex min-w-0 items-center gap-2 overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+        <div className="mt-3 flex min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-3.5 py-2 font-mono text-[11px] text-amber-700 dark:text-amber-400">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-          <span className="truncate">Waiting for Game ID from server logs...</span>
+          <span className="truncate">Waiting for Session Game ID...</span>
         </div>
       ) : null}
 
-      {/* Address Copy Box */}
-      <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+      {/* Public Address / Direct Join Box */}
+      <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] px-3.5 py-2.5 dark:border-[#252a34] dark:bg-[#171a21]">
         <div className="min-w-0 flex-1">
-          <div className="truncate font-mono text-[10px] uppercase tracking-wider text-slate-400">
-            {networkMode === "public" ? "Public (playit.gg / Domain)" : "LAN Address"} (
-            {srv.protocol.toUpperCase()})
-            {srv.extraPorts.length > 0
-              ? ` · +${srv.extraPorts.map((p) => `${p.hostPort}/${p.protocol}`).join(", ")}`
-              : ""}
+          <div className="truncate font-mono text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
+            {validPublicHost
+              ? `PUBLIC ADDRESS (${srv.protocol.toUpperCase()})`
+              : srv.catalogId === "core-keeper"
+                ? "DIRECT JOIN"
+                : "PUBLIC ADDRESS"}
           </div>
-          <div
-            className={cn(
-              "truncate font-mono text-sm font-semibold",
-              isUnconfiguredPublic
-                ? "italic text-slate-400"
-                : "text-slate-900 dark:text-slate-100"
-            )}
-          >
-            {addr}
-          </div>
+          {validPublicHost ? (
+            <div className="truncate font-mono text-sm font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+              {addr}
+            </div>
+          ) : srv.catalogId === "core-keeper" ? (
+            <div className="truncate text-xs font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+              Join via Session Game ID (no IP required)
+            </div>
+          ) : (
+            <div className="truncate text-xs italic text-[#6b7280]">
+              Public address not set
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            disabled={isUnconfiguredPublic}
-            onClick={() => onCopy(srv.id, addr)}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold leading-none text-slate-700 shadow-xs transition hover:text-indigo-600 disabled:opacity-45 dark:bg-slate-800 dark:text-slate-200"
-          >
-            {copiedId === srv.id ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                <span>Copy Address</span>
-              </>
-            )}
-          </button>
+          {validPublicHost ? (
+            <button
+              type="button"
+              onClick={() => onCopy(srv.id, addr)}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+            >
+              {copiedId === srv.id ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => onCopyGuide(srv)}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
           >
             {copiedId === `guide-${srv.id}` ? (
               <>
@@ -372,7 +382,7 @@ export function ServerCard({
       </div>
 
       {/* Specs & Auto-Sleep Countdown */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-[#6b7280] dark:text-[#9aa3b2]">
         <span className="inline-flex items-center gap-1">
           <HardDrive className="h-3.5 w-3.5" />
           {(srv.ramLimitMb / 1024).toFixed(1).replace(/\.0$/, "")} GB RAM
@@ -386,12 +396,12 @@ export function ServerCard({
           {srv.playerCount}/{srv.maxPlayers} players
         </span>
         {showAutoSleepCountdown ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-400">
             <Clock className="h-3 w-3" />
             {formatCountdown(srv.autoSleepRemainingSec!)}
           </span>
         ) : srv.pinAwake ? (
-          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
             <Pin className="h-3 w-3" />
             Pinned awake
           </span>
@@ -405,26 +415,30 @@ export function ServerCard({
 
       {/* Live Stats Strip */}
       {liveStats && isActive ? (
-        <div className="mt-2.5 overflow-hidden rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+        <div className="mt-2.5 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] px-3.5 py-2.5 dark:border-[#252a34] dark:bg-[#171a21]">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-medium text-[#0f1115] dark:text-[#f0f2f5]">
             <span className="inline-flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5" />
+              <Activity className="h-3.5 w-3.5 text-emerald-500" />
               CPU {liveStats.cpuPct.toFixed(1).replace(/\.0$/, "")}%
             </span>
             <span>
               RAM {(memUsageMb / 1024).toFixed(2)} / {(memLimitMb / 1024).toFixed(1)} GB ({memPct}%)
             </span>
             {liveStats.uptime ? (
-              <span className="truncate font-normal text-slate-500 dark:text-slate-400">
+              <span className="truncate font-normal text-[#6b7280] dark:text-[#9aa3b2]">
                 Up {liveStats.uptime}
               </span>
             ) : null}
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-emerald-950/15 dark:bg-slate-800">
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
             <div
               className={cn(
                 "h-full rounded-full transition-all",
-                memPct >= 88 ? "bg-rose-500" : memPct >= 70 ? "bg-amber-500" : "bg-emerald-500"
+                memPct >= 88
+                  ? "bg-rose-500"
+                  : memPct >= 70
+                    ? "bg-amber-500"
+                    : "bg-[#4b5563] dark:bg-[#9aa3b2]"
               )}
               style={{ width: `${memPct}%` }}
             />
@@ -438,13 +452,13 @@ export function ServerCard({
           {srv.mods.slice(0, 5).map((m) => (
             <span
               key={m}
-              className="max-w-full truncate rounded-md bg-indigo-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-indigo-700 dark:text-indigo-300"
+              className="max-w-full truncate rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
             >
               {m}
             </span>
           ))}
           {srv.mods.length > 5 ? (
-            <span className="font-mono text-[10px] text-slate-400">
+            <span className="font-mono text-[10px] text-[#6b7280]">
               +{srv.mods.length - 5} more
             </span>
           ) : null}
@@ -452,13 +466,13 @@ export function ServerCard({
       ) : null}
 
       {/* Action Buttons */}
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-4 dark:border-slate-800/80">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e2e5ea] pt-4 dark:border-[#252a34]">
         {!isActive ? (
           <button
             type="button"
             disabled={busy}
             onClick={() => onAction(srv.id, "start")}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
           >
             {isActionBusy("start") ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -473,7 +487,7 @@ export function ServerCard({
               type="button"
               disabled={busy}
               onClick={() => onAction(srv.id, "stop")}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-rose-500/15 px-3.5 text-xs font-semibold leading-none text-rose-700 transition hover:bg-rose-500/25 disabled:opacity-50 dark:text-rose-300"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/12 px-3.5 text-xs font-semibold leading-none text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
             >
               {isActionBusy("stop") ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -486,7 +500,7 @@ export function ServerCard({
               type="button"
               disabled={busy}
               onClick={() => onAction(srv.id, "restart")}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:bg-[#1f242d]"
             >
               {isActionBusy("restart") ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -501,7 +515,7 @@ export function ServerCard({
         <button
           type="button"
           onClick={() => onConsole(srv)}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold leading-none text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-300"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:bg-[#1f242d] dark:hover:text-[#f0f2f5]"
         >
           <Terminal className="h-3.5 w-3.5" />
           <span>Logs</span>
@@ -510,7 +524,7 @@ export function ServerCard({
         <button
           type="button"
           onClick={() => onBackups(srv)}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold leading-none text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-300"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:bg-[#1f242d] dark:hover:text-[#f0f2f5]"
         >
           <Archive className="h-3.5 w-3.5" />
           <span>Backups</span>
@@ -521,10 +535,10 @@ export function ServerCard({
           disabled={busy}
           onClick={() => onAction(srv.id, srv.pinAwake ? "unpin" : "pin")}
           className={cn(
-            "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold leading-none transition disabled:opacity-50",
+            "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium leading-none transition disabled:opacity-50",
             srv.pinAwake
-              ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-              : "border-slate-200 text-slate-600 hover:border-amber-400 dark:border-slate-700 dark:text-slate-300"
+              ? "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400"
+              : "border-[#e2e5ea] bg-white text-[#4b5563] hover:bg-[#f3f4f6] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:bg-[#1f242d] dark:hover:text-[#f0f2f5]"
           )}
         >
           {isActionBusy("pin") || isActionBusy("unpin") ? (
@@ -540,7 +554,7 @@ export function ServerCard({
           disabled={busy}
           onClick={() => onUpdateImage(srv)}
           title="Pull latest Docker image & recreate (with pre-update backup)"
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold leading-none text-slate-600 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] hover:text-[#0f1115] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:bg-[#1f242d] dark:hover:text-[#f0f2f5]"
         >
           {isActionBusy("update") ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -553,7 +567,7 @@ export function ServerCard({
         {steamConnectUrl && isOnline ? (
           <a
             href={steamConnectUrl}
-            className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 text-xs font-semibold leading-none text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+            className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 text-xs font-semibold leading-none text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-400"
           >
             <Play className="h-3 w-3" />
             <span>Steam Join</span>
@@ -565,7 +579,7 @@ export function ServerCard({
             href={companionHref}
             target="_blank"
             rel="noreferrer"
-            className="ml-auto inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 text-xs font-semibold leading-none text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+            className="ml-auto inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] px-3 text-xs font-medium leading-none text-[#0f1115] transition hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
           >
             <span className="truncate">
               {srv.companionLabel}

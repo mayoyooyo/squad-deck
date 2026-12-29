@@ -27,7 +27,7 @@ import {
   type ServerConfigData,
 } from "@/lib/servers/catalog";
 import { getRuntimeSettings } from "@/lib/settings";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 export async function GET(req: Request) {
   const authError = requireAdminAuth(req);
@@ -166,6 +166,7 @@ export async function GET(req: Request) {
       }
 
       const { password, ...safeConfig } = config;
+      const publicAddr = isPublicAddress(row.publicAddr) ? row.publicAddr.trim() : "";
 
       return {
         id: row.id,
@@ -190,16 +191,14 @@ export async function GET(req: Request) {
         mods,
         config: safeConfig,
         hasPassword: Boolean(password),
-        lanIp: row.lanIp,
-        publicAddr: row.publicAddr,
+        publicAddr,
         companionUrl: row.companionUrl,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         catalogName: catalogEntry?.name ?? row.catalogId,
         companionLabel: catalogEntry?.companionLabel ?? null,
         steamConnectUrls: {
-          lan: buildSteamConnectUrl(catalogEntry, row.lanIp, row.hostPort),
-          public: buildSteamConnectUrl(catalogEntry, row.publicAddr, row.hostPort),
+          public: publicAddr ? buildSteamConnectUrl(catalogEntry, publicAddr, row.hostPort) : null,
         },
         quickCommands: catalogEntry?.quickCommands ?? [],
         composeSnippet,
@@ -256,8 +255,7 @@ export async function GET(req: Request) {
         runningRamMb: runningReservedRamMb,
       },
       defaults: {
-        lanIp: runtime.defaultLanIp,
-        publicAddr: runtime.defaultPublicAddr,
+        publicAddr: isPublicAddress(runtime.defaultPublicAddr) ? runtime.defaultPublicAddr.trim() : "",
       },
     });
   } catch (err) {

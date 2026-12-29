@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "Squad Deck",
-  APP_VERSION: "2.1.0",
+  APP_VERSION: "2.2.0",
   TAGLINE: "Steam Family Library, Remote Play Together & Self-Hosted Server Deck",
   APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || "https://ggame.3513100.xyz",
   DB_PATH: process.env.DATABASE_PATH || "./data/squad-deck.db",
@@ -13,7 +13,6 @@ export const APP_CONFIG = {
   VOTE_ROOM_TTL_MS: 48 * 60 * 60 * 1000, // 48 hours
   GAME_DOCK_AGENT_URL: process.env.GAME_DOCK_AGENT_URL || "",
   GAME_DOCK_AGENT_TOKEN: process.env.GAME_DOCK_AGENT_TOKEN || "",
-  DEFAULT_LAN_IP: process.env.SQUAD_DECK_LAN_IP || "192.168.1.50",
   DEFAULT_PUBLIC_ADDR: process.env.SQUAD_DECK_PUBLIC_ADDR || "",
   ADMIN_PIN: process.env.SQUAD_DECK_ADMIN_PIN || process.env.ADMIN_PIN || "",
   FRIEND_PIN: process.env.SQUAD_DECK_FRIEND_PIN || process.env.FRIEND_PIN || "",

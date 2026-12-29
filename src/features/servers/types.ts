@@ -1,5 +1,3 @@
-export type NetworkMode = "public" | "lan";
-
 export interface AllocatedPortMapping {
   hostPort: number;
   containerPort: number;
@@ -78,12 +76,10 @@ export interface HostedServerItem {
   mods: string[];
   config: Record<string, string>;
   hasPassword: boolean;
-  lanIp: string;
-  publicAddr: string;
+  publicAddr?: string | null;
   companionUrl: string;
   companionLabel: string | null;
   steamConnectUrls?: {
-    lan: string | null;
     public: string | null;
   };
   quickCommands: QuickCommand[];
@@ -143,6 +139,6 @@ export interface OverviewResponse {
   agentHealth: AgentHealthInfo;
   auth?: AuthState;
   hostBudget: HostBudget;
-  defaults?: { lanIp: string; publicAddr: string };
+  defaults?: { publicAddr: string };
   statsById?: Record<string, ContainerStatsInfo | null>;
 }

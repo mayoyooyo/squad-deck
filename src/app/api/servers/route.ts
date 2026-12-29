@@ -28,7 +28,7 @@ import {
 import { requireAdminAuth } from "@/lib/auth";
 import { invalidateLibraryCache } from "@/lib/cache";
 import { getRuntimeSettings } from "@/lib/settings";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 const ServerConfigFields = {
   seed: z.string().trim().max(120).optional(),
@@ -58,7 +58,6 @@ const CreateServerSchema = z.object({
   idleTimeoutMinutes: z.number().int().min(5).max(1440).default(15),
   maxPlayers: z.number().int().min(2).max(64).default(8),
   mods: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
-  lanIp: z.string().trim().max(120).optional(),
   publicAddr: z.string().trim().max(120).optional(),
   autoStart: z.boolean().optional().default(false),
   ...ServerConfigFields,
@@ -197,11 +196,18 @@ export async function GET(req: Request) {
       }
 
       const { password, ...safeConfig } = config;
-      const { tailscaleIp: _deprecatedTailscaleIp, ...safeRow } = row;
+      const {
+        tailscaleIp: _deprecatedTailscaleIp,
+        lanIp: _deprecatedLanIp,
+        ...safeRow
+      } = row;
       void _deprecatedTailscaleIp;
+      void _deprecatedLanIp;
+      const publicAddr = isPublicAddress(row.publicAddr) ? row.publicAddr.trim() : "";
 
       return {
         ...safeRow,
+        publicAddr,
         status: effectiveStatus,
         playerCount: effectivePlayers,
         pinAwake: Boolean(row.pinAwake),
@@ -212,8 +218,7 @@ export async function GET(req: Request) {
         catalogName: catalog?.name ?? row.catalogId,
         companionLabel: catalog?.companionLabel ?? null,
         steamConnectUrls: {
-          lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
-          public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
+          public: publicAddr ? buildSteamConnectUrl(catalog, publicAddr, row.hostPort) : null,
         },
         quickCommands: catalog?.quickCommands ?? [],
         composeSnippet,
@@ -295,11 +300,11 @@ export async function POST(req: Request) {
     const defaultFlavor = catalog.flavors[0];
     const flavor = input.flavor || defaultFlavor?.id || "default";
     const version = input.version || defaultFlavor?.defaultVersion || "latest";
-    const lanIp = input.lanIp || runtime.defaultLanIp;
-    const publicAddr = input.publicAddr ?? runtime.defaultPublicAddr;
-    const companionHost = publicAddr ? publicAddr.split(":")[0] : lanIp;
+    const rawPublic = input.publicAddr !== undefined ? input.publicAddr : runtime.defaultPublicAddr;
+    const publicAddr = isPublicAddress(rawPublic) ? rawPublic.trim() : "";
+    const companionHost = publicAddr ? publicAddr.split(":")[0] : "";
     const companionUrl =
-      allocation.companionPort !== null
+      companionHost && allocation.companionPort !== null
         ? `http://${companionHost}:${allocation.companionPort}`
         : "";
 
@@ -428,7 +433,7 @@ export async function POST(req: Request) {
         maxPlayers: input.maxPlayers,
         modsJson: JSON.stringify(input.mods),
         configJson: JSON.stringify(configObj),
-        lanIp,
+        lanIp: "",
         publicAddr,
         companionUrl,
         createdAt: now,
@@ -452,7 +457,7 @@ export async function POST(req: Request) {
         .from(userGameMeta)
         .where(eq(userGameMeta.appid, catalog.appid))
         .get();
-      const noteLine = `[Squad Deck Server] ${input.name} — ${publicAddr ? `Public: ${publicAddr}:${allocation.hostPort} | ` : ""}LAN: ${lanIp}:${allocation.hostPort}`;
+      const noteLine = `[Squad Deck Server] ${input.name}${publicAddr ? ` — ${publicAddr}:${allocation.hostPort}` : ` (port ${allocation.hostPort})`}`;
       const mergedNotes = existingMeta?.notes
         ? existingMeta.notes.includes(noteLine)
           ? existingMeta.notes

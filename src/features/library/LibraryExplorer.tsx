@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Filter,
@@ -18,8 +17,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { MouseParallaxLayer } from "@/components/visuals/MouseParallaxLayer";
-import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 import { LibraryCard } from "./LibraryCard";
@@ -32,12 +29,6 @@ import type {
   LibraryStats,
   TagCloudItem,
 } from "./types";
-
-const HeroThreeCanvas = dynamic(
-  () =>
-    import("@/components/visuals/HeroThreeCanvas").then((mod) => mod.HeroThreeCanvas),
-  { ssr: false }
-);
 
 const PAGE_SIZE = 48;
 
@@ -369,45 +360,28 @@ export function LibraryExplorer() {
     excludeTags.length > 0;
 
   return (
-    <div className="min-h-screen pb-24">
-      <section className="relative overflow-hidden border-b border-slate-200/60 pt-8 pb-16 dark:border-slate-800/60 sm:pt-12 sm:pb-20">
-        <MeshGradientBackdrop intensity="hero" />
-        <HeroThreeCanvas />
+    <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+      <section className="relative overflow-hidden border-b border-[#e2e5ea] bg-white pt-8 pb-10 dark:border-[#252a34] dark:bg-[#0d0f13] sm:pt-10 sm:pb-12">
+        <MeshGradientBackdrop intensity="subtle" />
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-7">
-              <div className="animate-fade-up inline-flex h-8 max-w-full items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3.5 font-mono text-xs font-medium leading-none text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-400/12 dark:text-indigo-300">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Steam Family · Remote Play Together · Squad Engine</span>
+              <div className="inline-flex h-7 max-w-full items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span className="truncate">Steam Family · Remote Play Together · Squad Library</span>
               </div>
 
-              <h1
-                className="animate-fade-up mt-4 font-display text-4xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:leading-[1.06]"
-                style={{ animationDelay: "60ms" }}
-              >
-                Pick tonight&apos;s{" "}
-                <span className="bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 bg-clip-text text-transparent">
-                  co-op obsession
-                </span>{" "}
-                in seconds.
+              <h1 className="mt-4 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl lg:text-[42px] lg:leading-[1.1]">
+                Pick tonight&apos;s co-op game in seconds.
               </h1>
 
-              <p
-                className="animate-fade-up mt-3 max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300"
-                style={{ animationDelay: "120ms" }}
-              >
-                Unify owned and Steam Family shared titles, spotlight 1-copy{" "}
-                <strong className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  Remote Play Together
-                </strong>{" "}
-                gems, and launch or self-host in one click.
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2] sm:text-[15px]">
+                Unify owned and Steam Family shared titles, filter 1-copy Remote Play Together
+                games, and launch or host dedicated servers directly.
               </p>
 
-              <div
-                className="animate-fade-up mt-6 flex flex-wrap items-center gap-3"
-                style={{ animationDelay: "180ms" }}
-              >
+              <div className="mt-6 flex flex-wrap items-center gap-2.5">
                 {user ? (
                   <button
                     type="button"
@@ -416,23 +390,23 @@ export function LibraryExplorer() {
                       setSquadSize("0");
                     }}
                     className={cn(
-                      "inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold leading-none shadow-sm transition",
+                      "inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium leading-none transition-colors",
                       mode === "remote_play"
-                        ? "bg-emerald-500 text-white shadow-emerald-500/25"
-                        : "bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+                        ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                        : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                     )}
                   >
                     <Radio className="h-4 w-4 shrink-0" />
                     <span>
                       {mode === "remote_play"
                         ? "Showing Remote Play Ready"
-                        : "1-Click Remote Play Ready"}
+                        : "Remote Play Ready"}
                     </span>
                   </button>
                 ) : (
                   <Link
                     href="/login"
-                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                   >
                     <LogIn className="h-4 w-4 shrink-0" />
                     <span>Sign In</span>
@@ -441,7 +415,7 @@ export function LibraryExplorer() {
 
                 <Link
                   href="/free"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300/80 bg-white/60 px-4 text-sm font-semibold leading-none text-slate-700 backdrop-blur-md transition hover:border-emerald-400/70 hover:text-emerald-600 dark:border-slate-700/70 dark:bg-slate-900/50 dark:text-slate-300"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-4 text-sm font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] hover:bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#171a21]"
                 >
                   <span>Free Games</span>
                 </Link>
@@ -449,121 +423,115 @@ export function LibraryExplorer() {
             </div>
 
             <div className="min-w-0 lg:col-span-5">
-              <MouseParallaxLayer depth={18} className="animate-fade-up">
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div className="bento-card min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm">
-                    <div className="truncate font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Family Library
-                    </div>
-                    <div className="mt-1.5 font-display text-3xl font-bold text-slate-900 dark:text-white">
-                      {user ? stats.totalLibrary : "—"}
-                    </div>
-                    <div className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
-                      {user
-                        ? `${stats.familySharedCount} shared from family`
-                        : "Sign in to view games"}
-                    </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#111318]">
+                  <div className="truncate font-mono text-[11px] uppercase tracking-wider text-[#6b7280]">
+                    Family Library
                   </div>
-
-                  <MouseParallaxLayer depth={10} invert>
-                    <div className="bento-card min-w-0 overflow-hidden rounded-2xl border-emerald-500/25 p-4 shadow-sm dark:border-emerald-400/25">
-                      <div className="flex items-center gap-1.5 truncate font-mono text-[11px] uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                        <Radio className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Remote Play</span>
-                      </div>
-                      <div className="mt-1.5 font-display text-3xl font-bold text-emerald-600 dark:text-emerald-300">
-                        {user ? stats.remotePlayCount : "—"}
-                      </div>
-                      <div className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
-                        1 copy plays all night
-                      </div>
-                    </div>
-                  </MouseParallaxLayer>
-
-                  <div className="bento-card col-span-2 min-w-0 overflow-hidden rounded-2xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Smart Squad Readiness
-                        </div>
-                        <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                          {user ? (
-                            <>
-                              <span className="font-semibold text-indigo-600 dark:text-indigo-300">
-                                {stats.onlineCoopCount} Online Co-op
-                              </span>{" "}
-                              ·{" "}
-                              <button
-                                type="button"
-                                onClick={() => setHostableOnly((v) => !v)}
-                                className="font-semibold text-amber-600 hover:underline dark:text-amber-300"
-                              >
-                                {stats.hostableCount ?? 0} Self-Hostable
-                              </button>
-                            </>
-                          ) : (
-                            "Scoped strictly to your account & linked Family"
-                          )}
-                        </p>
-                      </div>
-                      {user ? (
-                        <Link
-                          href="/settings"
-                          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          Settings
-                        </Link>
-                      ) : (
-                        <Link
-                          href="/login"
-                          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-3 text-xs font-semibold leading-none text-indigo-600 transition hover:bg-indigo-500/20 dark:text-indigo-300"
-                        >
-                          Sign In
-                        </Link>
-                      )}
-                    </div>
+                  <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
+                    {user ? stats.totalLibrary : "—"}
+                  </div>
+                  <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                    {user
+                      ? `${stats.familySharedCount} shared from family`
+                      : "Sign in to view games"}
                   </div>
                 </div>
-              </MouseParallaxLayer>
+
+                <div className="min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#111318]">
+                  <div className="flex items-center gap-1.5 truncate font-mono text-[11px] uppercase tracking-wider text-[#6b7280]">
+                    <Radio className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <span className="truncate">Remote Play</span>
+                  </div>
+                  <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
+                    {user ? stats.remotePlayCount : "—"}
+                  </div>
+                  <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                    1 copy plays all night
+                  </div>
+                </div>
+
+                <div className="col-span-2 min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#111318]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-[11px] uppercase tracking-wider text-[#6b7280]">
+                        Squad Readiness
+                      </div>
+                      <p className="mt-1 truncate text-xs text-[#4b5563] dark:text-[#9aa3b2]">
+                        {user ? (
+                          <>
+                            <span className="font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                              {stats.onlineCoopCount} Online Co-op
+                            </span>{" "}
+                            ·{" "}
+                            <button
+                              type="button"
+                              onClick={() => setHostableOnly((v) => !v)}
+                              className="font-medium text-[#0f1115] underline decoration-[#cfd5de] underline-offset-2 hover:decoration-current dark:text-[#f0f2f5] dark:decoration-[#323946]"
+                            >
+                              {stats.hostableCount ?? 0} Self-Hostable
+                            </button>
+                          </>
+                        ) : (
+                          "Scoped strictly to your account & linked Family"
+                        )}
+                      </p>
+                    </div>
+                    {user ? (
+                      <Link
+                        href="/settings"
+                        className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+                      >
+                        Settings
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/login"
+                        className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+                      >
+                        Sign In
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-
-        <AnimatedSvgWave className="absolute right-0 bottom-0 left-0 z-20" />
       </section>
 
       <section className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8">
         {authLoading ? (
-          <div className="bento-card overflow-hidden rounded-2xl p-6">
+          <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
             <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-8">
-              <div className="h-12 w-12 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
-              <div className="h-5 w-56 animate-pulse rounded bg-slate-200/80 dark:bg-slate-800/70" />
-              <div className="h-4 w-72 animate-pulse rounded bg-slate-200/60 dark:bg-slate-800/50" />
+              <div className="h-12 w-12 animate-pulse rounded-xl bg-[#e2e5ea] dark:bg-[#171a21]" />
+              <div className="h-5 w-56 animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
+              <div className="h-4 w-72 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]/70" />
             </div>
           </div>
         ) : !user ? (
-          <div className="bento-card mx-auto max-w-xl rounded-3xl p-8 text-center sm:p-10">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-500">
-              <Lock className="h-7 w-7" />
+          <div className="mx-auto max-w-lg rounded-xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318] sm:p-10">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+              <Lock className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
+            <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
               Sign In to View Your Family Library
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
               Libraries are private to each user and their Steam Family. Sign in or create an
               account to link Steam and browse your shared co-op games.
             </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 href="/login"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 <LogIn className="h-4 w-4 shrink-0" />
                 <span>Sign In / Register</span>
               </Link>
               <Link
                 href="/status"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold leading-none text-slate-800 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-5 text-sm font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
               >
                 <span>Server Status</span>
               </Link>
@@ -572,17 +540,17 @@ export function LibraryExplorer() {
         ) : (
           <>
             {enrichProgress.pending > 0 ? (
-              <div className="bento-card mb-6 space-y-3 overflow-hidden rounded-2xl px-5 py-3.5">
+              <div className="mb-5 space-y-3 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white px-5 py-3.5 dark:border-[#252a34] dark:bg-[#111318]">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex min-w-0 items-center gap-3">
                     <RefreshCw
-                      className={cn("h-4 w-4 shrink-0 text-indigo-500", enriching && "animate-spin")}
+                      className={cn("h-4 w-4 shrink-0 text-[#6b7280]", enriching && "animate-spin")}
                     />
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                      <div className="truncate text-sm font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                         Enrichment Queue: {enrichProgress.done} / {enrichProgress.total} enriched
                       </div>
-                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      <div className="truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                         Fetching Store categories (Remote Play Together) and community tags politely.
                       </div>
                     </div>
@@ -593,10 +561,10 @@ export function LibraryExplorer() {
                       disabled={enriching && !autoEnriching}
                       onClick={handleAutoEnrichToggle}
                       className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold leading-none transition disabled:opacity-50",
+                        "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium leading-none transition-colors disabled:opacity-50",
                         autoEnriching
-                          ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          : "border-indigo-500/35 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                          ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                          : "border-[#e2e5ea] bg-[#f8f9fb] text-[#0f1115] hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                       )}
                     >
                       <span>{autoEnriching ? "Stop Auto-Enrich" : "Auto-Enrich All"}</span>
@@ -605,16 +573,16 @@ export function LibraryExplorer() {
                       type="button"
                       disabled={enriching}
                       onClick={handleEnrichBatch}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                     >
                       <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", enriching && "animate-spin")} />
                       <span>{enriching ? "Enriching..." : "Enrich Next 5"}</span>
                     </button>
                   </div>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#171a21]">
                   <div
-                    className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+                    className="h-full rounded-full bg-[#0f1115] transition-all duration-300 dark:bg-[#f0f2f5]"
                     style={{
                       width: `${enrichProgress.total > 0 ? Math.min(100, Math.round((enrichProgress.done / enrichProgress.total) * 100)) : 0}%`,
                     }}
@@ -624,28 +592,28 @@ export function LibraryExplorer() {
             ) : null}
 
             {!loading && stats.totalLibrary === 0 ? (
-              <div className="bento-card mx-auto max-w-2xl rounded-3xl p-8 text-center sm:p-10">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-500">
+              <div className="mx-auto max-w-xl rounded-xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318] sm:p-10">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                   {user.steamId ? (
-                    <Sparkles className="h-7 w-7" />
+                    <Sparkles className="h-5 w-5" />
                   ) : (
-                    <Link2 className="h-7 w-7" />
+                    <Link2 className="h-5 w-5" />
                   )}
                 </div>
 
                 {!user.steamId ? (
                   <>
-                    <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                    <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                       Link Your Steam Account
                     </h2>
-                    <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
                       Connect your Steam profile via Steam OpenID 2.0 to automatically sync your
                       games and merge libraries with your Family members.
                     </p>
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                       <Link
                         href="/profile"
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         <Link2 className="h-4 w-4 shrink-0" />
                         <span>Link with Steam</span>
@@ -654,31 +622,31 @@ export function LibraryExplorer() {
                   </>
                 ) : (
                   <>
-                    <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                    <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                       No Games Synced Yet
                     </h2>
-                    <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
                       Your Steam account is linked. Sync your public owned games or make sure your
                       Steam game details privacy is set to Public.
                     </p>
                     {syncError ? (
-                      <p className="mx-auto mt-3 max-w-md rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">
+                      <p className="mx-auto mt-3 max-w-md rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-700 dark:text-rose-400">
                         {syncError}
                       </p>
                     ) : null}
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                       <button
                         type="button"
                         disabled={syncingMe}
                         onClick={handleSyncMyGames}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 disabled:opacity-60 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         <RefreshCw className={cn("h-4 w-4 shrink-0", syncingMe && "animate-spin")} />
                         <span>{syncingMe ? "Syncing..." : "Sync My Games"}</span>
                       </button>
                       <Link
                         href="/profile"
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold leading-none text-slate-800 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-5 text-sm font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                       >
                         <span>Open Profile</span>
                       </Link>
@@ -688,21 +656,21 @@ export function LibraryExplorer() {
               </div>
             ) : (
               <>
-                <div className="bento-card min-w-0 overflow-hidden rounded-3xl p-4 sm:p-5">
-                  <div className="grid gap-3 md:grid-cols-12">
+                <div className="min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318] sm:p-5">
+                  <div className="grid gap-2.5 md:grid-cols-12">
                     <div
                       className={cn(
                         "relative min-w-0",
                         accounts.length > 0 ? "md:col-span-4" : "md:col-span-6"
                       )}
                     >
-                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6b7280]" />
                       <input
                         type="text"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         placeholder="Search title, tags, genres..."
-                        className="h-10 w-full min-w-0 rounded-xl border border-slate-200/90 bg-white/90 pr-3.5 pl-10 text-sm leading-none text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100"
+                        className="h-10 w-full min-w-0 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] pr-3.5 pl-10 text-sm leading-none text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                       />
                     </div>
                     <div className="min-w-0 md:col-span-2">
@@ -779,7 +747,7 @@ export function LibraryExplorer() {
                     </div>
                   </div>
 
-                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e5ea] pt-3.5 dark:border-[#252a34]">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <CustomSelect
                         ariaLabel="Source filter"
@@ -821,10 +789,10 @@ export function LibraryExplorer() {
                         type="button"
                         onClick={() => setUnplayedOnly((v) => !v)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-xs font-semibold leading-none transition",
+                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium leading-none transition-colors",
                           unplayedOnly
-                            ? "border-indigo-500 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
-                            : "border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300"
+                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         Unplayed Only
@@ -833,10 +801,10 @@ export function LibraryExplorer() {
                         type="button"
                         onClick={() => setHostableOnly((v) => !v)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-xs font-semibold leading-none transition",
+                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium leading-none transition-colors",
                           hostableOnly
-                            ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                            : "border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300"
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                            : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         Self-Hostable ({stats.hostableCount ?? 0})
@@ -845,10 +813,10 @@ export function LibraryExplorer() {
                         type="button"
                         onClick={() => setHideFree((v) => !v)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-xs font-semibold leading-none transition",
+                          "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium leading-none transition-colors",
                           hideFree
-                            ? "border-indigo-500 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
-                            : "border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300"
+                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         Hide Free-to-Play
@@ -858,7 +826,7 @@ export function LibraryExplorer() {
                         <button
                           type="button"
                           onClick={clearFilters}
-                          className="inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-3 text-xs font-semibold leading-none text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                          className="inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3 text-xs font-medium leading-none text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400"
                         >
                           <X className="h-3.5 w-3.5 shrink-0" />
                           <span>Reset</span>
@@ -866,7 +834,7 @@ export function LibraryExplorer() {
                       ) : null}
                     </div>
 
-                    <div className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+                    <div className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-1 dark:border-[#252a34] dark:bg-[#0d0f13]">
                       <button
                         type="button"
                         onClick={() => setViewMode("table")}
@@ -874,10 +842,10 @@ export function LibraryExplorer() {
                         title="Row view"
                         aria-pressed={viewMode === "table"}
                         className={cn(
-                          "inline-flex h-8 w-8 items-center justify-center rounded-lg transition",
+                          "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
                           viewMode === "table"
-                            ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                            : "text-slate-500 dark:text-slate-400"
+                            ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                            : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         <List className="h-4 w-4" />
@@ -889,10 +857,10 @@ export function LibraryExplorer() {
                         title="Grid view"
                         aria-pressed={viewMode === "grid"}
                         className={cn(
-                          "inline-flex h-8 w-8 items-center justify-center rounded-lg transition",
+                          "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
                           viewMode === "grid"
-                            ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                            : "text-slate-500 dark:text-slate-400"
+                            ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                            : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         <LayoutGrid className="h-4 w-4" />
@@ -911,15 +879,15 @@ export function LibraryExplorer() {
                   />
                 </div>
 
-                <div className="mt-6 mb-4 flex min-w-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                  <Filter className="h-4 w-4 shrink-0 text-indigo-500" />
+                <div className="mt-5 mb-3.5 flex min-w-0 items-center gap-2 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                  <Filter className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
                     Showing{" "}
-                    <strong className="font-semibold text-slate-900 dark:text-white">
+                    <strong className="font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                       {games.length}
                     </strong>{" "}
                     of{" "}
-                    <strong className="font-semibold text-slate-900 dark:text-white">
+                    <strong className="font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                       {stats.filteredCount}
                     </strong>{" "}
                     matching games
@@ -932,27 +900,26 @@ export function LibraryExplorer() {
 
                 {loading ? (
                   viewMode === "table" ? (
-                    <div className="bento-card overflow-hidden rounded-2xl">
-                      <div className="border-b border-slate-200/80 px-4 py-3 dark:border-slate-800">
-                        <div className="h-3 w-48 animate-pulse rounded bg-slate-200/70 dark:bg-slate-800/70" />
+                    <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]">
+                      <div className="border-b border-[#e2e5ea] bg-[#f8f9fb] px-4 py-2.5 dark:border-[#252a34] dark:bg-[#0d0f13]">
+                        <div className="h-3 w-48 animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
                       </div>
-                      <div className="divide-y divide-slate-200/60 dark:divide-slate-800/70">
+                      <div className="divide-y divide-[#e2e5ea] dark:divide-[#252a34]">
                         {Array.from({ length: 8 }).map((_, i) => (
                           <div key={i} className="flex items-center gap-3.5 px-3 py-3 sm:px-4">
-                            <div className="h-[43px] w-[92px] shrink-0 animate-pulse rounded-lg bg-slate-200/70 dark:bg-slate-800/60 sm:h-[56px] sm:w-[120px]" />
+                            <div className="h-[43px] w-[92px] shrink-0 animate-pulse rounded-lg bg-[#f3f4f6] dark:bg-[#171a21] sm:h-[56px] sm:w-[120px]" />
                             <div className="min-w-0 flex-1 space-y-2">
-                              <div className="h-4 w-2/5 max-w-[240px] animate-pulse rounded bg-slate-200/80 dark:bg-slate-800/70" />
+                              <div className="h-4 w-2/5 max-w-[240px] animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
                               <div className="flex gap-1.5">
-                                <div className="h-4 w-20 animate-pulse rounded-full bg-slate-200/60 dark:bg-slate-800/50" />
-                                <div className="h-4 w-16 animate-pulse rounded-md bg-slate-200/60 dark:bg-slate-800/50" />
-                                <div className="hidden h-4 w-14 animate-pulse rounded-md bg-slate-200/60 dark:bg-slate-800/50 sm:block" />
+                                <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
+                                <div className="h-4 w-16 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
                               </div>
                             </div>
-                            <div className="hidden h-6 w-14 animate-pulse rounded-full bg-slate-200/60 dark:bg-slate-800/50 sm:block" />
-                            <div className="hidden h-8 w-28 animate-pulse rounded bg-slate-200/60 dark:bg-slate-800/50 md:block" />
-                            <div className="hidden h-4 w-14 animate-pulse rounded bg-slate-200/60 dark:bg-slate-800/50 lg:block" />
-                            <div className="hidden h-4 w-20 animate-pulse rounded bg-slate-200/60 dark:bg-slate-800/50 xl:block" />
-                            <div className="h-8 w-10 animate-pulse rounded-lg bg-slate-200/70 dark:bg-slate-800/60 sm:w-20" />
+                            <div className="hidden h-6 w-14 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] sm:block" />
+                            <div className="hidden h-8 w-28 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] md:block" />
+                            <div className="hidden h-4 w-14 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] lg:block" />
+                            <div className="hidden h-4 w-20 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] xl:block" />
+                            <div className="h-8 w-10 animate-pulse rounded-lg bg-[#e2e5ea] dark:bg-[#171a21] sm:w-20" />
                           </div>
                         ))}
                       </div>
@@ -962,23 +929,23 @@ export function LibraryExplorer() {
                       {Array.from({ length: 6 }).map((_, i) => (
                         <div
                           key={i}
-                          className="h-72 animate-pulse rounded-2xl border border-slate-200/70 bg-slate-200/50 dark:border-slate-800 dark:bg-slate-800/40"
+                          className="h-72 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                         />
                       ))}
                     </div>
                   )
                 ) : games.length === 0 ? (
-                  <div className="bento-card rounded-3xl p-10 text-center">
-                    <p className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                  <div className="rounded-xl border border-[#e2e5ea] bg-white p-10 text-center dark:border-[#252a34] dark:bg-[#111318]">
+                    <p className="text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                       No games match these filters
                     </p>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-sm text-[#6b7280] dark:text-[#9aa3b2]">
                       Try relaxing squad size, switching tag mode to OR, or removing an excluded tag.
                     </p>
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-5 text-xs font-semibold leading-none text-white hover:bg-indigo-500"
+                      className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0f1115] px-5 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                     >
                       Reset All Filters
                     </button>
@@ -999,7 +966,7 @@ export function LibraryExplorer() {
                       type="button"
                       disabled={loadingMore}
                       onClick={handleLoadMore}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300/90 bg-white/85 px-6 text-sm font-semibold leading-none text-slate-800 shadow-xs transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-6 text-sm font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] hover:bg-[#f8f9fb] disabled:opacity-60 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#171a21]"
                     >
                       {loadingMore
                         ? "Loading more..."

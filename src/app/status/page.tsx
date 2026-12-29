@@ -8,8 +8,8 @@ import {
   Copy,
   Cpu,
   Download,
-  Globe,
   HardDrive,
+  KeyRound,
   Loader2,
   Package,
   Play,
@@ -17,10 +17,8 @@ import {
   Server,
   Square,
   Users,
-  Wifi,
 } from "lucide-react";
-import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { cn } from "@/lib/utils";
+import { cn, isPublicAddress } from "@/lib/utils";
 
 interface ServerStats {
   cpuPct: number;
@@ -47,12 +45,10 @@ interface StatusServerItem {
   stats: ServerStats | null;
   hostPort: number;
   protocol: string;
-  lanIp: string;
   publicAddr: string;
   companionPort: number | null;
   companionLabel: string | null;
   steamConnectUrls?: {
-    lan: string | null;
     public: string | null;
   };
   mods: string[];
@@ -72,11 +68,24 @@ function formatGb(mb: number): string {
   return (mb / 1024).toFixed(mb >= 1024 ? 1 : 2);
 }
 
+function formatVersionLabel(flavor: string, version: string): string {
+  const f = (flavor || "").trim();
+  const v = (version || "").trim();
+  if (!f) return v || "latest";
+  if (!v || f.toLowerCase() === v.toLowerCase()) return f;
+  return `${f} ${v}`;
+}
+
+function formatPublicHostPort(publicAddr: string, port: number): string | null {
+  if (!isPublicAddress(publicAddr)) return null;
+  const trimmed = publicAddr.trim();
+  return trimmed.includes(":") ? trimmed : `${trimmed}:${port}`;
+}
+
 export default function StatusPage() {
   const [servers, setServers] = useState<StatusServerItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [networkMode, setNetworkMode] = useState<"public" | "lan">("public");
   const [canWake, setCanWake] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -133,12 +142,6 @@ export default function StatusPage() {
 
   const elapsedSec = Math.max(0, Math.floor((nowTs - lastSyncAt) / 1000));
 
-  const getAddress = (s: StatusServerItem) => {
-    const host = networkMode === "lan" ? s.lanIp : s.publicAddr || s.lanIp;
-    if (!host) return `:${s.hostPort}`;
-    return host.includes(":") ? host : `${host}:${s.hostPort}`;
-  };
-
   const copyText = (key: string, value: string) => {
     navigator.clipboard.writeText(value);
     setCopiedId(key);
@@ -146,10 +149,17 @@ export default function StatusPage() {
   };
 
   const buildJoinGuide = (s: StatusServerItem) => {
+    const publicHost = formatPublicHostPort(s.publicAddr, s.hostPort);
     const lines = [
       `${s.name} (${s.catalogName})`,
-      s.gameId ? `Session Game ID: ${s.gameId}` : `Address: ${getAddress(s)}`,
-      `Version: ${s.flavor} ${s.version}`,
+      s.gameId
+        ? `Session Game ID: ${s.gameId}`
+        : publicHost
+          ? `Address: ${publicHost}`
+          : s.catalogId === "core-keeper"
+            ? "Join via Session Game ID (no IP required)"
+            : "Public address not configured",
+      `Version: ${formatVersionLabel(s.flavor, s.version)}`,
     ];
     if (s.hasPassword) lines.push("Password: Ask host");
     if (s.joinPackUrl) lines.push(`Mod Pack: ${s.joinPackUrl}`);
@@ -208,113 +218,80 @@ export default function StatusPage() {
     servers.length > 0 ? Math.min(...servers.map((s) => s.idleTimeoutMinutes)) : 15;
 
   return (
-    <div className="relative min-h-screen pb-24">
-      <MeshGradientBackdrop intensity="subtle" />
-
-      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#f8f9fb] pb-24 text-[#0f1115] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]">
+      <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e5ea] pb-6 dark:border-[#252a34]">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
               <span
                 className={cn(
-                  "h-2 w-2 rounded-full",
-                  onlineCount > 0 ? "bg-emerald-500" : "bg-slate-400"
+                  "h-1.5 w-1.5 rounded-full",
+                  onlineCount > 0 ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600"
                 )}
               />
               <span>
-                {loading ? "CHECKING..." : `${onlineCount} / ${totalCount} ONLINE`}
+                {loading ? "CHECKING" : `${onlineCount} / ${totalCount} ONLINE`}
               </span>
             </div>
-            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+            <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
               Game Server Status
             </h1>
-            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-              Live telemetry, join addresses, and auto-sleep status for self-hosted game servers.
+            <p className="mt-1.5 text-sm text-[#4b5563] dark:text-[#9aa3b2]">
+              Live telemetry, direct join codes, and auto-sleep status for self-hosted servers.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex h-10 items-center rounded-xl border border-slate-200/90 bg-white/80 p-1 backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/80">
-              <button
-                type="button"
-                onClick={() => setNetworkMode("public")}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold leading-none transition",
-                  networkMode === "public"
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                )}
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>Public</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setNetworkMode("lan")}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold leading-none transition",
-                  networkMode === "lan"
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                )}
-              >
-                <Wifi className="h-3.5 w-3.5" />
-                <span>LAN</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => loadStatus("manual")}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-              <span>Refresh</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => loadStatus("manual")}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-semibold leading-none text-[#0f1115] transition hover:border-[#cfd5de] hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#171a21]"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+            <span>Refresh</span>
+          </button>
         </div>
 
         {/* 3-Card KPI Strip */}
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="bento-card flex min-w-0 items-center gap-3.5 rounded-2xl p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-              <Server className="h-5 w-5" />
+          <div className="flex min-w-0 items-center gap-3.5 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+              <Server className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Active Servers
               </div>
-              <div className="font-mono text-xl font-bold text-slate-900 dark:text-white">
+              <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                 {loading ? "—" : `${onlineCount} / ${totalCount}`}
               </div>
             </div>
           </div>
 
-          <div className="bento-card flex min-w-0 items-center gap-3.5 rounded-2xl p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-              <Users className="h-5 w-5" />
+          <div className="flex min-w-0 items-center gap-3.5 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+              <Users className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Players Online
               </div>
-              <div className="font-mono text-xl font-bold text-slate-900 dark:text-white">
+              <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                 {loading ? "—" : totalPlayers}
               </div>
             </div>
           </div>
 
-          <div className="bento-card flex min-w-0 items-center gap-3.5 rounded-2xl p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
-              <Clock className="h-5 w-5" />
+          <div className="flex min-w-0 items-center gap-3.5 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+              <Clock className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Auto-Sleep Policy
               </div>
-              <div className="truncate font-mono text-xl font-bold text-slate-900 dark:text-white">
+              <div className="truncate font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                 {autoSleepMin}m Idle
               </div>
             </div>
@@ -324,10 +301,10 @@ export default function StatusPage() {
         {message ? (
           <div
             className={cn(
-              "mt-4 rounded-2xl border px-4 py-3 text-xs font-medium",
+              "mt-4 rounded-lg border px-4 py-3 text-xs font-medium",
               message.type === "error"
-                ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
             )}
           >
             {message.text}
@@ -336,31 +313,31 @@ export default function StatusPage() {
 
         {/* Server Cards */}
         {loading ? (
-          <div className="mt-6 grid gap-5 lg:grid-cols-2">
+          <div className="mt-6 grid gap-4 lg:grid-cols-2">
             {Array.from({ length: 2 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-80 animate-pulse rounded-3xl border border-slate-200/60 bg-slate-200/45 dark:border-slate-800/60 dark:bg-slate-800/35"
+                className="h-80 animate-pulse rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#111318]"
               />
             ))}
           </div>
         ) : servers.length === 0 ? (
-          <div className="bento-card mt-6 rounded-3xl p-12 text-center">
-            <Activity className="mx-auto h-8 w-8 text-slate-400" />
-            <p className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-white">
+          <div className="mt-6 rounded-xl border border-[#e2e5ea] bg-white p-12 text-center dark:border-[#252a34] dark:bg-[#111318]">
+            <Activity className="mx-auto h-7 w-7 text-[#6b7280]" />
+            <p className="mt-3 font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
               No servers configured yet
             </p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm text-[#6b7280]">
               Create a game server from the Servers dashboard to monitor it here.
             </p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-5 lg:grid-cols-2">
+          <div className="mt-6 grid gap-4 lg:grid-cols-2">
             {servers.map((s) => {
               const online = s.status === "online";
               const booting = s.status === "booting";
-              const addr = getAddress(s);
-              const steamConnectUrl = s.steamConnectUrls?.[networkMode] ?? null;
+              const publicHost = formatPublicHostPort(s.publicAddr, s.hostPort);
+              const steamConnectUrl = publicHost ? s.steamConnectUrls?.public ?? null : null;
               const isCoreKeeper =
                 s.catalogId === "core-keeper" ||
                 s.catalogName.toLowerCase().includes("core keeper");
@@ -376,12 +353,13 @@ export default function StatusPage() {
                 100,
                 Math.round((s.playerCount / Math.max(1, s.maxPlayers)) * 100)
               );
+              const versionLabel = formatVersionLabel(s.flavor, s.version);
               const isBusy = busyId === s.id;
 
               return (
                 <article
                   key={s.id}
-                  className="bento-card flex min-w-0 flex-col overflow-hidden rounded-3xl p-5 shadow-xs backdrop-blur-xl sm:p-6"
+                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]"
                 >
                   {/* Top Row */}
                   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -389,48 +367,48 @@ export default function StatusPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider",
+                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
                             online
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : booting
-                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                : "border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                           )}
                         >
                           <span
                             className={cn(
-                              "h-2 w-2 rounded-full",
+                              "h-1.5 w-1.5 rounded-full",
                               online
-                                ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]"
+                                ? "bg-emerald-500"
                                 : booting
-                                  ? "animate-pulse bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.75)]"
-                                  : "bg-slate-400"
+                                  ? "animate-pulse bg-amber-500"
+                                  : "bg-zinc-400 dark:bg-zinc-600"
                             )}
                           />
                           {online ? "Online" : booting ? "Booting" : "Sleeping"}
                         </span>
 
                         {online && s.stats?.uptime ? (
-                          <span className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="truncate font-mono text-[11px] text-[#6b7280]">
                             {s.stats.uptime}
                           </span>
                         ) : null}
                       </div>
 
-                      <h2 className="mt-2 truncate font-display text-2xl font-bold text-slate-900 dark:text-white">
+                      <h2 className="mt-2 truncate font-display text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                         {s.name}
                       </h2>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {s.catalogName} · {s.flavor} {s.version}
+                      <p className="truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                        {s.catalogName} · {versionLabel}
                       </p>
                     </div>
 
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 py-1 font-mono text-[11px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                       <Clock className="h-3 w-3" />
                       {s.pinAwake ? (
-                        <span className="text-indigo-500 dark:text-indigo-300">Pinned</span>
+                        <span>Pinned</span>
                       ) : online && s.playerCount === 0 && remainingSec !== null ? (
-                        <span className="text-amber-600 dark:text-amber-300">
+                        <span className="text-amber-600 dark:text-amber-400">
                           {formatCountdown(remainingSec)}
                         </span>
                       ) : (
@@ -440,24 +418,24 @@ export default function StatusPage() {
                   </div>
 
                   {s.motd ? (
-                    <p className="mt-2 truncate text-xs text-slate-600 dark:text-slate-300">
+                    <p className="mt-2 truncate text-xs text-[#4b5563] dark:text-[#9aa3b2]">
                       {s.motd}
                     </p>
                   ) : null}
 
                   {/* Session Game ID Card */}
                   {(isCoreKeeper || s.gameId) && (online || booting) ? (
-                    <div className="mt-4 flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3">
+                    <div className="mt-4 flex min-w-0 items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/[0.06] px-3.5 py-3">
                       <div className="min-w-0">
-                        <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                           Session Game ID
                         </div>
                         {s.gameId ? (
-                          <div className="mt-0.5 truncate font-mono text-base font-bold tracking-wide text-slate-900 dark:text-white">
+                          <div className="mt-0.5 truncate font-mono text-base font-semibold tracking-wide text-[#0f1115] dark:text-[#f0f2f5]">
                             {s.gameId}
                           </div>
                         ) : (
-                          <div className="mt-0.5 truncate font-mono text-xs text-emerald-700/80 dark:text-emerald-300/80">
+                          <div className="mt-0.5 truncate font-mono text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                             Waiting for Game ID from logs...
                           </div>
                         )}
@@ -466,7 +444,7 @@ export default function StatusPage() {
                         <button
                           type="button"
                           onClick={() => copyText(`gid-${s.id}`, s.gameId!)}
-                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400"
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                         >
                           {copiedId === `gid-${s.id}` ? (
                             <>
@@ -484,50 +462,65 @@ export default function StatusPage() {
                     </div>
                   ) : null}
 
-                  {/* Address Card */}
-                  <div className="mt-3 flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                  {/* Public Address / Direct Join Card (NEVER shows private LAN IP) */}
+                  <div className="mt-3 flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] px-3.5 py-2.5 dark:border-[#252a34] dark:bg-[#171a21]">
                     <div className="min-w-0">
-                      <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {networkMode === "lan" ? "LAN Address" : "Public Address"}
+                      <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6b7280]">
+                        {publicHost
+                          ? "Public Address"
+                          : isCoreKeeper
+                            ? "Direct Join"
+                            : "Public Address"}
                       </div>
-                      <div className="truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
-                        {addr}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyText(s.id, addr)}
-                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold leading-none text-slate-700 shadow-xs transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      {copiedId === s.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                          <span>Copied</span>
-                        </>
+                      {publicHost ? (
+                        <div className="truncate font-mono text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                          {publicHost}
+                        </div>
+                      ) : isCoreKeeper ? (
+                        <div className="flex items-center gap-1.5 truncate text-xs font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
+                          <span className="truncate">Join via Session Game ID (no IP required)</span>
+                        </div>
                       ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Copy</span>
-                        </>
+                        <div className="truncate text-xs text-[#6b7280]">Not configured</div>
                       )}
-                    </button>
+                    </div>
+                    {publicHost ? (
+                      <button
+                        type="button"
+                        onClick={() => copyText(s.id, publicHost)}
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-semibold leading-none text-[#0f1115] transition hover:border-[#cfd5de] dark:border-[#323946] dark:bg-[#111318] dark:text-[#f0f2f5]"
+                      >
+                        {copiedId === s.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    ) : null}
                   </div>
 
                   {/* Telemetry Progress Bars */}
-                  <div className="mt-4 space-y-2.5 rounded-2xl border border-slate-200/60 bg-white/50 p-3.5 dark:border-slate-800/70 dark:bg-slate-900/40">
+                  <div className="mt-4 space-y-2.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-3.5 dark:border-[#252a34] dark:bg-[#0d0f13]">
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                          <Users className="h-3.5 w-3.5 text-indigo-500" />
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+                          <Users className="h-3.5 w-3.5 text-[#6b7280]" />
                           Players
                         </span>
-                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                           {s.playerCount} / {s.maxPlayers}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                         <div
-                          className="h-full rounded-full bg-indigo-500 transition-all"
+                          className="h-full rounded-full bg-zinc-700 transition-all dark:bg-zinc-300"
                           style={{ width: `${online ? playerPct : 0}%` }}
                         />
                       </div>
@@ -535,17 +528,17 @@ export default function StatusPage() {
 
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                          <HardDrive className="h-3.5 w-3.5 text-emerald-500" />
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+                          <HardDrive className="h-3.5 w-3.5 text-[#6b7280]" />
                           Memory
                         </span>
-                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                           {online || booting
                             ? `${formatGb(memUsed)} / ${formatGb(memLimit)} GB`
                             : `0.0 / ${formatGb(s.ramLimitMb)} GB`}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                         <div
                           className={cn(
                             "h-full rounded-full transition-all",
@@ -553,7 +546,7 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : memPct >= 70
                                 ? "bg-amber-500"
-                                : "bg-emerald-500"
+                                : "bg-zinc-700 dark:bg-zinc-300"
                           )}
                           style={{ width: `${online || booting ? memPct : 0}%` }}
                         />
@@ -562,15 +555,15 @@ export default function StatusPage() {
 
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                          <Cpu className="h-3.5 w-3.5 text-sky-500" />
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#4b5563] dark:text-[#9aa3b2]">
+                          <Cpu className="h-3.5 w-3.5 text-[#6b7280]" />
                           CPU
                         </span>
-                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                           {online || booting ? `${cpuPct.toFixed(1)}%` : "0.0%"}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                         <div
                           className={cn(
                             "h-full rounded-full transition-all",
@@ -578,9 +571,11 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : cpuPct >= 60
                                 ? "bg-amber-500"
-                                : "bg-sky-500"
+                                : "bg-zinc-700 dark:bg-zinc-300"
                           )}
-                          style={{ width: `${online || booting ? Math.max(cpuPct > 0 ? 2 : 0, cpuPct) : 0}%` }}
+                          style={{
+                            width: `${online || booting ? Math.max(cpuPct > 0 ? 2 : 0, cpuPct) : 0}%`,
+                          }}
                         />
                       </div>
                     </div>
@@ -594,14 +589,14 @@ export default function StatusPage() {
                           href={s.joinPackUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 text-[11px] font-semibold leading-none text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 text-[11px] font-medium leading-none text-[#0f1115] hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]"
                         >
                           <Download className="h-3.5 w-3.5" />
                           <span>Mod Pack</span>
                         </a>
                       ) : null}
                       {s.mods.length > 0 ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#6b7280]">
                           <Package className="h-3.5 w-3.5" />
                           {s.mods.length} mod{s.mods.length === 1 ? "" : "s"}
                         </span>
@@ -614,7 +609,7 @@ export default function StatusPage() {
                     <button
                       type="button"
                       onClick={() => copyText(`guide-${s.id}`, buildJoinGuide(s))}
-                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-200"
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-semibold leading-none text-[#0f1115] transition hover:border-[#cfd5de] hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#1e222b]"
                     >
                       {copiedId === `guide-${s.id}` ? (
                         <>
@@ -632,7 +627,7 @@ export default function StatusPage() {
                     {online && steamConnectUrl ? (
                       <a
                         href={steamConnectUrl}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Launch Steam</span>
@@ -644,7 +639,7 @@ export default function StatusPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleWake(s)}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-60 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         {isBusy && busyAction === "wake" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -660,7 +655,7 @@ export default function StatusPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleStop(s)}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 text-xs font-semibold leading-none text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-60 dark:text-rose-300"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold leading-none text-rose-700 transition hover:bg-rose-500/15 disabled:opacity-60 dark:text-rose-400"
                       >
                         {isBusy && busyAction === "stop" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

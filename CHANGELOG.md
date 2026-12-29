@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.2.0 (2026-12-30)
+
+- **Matte Anti-AI-Slop Theme & Self-Hosted Fonts:**
+  - Replaced indigo-to-emerald rainbow gradients, glowing purple/cyan blobs, and blurred glass cards with a crisp **Matte Carbon Dark** (`#0a0b0e` / `#111318` / `#171a21` / `#252a34` / `#f0f2f5`) and **Crisp Paper Light** (`#f8f9fb` / `#ffffff` / `#e2e5ea` / `#0f1115`) design system across all pages and components.
+  - Self-hosted variable **Inter** (`48,444` bytes) and **JetBrains Mono** (`40,404` bytes) `.woff2` fonts in `/public/fonts/`, removed external Google Fonts CDN `<link>` tags, tightened CSP (`style-src`/`font-src` `'self'`), and fixed `Dockerfile` runner stage to copy `/app/public ./public` — ensuring identical rendering across Windows Edge and macOS Brave.
+  - Flattened `MeshGradientBackdrop` to a subtle monochrome hairline dot grid and disabled `HeroThreeCanvas` (zero GPU/CPU overhead).
+  - Fixed missing quotes in `THEME_INIT_SCRIPT` inside `layout.tsx` so light/dark preference persists cleanly across reloads.
+  - Complete desktop split-screen editorial redesign of `/login` (`Sign In` | `Create Account`).
+- **Public-Only IP Enforcement & LAN Removal:**
+  - Added `isPublicAddress()` helper in `src/lib/utils.ts` (rejecting empty, localhost, loopback, RFC1918, link-local, CGNAT/Tailscale, `.local`, and private IPv6 ranges).
+  - Removed the `Public | LAN` toggle, `lanIp`, `DEFAULT_LAN_IP`, and `defaultLanIp` from active APIs, UI, config, and settings. Private IPs (e.g. `192.168.1.55`) are never displayed as `PUBLIC ADDRESS`.
+  - When no public address is configured for Core Keeper, `/status` and `/servers` cards cleanly show **`DIRECT JOIN` — `Join via Session Game ID (no IP required)`**.
+  - Deduplicated version labels (`Core Keeper · latest` instead of `Core Keeper · latest latest`).
+- **Upgraded Core Keeper `mod.io` Compatibility Picker:**
+  - Upgraded `POST /api/servers/mods/modio` to analyze `side` (`server-ready` / `both` / `client-only` / `unknown`), `versionMatch` (`compatible` / `outdated` / `unknown`), `detectedGameVersion`, `sideReason`, `versionReason`, `requiresCoreLib`, and `updatedAt` against the selected server version (`1.3.1.3` default).
+  - Added instant compatibility filter pills (`All` | `Server-Ready` | `Server + Client` | `Hide Client-Only` | `Version Match`), color-coded mod badges, and a warning callout above Selected Mods when any chosen mod is `client-only` or `outdated`.
+  - Bumped `APP_VERSION`, `package.json`, and `README.md` badge to **`2.2.0`**.
+
 ## v2.1.0 (2026-12-29)
 
 - **English-Only UI & Navigation Polish:**

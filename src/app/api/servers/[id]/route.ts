@@ -15,7 +15,7 @@ import {
 import { updateServerOnAgent } from "@/lib/servers/agent-client";
 import { requireAdminAuth } from "@/lib/auth";
 import { invalidateLibraryCache } from "@/lib/cache";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 const PatchServerSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
@@ -41,7 +41,6 @@ const PatchServerSchema = z.object({
   pgid: z.number().int().min(0).max(65535).optional(),
   joinPackUrl: z.string().trim().max(500).optional(),
   customEnv: z.record(z.string(), z.string().max(300)).optional(),
-  lanIp: z.string().trim().max(120).optional(),
   publicAddr: z.string().trim().max(120).optional(),
 });
 
@@ -139,13 +138,13 @@ export async function PATCH(
     const nextCpu = input.cpuLimit ?? server.cpuLimit;
     const nextIdle = input.idleTimeoutMinutes ?? server.idleTimeoutMinutes;
     const nextMaxPlayers = input.maxPlayers ?? server.maxPlayers;
-    const nextLanIp = input.lanIp ?? server.lanIp;
-    const nextPublicAddr = input.publicAddr ?? server.publicAddr;
-    const nextCompanionHost = nextPublicAddr ? nextPublicAddr.split(":")[0] : nextLanIp;
+    const rawNextPublic = input.publicAddr !== undefined ? input.publicAddr : server.publicAddr;
+    const nextPublicAddr = isPublicAddress(rawNextPublic) ? rawNextPublic.trim() : "";
+    const nextCompanionHost = nextPublicAddr ? nextPublicAddr.split(":")[0] : "";
     const nextCompanionUrl =
-      server.companionPort !== null
+      nextCompanionHost && server.companionPort !== null
         ? `http://${nextCompanionHost}:${server.companionPort}`
-        : server.companionUrl;
+        : "";
 
     const composeYaml = generateDockerComposeSnippet(
       {
@@ -215,7 +214,6 @@ export async function PATCH(
         maxPlayers: nextMaxPlayers,
         modsJson: JSON.stringify(nextMods),
         configJson: JSON.stringify(nextConfig),
-        lanIp: nextLanIp,
         publicAddr: nextPublicAddr,
         companionUrl: nextCompanionUrl,
         updatedAt: now,

@@ -18,8 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
-import { MouseParallaxLayer } from "@/components/visuals/MouseParallaxLayer";
 import { GameHeaderImg } from "@/components/ui/GameHeaderImg";
 import { RemotePlayBadge, OnlineCoopBadge } from "@/components/ui/RemotePlayBadge";
 import { cn, formatPlaytime, formatThb } from "@/lib/utils";
@@ -89,6 +87,12 @@ function formatCacheAge(ts: number | null): string {
   if (mins < 60) return `Cached ${mins}m ago`;
   const hrs = Math.round(mins / 60);
   return `Cached ${hrs}h ago`;
+}
+
+function reviewTextClass(reviewPct: number): string {
+  if (reviewPct >= 80) return "text-emerald-400";
+  if (reviewPct >= 60) return "text-amber-400";
+  return "text-rose-400";
 }
 
 export default function DiscoverPage() {
@@ -258,75 +262,70 @@ export default function DiscoverPage() {
   };
 
   return (
-    <div className="min-h-screen pb-24">
-      <section className="relative overflow-hidden border-b border-slate-200/60 pt-10 pb-20 dark:border-slate-800/60">
+    <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+      <section className="relative overflow-hidden border-b border-[#e2e5ea] bg-white pt-8 pb-10 dark:border-[#252a34] dark:bg-[#0d0f13]">
         <MeshGradientBackdrop intensity="subtle" />
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
-                <Compass className="h-3.5 w-3.5" />
+              <div className="inline-flex h-7 items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
+                <Compass className="h-3.5 w-3.5 shrink-0" />
                 <span>Unowned Steam Recommender · THB Pricing</span>
               </div>
-              <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
                 Games your squad doesn&apos;t own yet
               </h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
+              <p className="mt-2 max-w-2xl text-sm text-[#4b5563] dark:text-[#9aa3b2]">
                 Taste-matched from your family library&apos;s top tags with every already-owned
-                AppID strictly excluded, plus live Thailand (THB) sale tracking and a Single-Copy
-                Co-op Advisor.
+                AppID excluded, plus live Thailand (THB) sale tracking and a Single-Copy Co-op Advisor.
               </p>
             </div>
 
-            <MouseParallaxLayer depth={10}>
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/80 p-1 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
-                {[
-                  { id: "discover", label: `Discover (${recommendations.length})` },
-                  { id: "advisor", label: `1-Copy Advisor (${singleCopyAdvisor.length})` },
-                  { id: "wishlist", label: `Wishlist (${friendsWishlist.length || wishlistItems.length})` },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id as "discover" | "advisor" | "wishlist")}
-                    className={cn(
-                      "inline-flex h-10 items-center rounded-xl px-3.5 text-xs font-semibold leading-none transition sm:text-sm",
-                      tab === item.id
-                        ? "bg-indigo-600 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </MouseParallaxLayer>
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-1 dark:border-[#252a34] dark:bg-[#111318]">
+              {[
+                { id: "discover", label: `Discover (${recommendations.length})` },
+                { id: "advisor", label: `1-Copy Advisor (${singleCopyAdvisor.length})` },
+                { id: "wishlist", label: `Wishlist (${friendsWishlist.length || wishlistItems.length})` },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id as "discover" | "advisor" | "wishlist")}
+                  className={cn(
+                    "inline-flex h-9 items-center rounded-md px-3.5 text-xs font-medium leading-none transition-colors sm:text-sm",
+                    tab === item.id
+                      ? "bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                      : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        <AnimatedSvgWave className="absolute right-0 bottom-0 left-0 z-20" />
       </section>
 
       <section className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8">
         {tab === "discover" ? (
           <>
-            {/* Filter Controls */}
-            <div className="bento-card mb-6 rounded-3xl p-4 sm:p-5">
+            <div className="mb-6 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318] sm:p-5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="relative min-w-[220px] flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6b7280]" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search Steam Store for any unowned game (e.g. Valheim, Palworld)..."
-                    className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white/90 pr-9 pl-10 text-sm leading-none text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+                    className="h-10 w-full min-w-0 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] pr-9 pl-10 text-sm leading-none text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                   />
                   {query ? (
                     <button
                       type="button"
                       onClick={() => setQuery("")}
                       aria-label="Clear search"
-                      className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[#6b7280] hover:text-[#0f1115] dark:hover:text-[#f0f2f5]"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -337,7 +336,7 @@ export default function DiscoverPage() {
                   type="button"
                   disabled={refreshing}
                   onClick={() => fetchDiscover(true)}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3.5 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
                   <span>{refreshing ? "Refreshing..." : "Refresh Deals"}</span>
@@ -349,10 +348,10 @@ export default function DiscoverPage() {
                   type="button"
                   onClick={() => setOnSaleOnly((v) => !v)}
                   className={cn(
-                    "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
+                    "inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                     onSaleOnly
-                      ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                      : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                   )}
                 >
                   <Flame className="h-3.5 w-3.5" />
@@ -363,10 +362,10 @@ export default function DiscoverPage() {
                   type="button"
                   onClick={() => setUnder300((v) => !v)}
                   className={cn(
-                    "inline-flex h-10 items-center rounded-xl border px-3.5 font-mono text-xs font-semibold leading-none transition",
+                    "inline-flex h-10 items-center rounded-lg border px-3.5 font-mono text-xs font-medium leading-none transition-colors",
                     under300
-                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                   )}
                 >
                   Under THB 300
@@ -376,10 +375,10 @@ export default function DiscoverPage() {
                   type="button"
                   onClick={() => setRemotePlayOnly((v) => !v)}
                   className={cn(
-                    "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
+                    "inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                     remotePlayOnly
-                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                   )}
                 >
                   <Radio className="h-3.5 w-3.5" />
@@ -390,25 +389,25 @@ export default function DiscoverPage() {
                   type="button"
                   onClick={() => setHighReview((v) => !v)}
                   className={cn(
-                    "inline-flex h-10 items-center rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
+                    "inline-flex h-10 items-center rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                     highReview
-                      ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
-                      : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                      ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                   )}
                 >
                   High Review (85%+)
                 </button>
 
                 {dealsCachedAt ? (
-                  <span className="ml-auto font-mono text-[11px] text-slate-400">
+                  <span className="ml-auto font-mono text-[11px] text-[#6b7280]">
                     {formatCacheAge(dealsCachedAt)}
                   </span>
                 ) : null}
               </div>
 
               {topLibraryTags.length > 0 ? (
-                <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
-                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[#e2e5ea] pt-3.5 dark:border-[#252a34]">
+                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-[#6b7280] dark:text-[#9aa3b2]">
                     <Tag className="h-3.5 w-3.5" />
                     Taste Profile:
                   </span>
@@ -420,10 +419,10 @@ export default function DiscoverPage() {
                         type="button"
                         onClick={() => toggleTag(tag)}
                         className={cn(
-                          "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                          "h-7 rounded-md border px-2.5 text-xs font-medium leading-none transition-colors",
                           active
-                            ? "border-indigo-500 bg-indigo-600 text-white"
-                            : "border-slate-200 bg-white/75 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         {tag}
@@ -434,22 +433,21 @@ export default function DiscoverPage() {
               ) : null}
             </div>
 
-            {/* Recommendation Cards */}
             {loading ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="h-80 animate-pulse rounded-2xl border border-slate-200/60 bg-slate-200/45 dark:border-slate-800/60 dark:bg-slate-800/35"
+                    className="h-80 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                   />
                 ))}
               </div>
             ) : recommendations.length === 0 ? (
-              <div className="bento-card rounded-3xl p-10 text-center">
-                <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              <div className="rounded-xl border border-[#e2e5ea] bg-white p-10 text-center dark:border-[#252a34] dark:bg-[#111318]">
+                <p className="text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                   No matching recommendations
                 </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-sm text-[#6b7280] dark:text-[#9aa3b2]">
                   Try clearing some filters or clicking Refresh Deals above.
                 </p>
               </div>
@@ -461,23 +459,28 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={item.appid}
-                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl shadow-xs"
+                      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]"
                     >
-                      <div className="relative aspect-[460/215] w-full overflow-hidden bg-slate-900">
+                      <div className="relative aspect-[460/215] w-full overflow-hidden border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                         <GameHeaderImg src={item.headerImage} alt={item.name} />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-transparent" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0b0e]/80 via-transparent to-transparent" />
                         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                           {item.discountPct > 0 ? (
-                            <span className="rounded-lg bg-emerald-500 px-2 py-0.5 font-mono text-xs font-bold text-slate-950">
+                            <span className="rounded-md bg-emerald-500 px-2 py-0.5 font-mono text-xs font-semibold text-[#0a0b0e]">
                               -{item.discountPct}%
                             </span>
                           ) : null}
-                          <span className="rounded-lg bg-slate-950/85 px-2.5 py-0.5 font-mono text-xs font-bold text-white backdrop-blur-md">
+                          <span className="rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2.5 py-0.5 font-mono text-xs font-medium text-[#f0f2f5]">
                             {formatThb(item.priceThb)}
                           </span>
                         </div>
                         {item.reviewPct !== null ? (
-                          <div className="absolute bottom-2.5 left-3 font-mono text-xs font-semibold text-emerald-300">
+                          <div
+                            className={cn(
+                              "absolute bottom-2 left-3 font-mono text-xs font-medium",
+                              reviewTextClass(item.reviewPct)
+                            )}
+                          >
                             {item.reviewPct}% positive
                           </div>
                         ) : null}
@@ -485,21 +488,21 @@ export default function DiscoverPage() {
 
                       <div className="flex min-w-0 flex-1 flex-col p-4">
                         <div className="flex min-w-0 items-start justify-between gap-2">
-                          <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
+                          <h3 className="truncate text-[15px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {item.name}
                           </h3>
                           <a
                             href={`https://store.steampowered.com/app/${item.appid}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                             title="Open on Steam Store"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         </div>
 
-                        <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+                        <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                           <Sparkles className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">{item.reason}</span>
                         </p>
@@ -513,7 +516,7 @@ export default function DiscoverPage() {
                           {item.tags.slice(0, 4).map((tag) => (
                             <span
                               key={tag}
-                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                              className="rounded border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 text-[11px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                             >
                               {tag}
                             </span>
@@ -523,7 +526,7 @@ export default function DiscoverPage() {
                         <div className="mt-auto space-y-2 pt-4">
                           {dealState ? (
                             dealState.loading ? (
-                              <div className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 px-3 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
+                              <div className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 font-mono text-[11px] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                                 <Loader2 className="h-3 w-3 animate-spin" />
                                 <span>Checking CheapShark...</span>
                               </div>
@@ -532,7 +535,7 @@ export default function DiscoverPage() {
                                 href={dealState.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex h-9 items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                                className="flex h-9 items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 font-mono text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400"
                               >
                                 <span className="truncate">Cheapest: {dealState.storeName}</span>
                                 <span className="shrink-0">
@@ -541,7 +544,7 @@ export default function DiscoverPage() {
                                 </span>
                               </a>
                             ) : (
-                              <div className="inline-flex h-9 w-full items-center justify-center rounded-xl border border-slate-200/80 px-3 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
+                              <div className="inline-flex h-9 w-full items-center justify-center rounded-lg border border-[#e2e5ea] px-3 text-center font-mono text-[11px] text-[#6b7280] dark:border-[#252a34]">
                                 No cross-store deal found
                               </div>
                             )
@@ -549,7 +552,7 @@ export default function DiscoverPage() {
                             <button
                               type="button"
                               onClick={() => checkCheapestDeal(item.appid)}
-                              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/70 px-3 text-[11px] font-semibold leading-none text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 text-[11px] font-medium leading-none text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                             >
                               <Tag className="h-3.5 w-3.5" />
                               <span>Check Cheapest Deal</span>
@@ -561,10 +564,10 @@ export default function DiscoverPage() {
                             disabled={busy}
                             onClick={() => toggleWishlist(item.appid, item.inWishlist, "new_game")}
                             className={cn(
-                              "inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold leading-none transition disabled:opacity-60",
+                              "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium leading-none transition-colors disabled:opacity-60",
                               item.inWishlist
-                                ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                : "bg-slate-900 text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950 dark:hover:bg-indigo-400"
+                                ? "border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                             )}
                           >
                             {busy ? (
@@ -588,21 +591,21 @@ export default function DiscoverPage() {
           </>
         ) : tab === "advisor" ? (
           <div className="space-y-4">
-            <div className="bento-card rounded-2xl p-5">
-              <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+            <div className="rounded-xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
+              <div className="flex items-center gap-2 text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                 <CopyPlus className="h-5 w-5 text-amber-500" />
                 <span>Single-Copy Co-op Advisor</span>
               </div>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              <p className="mt-1 text-sm text-[#4b5563] dark:text-[#9aa3b2]">
                 These Online Co-op games in your Steam Family currently have only{" "}
-                <strong className="font-mono">1 copy</strong> and do{" "}
-                <strong>not</strong> support Remote Play Together. Bookmark them to grab extra
-                copies during the next Steam Sale!
+                <strong className="font-mono text-[#0f1115] dark:text-[#f0f2f5]">1 copy</strong>{" "}
+                and do <strong>not</strong> support Remote Play Together. Bookmark them to grab extra
+                copies during the next Steam Sale.
               </p>
             </div>
 
             {singleCopyAdvisor.length === 0 ? (
-              <div className="bento-card rounded-2xl p-8 text-center text-sm text-slate-500">
+              <div className="rounded-xl border border-[#e2e5ea] bg-white p-8 text-center text-sm text-[#6b7280] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
                 No single-copy Online Co-op bottlenecks found in your library.
               </div>
             ) : (
@@ -612,16 +615,16 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={g.appid}
-                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl"
+                      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                     >
-                      <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
+                      <div className="aspect-[460/215] w-full overflow-hidden border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                         <GameHeaderImg src={g.headerImage} alt={g.name} />
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col p-4">
-                        <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="truncate text-[15px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                           {g.name}
                         </h3>
-                        <p className="mt-1 font-mono text-xs text-amber-600 dark:text-amber-300">
+                        <p className="mt-1 font-mono text-xs text-amber-600 dark:text-amber-400">
                           1 copy in family · Playtime {formatPlaytime(g.playtimeMinutes)}
                         </p>
                         <button
@@ -629,10 +632,10 @@ export default function DiscoverPage() {
                           disabled={busy}
                           onClick={() => toggleWishlist(g.appid, g.inWishlist, "need_extra_copy")}
                           className={cn(
-                            "mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold leading-none transition disabled:opacity-60",
+                            "mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium leading-none transition-colors disabled:opacity-60",
                             g.inWishlist
-                              ? "border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                              : "bg-indigo-600 text-white hover:bg-indigo-500"
+                              ? "border border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                              : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                           )}
                         >
                           {busy ? (
@@ -658,10 +661,10 @@ export default function DiscoverPage() {
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     Friends&apos; Steam Wishlists ({friendsWishlist.length})
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     Public Steam wishlists across synced accounts (30-min cache) via IWishlistService.
                   </p>
                 </div>
@@ -669,7 +672,7 @@ export default function DiscoverPage() {
                   type="button"
                   disabled={friendsWishlistLoading}
                   onClick={() => loadFriendsWishlist(true)}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5", friendsWishlistLoading && "animate-spin")} />
                   <span>Refresh</span>
@@ -680,12 +683,12 @@ export default function DiscoverPage() {
                   {Array.from({ length: 3 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="h-44 animate-pulse rounded-2xl bg-slate-200/50 dark:bg-slate-800/40"
+                      className="h-44 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                     />
                   ))}
                 </div>
               ) : friendsWishlist.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
+                <div className="rounded-xl border border-dashed border-[#cfd5de] p-8 text-center text-sm text-[#6b7280] dark:border-[#323946] dark:text-[#9aa3b2]">
                   No public Steam wishlists found on synced accounts.
                 </div>
               ) : (
@@ -696,21 +699,21 @@ export default function DiscoverPage() {
                       href={`https://store.steampowered.com/app/${fw.appid}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="bento-card min-w-0 overflow-hidden rounded-2xl transition hover:border-indigo-400"
+                      className="min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]"
                     >
-                      <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
+                      <div className="aspect-[460/215] w-full overflow-hidden border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                         <GameHeaderImg src={fw.headerImage} alt={fw.name} />
                       </div>
-                      <div className="min-w-0 p-4">
-                        <div className="flex min-w-0 items-start justify-between gap-2">
-                          <h3 className="truncate font-display text-sm font-bold text-slate-900 dark:text-white">
+                      <div className="min-w-0 p-3.5">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <h3 className="truncate text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {fw.name}
                           </h3>
-                          <span className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
+                          <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                             {fw.friendCount} {fw.friendCount > 1 ? "friends" : "friend"}
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="mt-1 truncate text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
                           {fw.friends.map((f) => f.displayName).join(", ")}
                         </p>
                       </div>
@@ -721,11 +724,11 @@ export default function DiscoverPage() {
             </div>
 
             {wishlistItems.length === 0 ? (
-              <div className="bento-card rounded-3xl p-10 text-center">
-                <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              <div className="rounded-xl border border-[#e2e5ea] bg-white p-10 text-center dark:border-[#252a34] dark:bg-[#111318]">
+                <p className="text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                   Your Squad Wishlist is empty
                 </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-sm text-[#6b7280] dark:text-[#9aa3b2]">
                   Bookmark unowned recommendations or single-copy co-op titles to watch for Steam sales.
                 </p>
               </div>
@@ -736,24 +739,26 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={item.appid}
-                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl"
+                      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                     >
-                      <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
+                      <div className="aspect-[460/215] w-full overflow-hidden border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                         <GameHeaderImg src={item.headerImage} alt={item.name} />
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col p-4">
                         <div className="flex min-w-0 items-start justify-between gap-2">
-                          <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
+                          <h3 className="truncate text-[15px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {item.name}
                           </h3>
-                          <span className="shrink-0 rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">
+                          <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-amber-700 dark:text-amber-400">
                             {item.reason === "need_extra_copy" ? "2nd Copy" : "New Game"}
                           </span>
                         </div>
-                        <div className="mt-2 flex items-center gap-2 font-mono text-xs text-slate-600 dark:text-slate-300">
+                        <div className="mt-2 flex items-center gap-2 font-mono text-xs text-[#4b5563] dark:text-[#9aa3b2]">
                           <span>{formatThb(item.priceThb)}</span>
                           {item.discountPct > 0 ? (
-                            <span className="text-emerald-500">(-{item.discountPct}%)</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              (-{item.discountPct}%)
+                            </span>
                           ) : null}
                         </div>
                         <div className="mt-4 flex items-center gap-2">
@@ -761,7 +766,7 @@ export default function DiscoverPage() {
                             href={`https://store.steampowered.com/app/${item.appid}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold leading-none text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950"
+                            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             <span>Steam Store</span>
@@ -770,7 +775,7 @@ export default function DiscoverPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => toggleWishlist(item.appid, true, "new_game")}
-                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/30 text-rose-600 transition-colors hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-400"
                             title="Remove from wishlist"
                           >
                             {busy ? (

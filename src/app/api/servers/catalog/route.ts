@@ -10,7 +10,7 @@ import {
 import { getRuntimeSettings } from "@/lib/settings";
 import { isLiveAgentConfigured } from "@/lib/servers/agent-client";
 import { isAdminAuthRequired, isAdminPinConfigured, isRequestAdminAuthenticated } from "@/lib/auth";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 export async function GET(req: Request) {
   try {
@@ -78,8 +78,7 @@ export async function GET(req: Request) {
         runningRamMb,
       },
       defaults: {
-        lanIp: runtime.defaultLanIp,
-        publicAddr: runtime.defaultPublicAddr,
+        publicAddr: isPublicAddress(runtime.defaultPublicAddr) ? runtime.defaultPublicAddr.trim() : "",
       },
     });
   } catch (err) {

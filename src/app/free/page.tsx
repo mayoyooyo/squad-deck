@@ -124,38 +124,40 @@ export default function FreeGamesPage() {
   });
 
   return (
-    <div className="relative min-h-screen pb-24">
-      <MeshGradientBackdrop intensity="subtle" />
-
-      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              <Gift className="h-3.5 w-3.5" />
-              <span>Auto-Fetched Giveaways · Epic &amp; CheapShark</span>
+    <div className="relative min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+      <section className="relative overflow-hidden border-b border-[#e2e5ea] bg-white pt-8 pb-8 dark:border-[#252a34] dark:bg-[#0d0f13]">
+        <MeshGradientBackdrop intensity="subtle" />
+        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <div className="inline-flex h-7 items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
+                <Gift className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                <span>Auto-Fetched Giveaways · Epic &amp; CheapShark</span>
+              </div>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
+                Free Games Radar
+              </h1>
+              <p className="mt-1.5 text-sm text-[#4b5563] dark:text-[#9aa3b2]">
+                Weekly 100%-off games from Epic Games Store, Steam, and GOG.
+                Track who in the squad already claimed each giveaway.
+              </p>
             </div>
-            <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-              Free Games Radar
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-              Weekly 100%-off games from Epic Games Store, Steam, and GOG.
-              Track who in the squad already claimed each giveaway.
-            </p>
+
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => loadFree(true)}
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-4 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] hover:bg-[#f8f9fb] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#171a21]"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+              <span>{refreshing ? "Refreshing..." : "Refresh Feed"}</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => loadFree(true)}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white/85 px-4 text-xs font-semibold leading-none text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-            <span>{refreshing ? "Refreshing..." : "Refresh Feed"}</span>
-          </button>
         </div>
+      </section>
 
-        {/* Nickname + Filters */}
-        <div className="bento-card mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318]">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {(["active", "upcoming"] as const).map((tKey) => (
               <button
@@ -163,10 +165,10 @@ export default function FreeGamesPage() {
                 type="button"
                 onClick={() => setTab(tKey)}
                 className={cn(
-                  "inline-flex h-10 items-center rounded-xl px-3.5 text-xs font-semibold leading-none transition",
+                  "inline-flex h-10 items-center rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                   tab === tKey
-                    ? "bg-indigo-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300"
+                    ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                    : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                 )}
               >
                 {tKey === "active" ? "Free Now" : "Upcoming"}
@@ -185,10 +187,10 @@ export default function FreeGamesPage() {
               type="button"
               onClick={() => setCoopOnly((v) => !v)}
               className={cn(
-                "inline-flex h-10 items-center rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
+                "inline-flex h-10 items-center rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                 coopOnly
-                  ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "border-slate-200 bg-white/70 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
               )}
             >
               Co-op Hints
@@ -200,12 +202,12 @@ export default function FreeGamesPage() {
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             placeholder="Your nickname to mark claimed..."
-            className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm leading-none focus:border-indigo-500 focus:outline-none sm:w-64 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            className="h-10 w-full min-w-0 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3.5 text-sm leading-none text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 sm:w-64 dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
           />
         </div>
 
         {error ? (
-          <div className="mt-4 rounded-xl bg-rose-500/15 px-4 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+          <div className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-400">
             {error}
           </div>
         ) : null}
@@ -215,12 +217,12 @@ export default function FreeGamesPage() {
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-64 animate-pulse rounded-2xl bg-slate-200/50 dark:bg-slate-800/40"
+                className="h-64 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
               />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="bento-card mt-6 rounded-3xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="mt-6 rounded-xl border border-[#e2e5ea] bg-white p-10 text-center text-sm text-[#6b7280] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
             No matching free games found right now. Try switching filter or refreshing.
           </div>
         ) : (
@@ -236,9 +238,9 @@ export default function FreeGamesPage() {
               return (
                 <article
                   key={item.id}
-                  className="bento-card flex min-w-0 flex-col overflow-hidden rounded-2xl"
+                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]"
                 >
-                  <div className="relative aspect-[16/9] w-full bg-slate-900">
+                  <div className="relative aspect-[16/9] w-full border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                     {item.imageUrl ? (
                       <img
                         src={item.imageUrl}
@@ -249,27 +251,27 @@ export default function FreeGamesPage() {
                       />
                     ) : null}
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      <span className="rounded-full bg-slate-950/85 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white backdrop-blur-md">
+                      <span className="rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-[#f0f2f5]">
                         {item.store}
                       </span>
                       {item.ownedOnSteam ? (
-                        <span className="rounded-full bg-indigo-500/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                        <span className="rounded-md border border-white/10 bg-[#171a21]/90 px-2 py-0.5 font-mono text-[10px] font-medium text-[#f0f2f5]">
                           Owned on Steam
                         </span>
                       ) : null}
                     </div>
                     {item.originalPriceText ? (
-                      <span className="absolute top-2.5 right-2.5 rounded-full bg-emerald-500 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-950 line-through">
+                      <span className="absolute top-2.5 right-2.5 rounded-md bg-emerald-500 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0a0b0e] line-through">
                         {item.originalPriceText}
                       </span>
                     ) : null}
                   </div>
 
                   <div className="flex min-w-0 flex-1 flex-col p-4">
-                    <h2 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
+                    <h2 className="truncate text-[15px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                       {item.title}
                     </h2>
-                    <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3" />
                         {formatExpiry(item.expiresAt, item.isUpcoming, item.startsAt)}
@@ -282,7 +284,7 @@ export default function FreeGamesPage() {
                     </div>
 
                     {item.claimedBy.length > 0 ? (
-                      <div className="mt-2.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="mt-2.5 flex min-w-0 items-center gap-1.5 text-[11px] text-[#4b5563] dark:text-[#9aa3b2]">
                         <Users className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                         <span className="truncate">
                           Claimed: {item.claimedBy.join(", ")}
@@ -295,7 +297,7 @@ export default function FreeGamesPage() {
                         href={item.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold leading-none text-slate-950 hover:bg-emerald-400"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>{item.isUpcoming ? "Preview" : "Claim Now"}</span>
@@ -305,10 +307,10 @@ export default function FreeGamesPage() {
                         disabled={busy}
                         onClick={() => toggleClaim(item.id)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border px-3 text-xs font-semibold leading-none transition disabled:opacity-60",
+                          "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium leading-none transition-colors disabled:opacity-60",
                           iClaimed
-                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "border-slate-200 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
                         {busy ? (

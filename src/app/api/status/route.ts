@@ -17,7 +17,7 @@ import {
   type AgentOverview,
 } from "@/lib/servers/agent-client";
 import { invalidateLibraryCache } from "@/lib/cache";
-import { safeJsonParse } from "@/lib/utils";
+import { isPublicAddress, safeJsonParse } from "@/lib/utils";
 
 const STATUS_OVERVIEW_TTL_MS = 5_000;
 const g = globalThis as typeof globalThis & {
@@ -26,8 +26,8 @@ const g = globalThis as typeof globalThis & {
 
 /**
  * Public read-only status feed: reads a single cached overview snapshot from game-dock
- * (5s TTL) including live container telemetry (cpuPct, memUsageMb, memLimitMb, uptime),
- * and NEVER exposes passwords, RCON secrets, or Compose YAML.
+ * (5s TTL) including live container telemetry. NEVER exposes private LAN IPs,
+ * passwords, RCON secrets, or Compose YAML.
  */
 export async function GET(req: Request) {
   try {
@@ -82,6 +82,7 @@ export async function GET(req: Request) {
       const catalog = getCatalogById(row.catalogId);
       const cfg = safeJsonParse<ServerConfigData>(row.configJson, {});
       const mods = safeJsonParse<string[]>(row.modsJson, []);
+      const publicAddr = isPublicAddress(row.publicAddr) ? row.publicAddr.trim() : "";
 
       return {
         id: row.id,
@@ -112,13 +113,11 @@ export async function GET(req: Request) {
           : null,
         hostPort: row.hostPort,
         protocol: row.protocol,
-        lanIp: row.lanIp,
-        publicAddr: row.publicAddr,
+        publicAddr,
         companionPort: row.companionPort,
         companionLabel: catalog?.companionLabel ?? null,
         steamConnectUrls: {
-          lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
-          public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
+          public: publicAddr ? buildSteamConnectUrl(catalog, publicAddr, row.hostPort) : null,
         },
         mods,
         joinPackUrl: cfg.joinPackUrl || "",

@@ -18,11 +18,10 @@ import {
   RefreshCw,
   Server,
   ShieldCheck,
-  Wifi,
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { cn } from "@/lib/utils";
+import { cn, isPublicAddress } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
 import { ServerFormModal, type ServerFormValues } from "./ServerFormModal";
@@ -45,7 +44,6 @@ import type {
   ContainerStatsInfo,
   HostBudget,
   HostedServerItem,
-  NetworkMode,
   OverviewResponse,
 } from "./types";
 
@@ -94,6 +92,15 @@ function formatGb(mb: number, decimals = 1): string {
   return (mb / 1024).toFixed(decimals);
 }
 
+function formatVersionLabel(flavor: string, version: string): string {
+  const f = (flavor || "").trim();
+  const v = (version || "").trim();
+  if (!f) return v || "latest";
+  if (!v) return f;
+  if (f.toLowerCase() === v.toLowerCase()) return v;
+  return `${f} · ${v}`;
+}
+
 export function ServersWorkspace() {
   const searchParams = useSearchParams();
   const initialCreateId = searchParams.get("create") || "";
@@ -103,10 +110,7 @@ export function ServersWorkspace() {
   const [statsById, setStatsById] = useState<Record<string, ContainerStatsInfo | null>>({});
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [stackCompose, setStackCompose] = useState("");
-  const [defaults, setDefaults] = useState<{ lanIp: string; publicAddr: string }>({
-    lanIp: "",
-    publicAddr: "",
-  });
+  const [defaultPublicAddr, setDefaultPublicAddr] = useState("");
   const [agentMode, setAgentMode] = useState<"live_agent" | "local_preview">("local_preview");
   const [agentHealth, setAgentHealth] = useState<AgentHealthInfo>({
     mode: "local_preview",
@@ -118,7 +122,6 @@ export function ServersWorkspace() {
     authenticated: true,
   });
   const [hostBudget, setHostBudget] = useState<HostBudget>(DEFAULT_BUDGET);
-  const [networkMode, setNetworkMode] = useState<NetworkMode>("public");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
@@ -156,7 +159,7 @@ export function ServersWorkspace() {
     setStackCompose(data.stackComposeSnippet || "");
     if (data.agentMode) setAgentMode(data.agentMode);
     if (data.agentHealth) setAgentHealth(data.agentHealth);
-    if (data.defaults) setDefaults(data.defaults);
+    if (data.defaults?.publicAddr) setDefaultPublicAddr(data.defaults.publicAddr);
     if (data.hostBudget) setHostBudget(normalizeBudget(data.hostBudget));
     if (data.auth) {
       setAuth(data.auth);
@@ -316,12 +319,16 @@ export function ServersWorkspace() {
   };
 
   const copyFriendGuide = (srv: HostedServerItem) => {
-    const host = networkMode === "lan" ? srv.lanIp : srv.publicAddr || srv.lanIp;
+    const publicHost = isPublicAddress(srv.publicAddr || "") ? (srv.publicAddr || "").trim() : "";
     const lines = [
       `${srv.name} (${srv.catalogName})`,
       srv.catalogId === "core-keeper" && srv.gameId ? `Game ID: ${srv.gameId}` : null,
-      host ? `Address: ${host.includes(":") ? host : `${host}:${srv.hostPort}`}` : null,
-      `Version: ${srv.flavor} ${srv.version}`,
+      publicHost
+        ? `Address: ${publicHost.includes(":") ? publicHost : `${publicHost}:${srv.hostPort}`}`
+        : srv.catalogId === "core-keeper"
+          ? "Join: Direct via Session Game ID (no IP required)"
+          : null,
+      `Version: ${formatVersionLabel(srv.flavor, srv.version)}`,
       srv.hasPassword ? "Password: Ask host" : null,
       srv.config.joinPackUrl ? `Mod Pack: ${srv.config.joinPackUrl}` : null,
       srv.mods.length > 0 ? `Mods: ${srv.mods.join(", ")}` : null,
@@ -369,13 +376,14 @@ export function ServersWorkspace() {
       const url = editingServer
         ? `/api/servers/${encodeURIComponent(editingServer.id)}`
         : "/api/servers";
+      const sanitizedPublic = isPublicAddress(values.publicAddr) ? values.publicAddr.trim() : "";
       const res = await fetch(url, {
         method: editingServer ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
           password: values.password || undefined,
-          publicAddr: editingServer ? values.publicAddr : values.publicAddr || undefined,
+          publicAddr: editingServer ? sanitizedPublic : sanitizedPublic || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -717,7 +725,6 @@ export function ServersWorkspace() {
 
   const isLocked = auth.authRequired && !auth.authenticated;
 
-  // Split servers into 2 zones: Active (online/booting) vs Sleeping/Stopped
   const { activeServers, inactiveServers } = useMemo(() => {
     const active: HostedServerItem[] = [];
     const inactive: HostedServerItem[] = [];
@@ -756,7 +763,6 @@ export function ServersWorkspace() {
       key={srv.id}
       server={srv}
       stats={statsById[srv.id]}
-      networkMode={networkMode}
       busy={busyState?.id === srv.id}
       busyAction={busyState?.id === srv.id ? busyState.action : null}
       copiedId={copiedId}
@@ -793,11 +799,11 @@ export function ServersWorkspace() {
         {/* Crisp Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <div className="inline-flex h-7 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 font-mono text-xs font-semibold leading-none text-amber-700 dark:text-amber-300">
-              <Server className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Dedicated Server Control Plane · v2.1.0</span>
+            <div className="inline-flex h-6 items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
+              <Server className="h-3 w-3 shrink-0" />
+              <span className="truncate">Control Plane · v2.2.0</span>
             </div>
-            <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
+            <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
               Home Server Deck
             </h1>
           </div>
@@ -809,7 +815,7 @@ export function ServersWorkspace() {
                 disabled={refreshing || loading}
                 onClick={() => void loadAll(true)}
                 title="Refresh snapshot"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", refreshing && "animate-spin")} />
                 <span className="hidden sm:inline">Refresh</span>
@@ -820,7 +826,7 @@ export function ServersWorkspace() {
                 <button
                   type="button"
                   onClick={() => setToolsOpen((v) => !v)}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-800 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]"
                 >
                   <MoreVertical className="h-3.5 w-3.5 shrink-0" />
                   <span>More Tools</span>
@@ -830,20 +836,20 @@ export function ServersWorkspace() {
                 </button>
 
                 {toolsOpen ? (
-                  <div className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  <div className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-1 shadow-lg dark:border-[#252a34] dark:bg-[#111318]">
                     <a
                       href="/api/db/backup"
                       onClick={() => setToolsOpen(false)}
-                      className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]"
                     >
-                      <Database className="h-4 w-4 shrink-0 text-indigo-500" />
+                      <Database className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                       <span className="truncate">Backup DB</span>
                     </a>
-                    <label className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                    <label className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]">
                       {importingConfig ? (
-                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-500" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#6b7280]" />
                       ) : (
-                        <Download className="h-4 w-4 shrink-0 rotate-180 text-emerald-500" />
+                        <Download className="h-3.5 w-3.5 shrink-0 rotate-180 text-[#6b7280]" />
                       )}
                       <span className="truncate">
                         {importingConfig ? "Importing..." : "Import JSON"}
@@ -867,9 +873,9 @@ export function ServersWorkspace() {
                             yaml: stackCompose,
                           });
                         }}
-                        className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]"
                       >
-                        <Code2 className="h-4 w-4 shrink-0 text-sky-500" />
+                        <Code2 className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                         <span className="truncate">Export Stack</span>
                       </button>
                     ) : null}
@@ -877,9 +883,9 @@ export function ServersWorkspace() {
                       <button
                         type="button"
                         onClick={() => void handleLock()}
-                        className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
                       >
-                        <Lock className="h-4 w-4 shrink-0" />
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">Lock</span>
                       </button>
                     ) : null}
@@ -900,7 +906,7 @@ export function ServersWorkspace() {
                   }
                 }}
                 disabled={catalog.length === 0}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-4 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Create Server</span>
@@ -913,10 +919,10 @@ export function ServersWorkspace() {
         {banner ? (
           <div
             className={cn(
-              "mt-5 flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3 text-xs font-medium",
+              "mt-5 flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-xs font-medium",
               banner.type === "error"
-                ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                : "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
             )}
           >
             <span className="min-w-0 flex-1 truncate">{banner.text}</span>
@@ -924,7 +930,7 @@ export function ServersWorkspace() {
               type="button"
               onClick={() => setBanner(null)}
               aria-label="Dismiss"
-              className="shrink-0"
+              className="shrink-0 opacity-75 hover:opacity-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -932,12 +938,12 @@ export function ServersWorkspace() {
         ) : null}
 
         {isLocked ? (
-          <div className="bento-card mx-auto mt-10 max-w-md overflow-hidden rounded-3xl p-8 text-center shadow-lg">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600">
-              <Lock className="h-6 w-6" />
+          <div className="mx-auto mt-10 max-w-md overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318]">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]">
+              <Lock className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 font-display text-2xl font-bold">
-              Sign In or Admin PIN Required
+            <h2 className="mt-4 font-display text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+              Sign In Required
             </h2>
             {auth.pinConfigured ? (
               <form onSubmit={handleUnlockPin} className="mt-5 space-y-3">
@@ -948,17 +954,17 @@ export function ServersWorkspace() {
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
                   placeholder="Enter PIN..."
-                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-4 text-center font-mono text-base tracking-[0.25em] focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                  className="h-10 w-full rounded-lg border border-[#e2e5ea] bg-white px-4 text-center font-mono text-base tracking-[0.25em] text-[#0f1115] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                 />
                 {pinError ? (
-                  <div className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-400">
                     {pinError}
                   </div>
                 ) : null}
                 <button
                   type="submit"
                   disabled={pinBusy || !pinInput.trim()}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold leading-none text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-4 text-sm font-semibold leading-none text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                 >
                   {pinBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -969,115 +975,84 @@ export function ServersWorkspace() {
                 </button>
               </form>
             ) : (
-              <p className="mt-3 rounded-2xl bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
+              <p className="mt-3 rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-4 text-xs text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                 Please sign in at{" "}
-                <a href="/login" className="font-semibold underline">
+                <a href="/login" className="font-semibold text-[#0f1115] underline dark:text-[#f0f2f5]">
                   /login
                 </a>{" "}
-                or configure <code className="font-mono">SQUAD_DECK_ADMIN_PIN</code>.
+                to manage servers.
               </p>
             )}
           </div>
         ) : (
           <>
             {/* Accurate Host Resource Guard */}
-            <div className="bento-card mt-6 min-w-0 space-y-4 overflow-hidden rounded-3xl p-5">
+            <div className="mt-6 min-w-0 space-y-4 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
                   <span
                     className={cn(
-                      "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-3 font-mono font-semibold leading-none",
+                      "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] font-medium leading-none",
                       agentMode === "live_agent" && agentHealth.reachable
-                        ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                        : "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                        : "border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                     )}
                   >
                     <span
                       className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
+                        "h-1.5 w-1.5 shrink-0 rounded-full",
                         agentMode === "live_agent" && agentHealth.reachable
                           ? "bg-emerald-500"
-                          : "bg-indigo-500"
+                          : "bg-[#6b7280]"
                       )}
                     />
                     <span className="truncate">
                       {agentMode === "live_agent" && agentHealth.reachable
-                        ? `Live game-dock${agentHealth.dockerVersion ? ` · Docker ${agentHealth.dockerVersion}` : ""}${agentHealth.cpuCores ? ` · ${agentHealth.cpuCores} vCPU` : ""}`
-                        : "Local Preview & Compose Mode"}
+                        ? `game-dock live${agentHealth.dockerVersion ? ` · Docker ${agentHealth.dockerVersion}` : ""}${agentHealth.cpuCores ? ` · ${agentHealth.cpuCores} vCPU` : ""}`
+                        : "Local Preview Mode"}
                     </span>
                   </span>
 
                   {lastUpdatedAt ? (
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] text-[#6b7280]">
                       Updated {new Date(lastUpdatedAt).toLocaleTimeString()}
                     </span>
                   ) : null}
                 </div>
-
-                {/* Network Mode Toggle (Public / LAN) */}
-                <div className="flex shrink-0 items-center gap-2">
-                  <Wifi className="h-3.5 w-3.5 text-slate-400" />
-                  <div className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
-                    <button
-                      type="button"
-                      onClick={() => setNetworkMode("public")}
-                      className={cn(
-                        "inline-flex h-8 items-center rounded-lg px-3 leading-none transition",
-                        networkMode === "public"
-                          ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                      )}
-                    >
-                      Public (playit.gg / Domain)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNetworkMode("lan")}
-                      className={cn(
-                        "inline-flex h-8 items-center rounded-lg px-3 leading-none transition",
-                        networkMode === "lan"
-                          ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                      )}
-                    >
-                      LAN
-                    </button>
-                  </div>
-                </div>
               </div>
 
               {/* 4 Accurate Meters */}
-              <div className="grid grid-cols-1 gap-3 border-t border-slate-200/70 pt-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800/70">
+              <div className="grid grid-cols-1 gap-3 border-t border-[#e2e5ea] pt-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-[#252a34]">
                 {/* 1. Real Host RAM (2-segment bar) */}
-                <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                <div className="min-w-0 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-3.5 dark:border-[#252a34] dark:bg-[#171a21]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]">
                     <span className="truncate">Real Host RAM</span>
-                    <span className="shrink-0 font-mono text-emerald-600 dark:text-emerald-400">
+                    <span className="shrink-0 font-mono text-emerald-700 dark:text-emerald-400">
                       {formatGb(hostBudget.availableRamMb)} GB free
                     </span>
                   </div>
-                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     {formatGb(hostBudget.hostUsedRamMb)} / {formatGb(hostBudget.hostRamMb)} GB
                   </div>
-                  <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                  <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
                       className="h-full bg-emerald-500 transition-all"
                       style={{ width: `${serverActualPct}%` }}
                       title={`Active servers actual RAM: ${formatGb(serverActualMb, 2)} GB`}
                     />
                     <div
-                      className="h-full bg-sky-500/80 transition-all"
+                      className="h-full bg-[#6b7280] transition-all dark:bg-[#9aa3b2]"
                       style={{ width: `${osOtherPct}%` }}
                       title={`OS & other apps: ${formatGb(osOtherMb, 2)} GB`}
                     />
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#6b7280]">
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       Servers {formatGb(serverActualMb)}G
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-sky-500/80" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#6b7280] dark:bg-[#9aa3b2]" />
                       OS/Apps {formatGb(osOtherMb)}G
                     </span>
                   </div>
@@ -1086,36 +1061,36 @@ export function ServersWorkspace() {
                 {/* 2. Reserved Container Limits */}
                 <div
                   className={cn(
-                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-xl border p-3.5",
                     reservedOverUsable
-                      ? "border-amber-500/45 bg-amber-500/[0.08]"
-                      : "border-slate-200/70 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
+                      ? "border-amber-500/40 bg-amber-500/[0.06]"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]">
                     <span className="truncate">Reserved Limits</span>
                     {reservedOverUsable ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-400">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         Over
                       </span>
                     ) : (
-                      <span className="shrink-0 font-mono text-slate-500">{reservedPct}%</span>
+                      <span className="shrink-0 font-mono text-[#6b7280]">{reservedPct}%</span>
                     )}
                   </div>
-                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     {formatGb(hostBudget.allocatedRamMb)} / {formatGb(hostBudget.usableRamMb)} GB
                   </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
-                        reservedOverUsable ? "bg-amber-500" : "bg-indigo-500"
+                        reservedOverUsable ? "bg-amber-500" : "bg-[#4b5563] dark:bg-[#9aa3b2]"
                       )}
                       style={{ width: `${reservedPct}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-[#6b7280]">
                     Active limits {formatGb(hostBudget.runningReservedRamMb)}G · OS reserve{" "}
                     {formatGb(hostBudget.hostRamReserveMb)}G
                   </div>
@@ -1124,43 +1099,47 @@ export function ServersWorkspace() {
                 {/* 3. Swap Meter */}
                 <div
                   className={cn(
-                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-xl border p-3.5",
                     swapDanger
-                      ? "border-rose-500/50 bg-rose-500/[0.08]"
-                      : "border-slate-200/70 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
+                      ? "border-rose-500/45 bg-rose-500/[0.06]"
+                      : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]">
                     <span className="inline-flex min-w-0 items-center gap-1">
-                      <Cpu className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <Cpu className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                       <span className="truncate">Swap Memory</span>
                     </span>
                     {swapDanger ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-400">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         {swapPct}%
                       </span>
                     ) : (
-                      <span className="shrink-0 font-mono text-slate-500">
+                      <span className="shrink-0 font-mono text-[#6b7280]">
                         {swapTotalMb > 0 ? `${swapPct}%` : "—"}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     {swapTotalMb > 0
                       ? `${formatGb(hostBudget.swapUsedMb, 2)} / ${formatGb(swapTotalMb)} GB`
                       : "N/A"}
                   </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
-                        swapDanger ? "bg-rose-500" : swapPct >= 50 ? "bg-amber-500" : "bg-emerald-500"
+                        swapDanger
+                          ? "bg-rose-500"
+                          : swapPct >= 50
+                            ? "bg-amber-500"
+                            : "bg-[#4b5563] dark:bg-[#9aa3b2]"
                       )}
                       style={{ width: `${swapPct}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-[#6b7280]">
                     {swapDanger
                       ? "Swap > 80% — stop an idle server"
                       : "Red alert triggers above 80%"}
@@ -1170,44 +1149,48 @@ export function ServersWorkspace() {
                 {/* 4. Disk Meter */}
                 <div
                   className={cn(
-                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-xl border p-3.5",
                     diskCritical
-                      ? "border-rose-500/50 bg-rose-500/[0.08]"
+                      ? "border-rose-500/45 bg-rose-500/[0.06]"
                       : diskLow
-                        ? "border-amber-500/45 bg-amber-500/[0.08]"
-                        : "border-slate-200/70 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
+                        ? "border-amber-500/40 bg-amber-500/[0.06]"
+                        : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]">
                     <span className="inline-flex min-w-0 items-center gap-1">
-                      <HardDrive className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <HardDrive className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                       <span className="truncate">Free Disk</span>
                     </span>
                     {diskCritical || diskLow ? (
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                          "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold",
                           diskCritical
-                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                            : "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                         )}
                       >
                         Low
                       </span>
                     ) : (
-                      <span className="shrink-0 font-mono text-emerald-600 dark:text-emerald-400">
+                      <span className="shrink-0 font-mono text-emerald-700 dark:text-emerald-400">
                         Healthy
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     {freeDiskGb !== null ? `${freeDiskGb.toFixed(1)} GB free` : "—"}
                   </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
-                        diskCritical ? "bg-rose-500" : diskLow ? "bg-amber-500" : "bg-emerald-500"
+                        diskCritical
+                          ? "bg-rose-500"
+                          : diskLow
+                            ? "bg-amber-500"
+                            : "bg-[#4b5563] dark:bg-[#9aa3b2]"
                       )}
                       style={{
                         width:
@@ -1217,7 +1200,7 @@ export function ServersWorkspace() {
                       }}
                     />
                   </div>
-                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-[#6b7280]">
                     For world saves, images &amp; backups
                   </div>
                 </div>
@@ -1227,19 +1210,19 @@ export function ServersWorkspace() {
             {/* 2-Zone Server Dashboard */}
             {loading ? (
               <div className="mt-6 grid gap-4 lg:grid-cols-2">
-                <div className="h-60 animate-pulse rounded-3xl border border-slate-200/60 bg-slate-200/40 dark:border-slate-800/60 dark:bg-slate-800/35" />
-                <div className="h-60 animate-pulse rounded-3xl border border-slate-200/60 bg-slate-200/40 dark:border-slate-800/60 dark:bg-slate-800/35" />
+                <div className="h-56 animate-pulse rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
+                <div className="h-56 animate-pulse rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
               </div>
             ) : servers.length === 0 ? (
-              <div className="bento-card mt-6 rounded-3xl p-10 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/12 text-indigo-500">
-                  <Server className="h-6 w-6" />
+              <div className="mt-6 rounded-2xl border border-[#e2e5ea] bg-white p-10 text-center dark:border-[#252a34] dark:bg-[#111318]">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                  <Server className="h-5 w-5" />
                 </div>
-                <h3 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
+                <h3 className="mt-3 font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                   No servers provisioned yet
                 </h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Click Create Server above or launch Core Keeper below to deploy your first server.
+                <p className="mt-1 text-xs text-[#6b7280]">
+                  Click Create Server above or launch Core Keeper below.
                 </p>
               </div>
             ) : (
@@ -1247,16 +1230,16 @@ export function ServersWorkspace() {
                 {/* Zone 1: Active / Online / Booting Servers */}
                 <section>
                   <div className="mb-3 flex items-center gap-2.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
-                    <h2 className="truncate font-display text-lg font-bold text-slate-900 dark:text-white">
-                      Active / Online / Booting Servers
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                    <h2 className="truncate font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                      Active Servers
                     </h2>
-                    <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2.5 font-mono text-[11px] font-bold leading-none text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                       {activeServers.length}
                     </span>
                   </div>
                   {activeServers.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 px-5 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-400">
+                    <div className="rounded-xl border border-dashed border-[#cfd5de] bg-white/50 px-5 py-6 text-center text-xs text-[#6b7280] dark:border-[#252a34] dark:bg-[#111318]/50">
                       No servers are currently online — start one from the Sleeping / Stopped zone below.
                     </div>
                   ) : (
@@ -1269,16 +1252,16 @@ export function ServersWorkspace() {
                 {/* Zone 2: Sleeping / Stopped Servers */}
                 <section>
                   <div className="mb-3 flex items-center gap-2.5">
-                    <Moon className="h-4 w-4 shrink-0 text-indigo-400" />
-                    <h2 className="truncate font-display text-lg font-bold text-slate-900 dark:text-white">
-                      Sleeping / Stopped Servers
+                    <Moon className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
+                    <h2 className="truncate font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                      Sleeping / Stopped
                     </h2>
-                    <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-2.5 font-mono text-[11px] font-bold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                       {inactiveServers.length}
                     </span>
                   </div>
                   {inactiveServers.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 px-5 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-400">
+                    <div className="rounded-xl border border-dashed border-[#cfd5de] bg-white/50 px-5 py-5 text-center text-xs text-[#6b7280] dark:border-[#252a34] dark:bg-[#111318]/50">
                       All provisioned servers are currently active.
                     </div>
                   ) : (
@@ -1302,9 +1285,9 @@ export function ServersWorkspace() {
             />
 
             {activity.length > 0 ? (
-              <div className="bento-card mt-10 min-w-0 overflow-hidden rounded-3xl p-5">
+              <div className="mt-10 min-w-0 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     Recent Activity &amp; Audit Log
                   </h2>
                   <div className="flex items-center gap-2">
@@ -1313,18 +1296,18 @@ export function ServersWorkspace() {
                       value={activityFilter}
                       onChange={(e) => setActivityFilter(e.target.value)}
                       placeholder="Filter server/action..."
-                      className="h-10 w-48 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs leading-none focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                      className="h-9 w-48 rounded-lg border border-[#e2e5ea] bg-white px-3 font-mono text-xs leading-none text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                     />
                     <a
                       href={`/api/servers/activity?format=csv${activityFilter.trim() ? `&q=${encodeURIComponent(activityFilter.trim())}` : ""}`}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold leading-none text-slate-600 transition hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>CSV</span>
                     </a>
                   </div>
                 </div>
-                <div className="mt-3 space-y-2">
+                <div className="mt-3 space-y-1.5">
                   {(activityFilter.trim()
                     ? activity.filter(
                         (a) =>
@@ -1338,18 +1321,20 @@ export function ServersWorkspace() {
                     .map((act) => (
                       <div
                         key={act.id}
-                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50/80 px-3.5 py-2 text-xs dark:bg-slate-900/60"
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 py-2 text-xs dark:border-[#252a34] dark:bg-[#171a21]"
                       >
                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                          <span className="shrink-0 rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">
+                          <span className="shrink-0 rounded border border-[#e2e5ea] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-[#4b5563] dark:border-[#323946] dark:bg-[#111318] dark:text-[#9aa3b2]">
                             {act.action}
                           </span>
-                          <span className="truncate font-mono font-semibold">{act.serverId}</span>
-                          <span className="min-w-0 truncate text-slate-500 dark:text-slate-400">
+                          <span className="truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                            {act.serverId}
+                          </span>
+                          <span className="min-w-0 truncate text-[#6b7280] dark:text-[#9aa3b2]">
                             {act.detail}
                           </span>
                         </div>
-                        <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                        <span className="shrink-0 font-mono text-[10px] text-[#6b7280]">
                           {new Date(act.createdAt).toLocaleTimeString()}
                         </span>
                       </div>
@@ -1368,8 +1353,7 @@ export function ServersWorkspace() {
           initialCatalogId={initialCatalogId}
           hostBudget={hostBudget}
           maxCpuCores={agentHealth.cpuCores || 4}
-          defaultLanIp={defaults.lanIp}
-          defaultPublicAddr={defaults.publicAddr}
+          defaultPublicAddr={defaultPublicAddr}
           submitting={submitting}
           error={formError}
           onClose={() => setShowForm(false)}

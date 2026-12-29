@@ -4,7 +4,6 @@ import { requireAdminAuth } from "@/lib/auth";
 import { getRuntimeSettings, updateRuntimeSettings } from "@/lib/settings";
 
 const PatchSettingsSchema = z.object({
-  defaultLanIp: z.string().trim().min(1).max(120).optional(),
   defaultPublicAddr: z.string().trim().max(120).optional(),
   hostRamMb: z.number().int().min(2048).max(524288).optional(),
   hostRamReserveMb: z.number().int().min(512).max(65536).optional(),

@@ -23,10 +23,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { cn } from "@/lib/utils";
+import { cn, isPublicAddress } from "@/lib/utils";
 import type { CatalogEntry, HostBudget, HostedServerItem } from "./types";
 
 type WizardStep = 1 | 2 | 3;
+type ModSideFilter = "all" | "server" | "both" | "hide-client" | "compatible";
 
 interface ModioModHit {
   id: number;
@@ -42,6 +43,14 @@ interface ModioModHit {
   needsCoreLib: boolean;
   maybeClientOnly: boolean;
   url: string;
+  side: "server-ready" | "both" | "client-only" | "unknown";
+  sideLabel: string;
+  sideReason: string;
+  versionMatch: "compatible" | "outdated" | "unknown";
+  detectedGameVersion: string | null;
+  versionReason: string;
+  requiresCoreLib: boolean;
+  updatedAt: string | null;
 }
 
 export interface ServerFormValues {
@@ -71,7 +80,6 @@ export interface ServerFormValues {
   joinPackUrl: string;
   mods: string[];
   customEnv: Record<string, string>;
-  lanIp?: string;
   publicAddr: string;
 }
 
@@ -93,6 +101,7 @@ interface ProvisionStep {
 
 const MODIO_URL_KEY = "squad-deck-modio-url";
 const MODIO_KEY_STORAGE = "squad-deck-modio-api-key";
+const DEFAULT_CK_GAME_VERSION = "1.3.1.3";
 
 const WORLD_MODE_OPTIONS = [
   { value: "0", label: "0 — Normal" },
@@ -139,6 +148,14 @@ const MODIO_SORT_OPTIONS = [
   { value: "newest", label: "Newest" },
 ];
 
+const MOD_FILTER_PILLS: Array<{ id: ModSideFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "server", label: "Server-Ready" },
+  { id: "both", label: "Server + Client" },
+  { id: "hide-client", label: "Hide Client-Only" },
+  { id: "compatible", label: "Version Match" },
+];
+
 function parseCustomEnvLines(text: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const rawLine of text.split("\n")) {
@@ -168,13 +185,76 @@ function formatGb(mb: number, decimals = 1): string {
   return (mb / 1024).toFixed(decimals);
 }
 
+function normalizeModioHit(raw: Record<string, unknown>): ModioModHit {
+  const maybeClientOnly = Boolean(raw.maybeClientOnly);
+  const rawSide = String(raw.side || "");
+  const side: ModioModHit["side"] =
+    rawSide === "server-ready" ||
+    rawSide === "both" ||
+    rawSide === "client-only" ||
+    rawSide === "unknown"
+      ? rawSide
+      : maybeClientOnly
+        ? "client-only"
+        : "unknown";
+  const sideLabel =
+    typeof raw.sideLabel === "string" && raw.sideLabel
+      ? raw.sideLabel
+      : side === "server-ready"
+        ? "Server-Ready"
+        : side === "both"
+          ? "Server + Client"
+          : side === "client-only"
+            ? "Client-Only"
+            : "Check Mod Page";
+  const rawMatch = String(raw.versionMatch || "");
+  const versionMatch: ModioModHit["versionMatch"] =
+    rawMatch === "compatible" || rawMatch === "outdated" || rawMatch === "unknown"
+      ? rawMatch
+      : "unknown";
+
+  return {
+    id: Number(raw.id || 0),
+    slug: String(raw.slug || ""),
+    name: String(raw.name || raw.slug || ""),
+    summary: String(raw.summary || ""),
+    image: (raw.image ?? raw.logoUrl ?? null) as string | null,
+    version: String(raw.version ?? raw.fileVersion ?? ""),
+    downloads: Number(raw.downloads || 0),
+    ratingPct: typeof raw.ratingPct === "number" ? raw.ratingPct : null,
+    tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
+    hasDependencies: Boolean(raw.hasDependencies),
+    needsCoreLib: Boolean(raw.needsCoreLib ?? raw.requiresCoreLib),
+    maybeClientOnly: maybeClientOnly || side === "client-only",
+    url: String(raw.url ?? raw.profileUrl ?? "#"),
+    side,
+    sideLabel,
+    sideReason: String(raw.sideReason || ""),
+    versionMatch,
+    detectedGameVersion: raw.detectedGameVersion ? String(raw.detectedGameVersion) : null,
+    versionReason: String(raw.versionReason || ""),
+    requiresCoreLib: Boolean(raw.requiresCoreLib ?? raw.needsCoreLib),
+    updatedAt: raw.updatedAt
+      ? String(raw.updatedAt)
+      : typeof raw.date_updated === "number"
+        ? new Date(raw.date_updated * 1000).toISOString()
+        : null,
+  };
+}
+
+function formatShortDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
 interface ServerFormModalProps {
   catalog: CatalogEntry[];
   editingServer: HostedServerItem | null;
   initialCatalogId: string;
   hostBudget: HostBudget;
   maxCpuCores?: number;
-  defaultLanIp?: string;
   defaultPublicAddr?: string;
   submitting: boolean;
   error: string | null;
@@ -183,8 +263,8 @@ interface ServerFormModalProps {
 }
 
 const INPUT_CLS =
-  "h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-xs leading-none text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500";
-const LABEL_CLS = "mb-1.5 block text-[11px] font-semibold text-slate-600 dark:text-slate-300";
+  "h-10 w-full min-w-0 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs leading-none text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5] dark:placeholder:text-[#6b7280]";
+const LABEL_CLS = "mb-1.5 block text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]";
 
 export function ServerFormModal({
   catalog,
@@ -192,7 +272,6 @@ export function ServerFormModal({
   initialCatalogId,
   hostBudget,
   maxCpuCores = 4,
-  defaultLanIp = "",
   defaultPublicAddr = "",
   submitting,
   error,
@@ -260,23 +339,27 @@ export function ServerFormModal({
   const [customEnvText, setCustomEnvText] = useState(() =>
     formatCustomEnvLines(cfg.customEnv || cfg.customEnvJson)
   );
-  const [lanIp, setLanIp] = useState(editingServer?.lanIp ?? defaultLanIp);
-  const [publicAddr, setPublicAddr] = useState(editingServer?.publicAddr ?? defaultPublicAddr);
+  const [publicAddr, setPublicAddr] = useState(() => {
+    const initial = editingServer?.publicAddr ?? defaultPublicAddr;
+    return isPublicAddress(initial || "") ? (initial || "").trim() : "";
+  });
 
   // Live Docker Hub tags
   const [liveTags, setLiveTags] = useState<string[]>([]);
   const [liveTagSource, setLiveTagSource] = useState<string>("presets");
   const [loadingTags, setLoadingTags] = useState(false);
 
-  // mod.io rich picker state
+  // mod.io rich compatibility picker state
   const [modioQuery, setModioQuery] = useState("");
   const [modioSort, setModioSort] = useState<"downloads" | "rating" | "updated" | "newest">(
     "downloads"
   );
+  const [modFilter, setModFilter] = useState<ModSideFilter>("all");
   const [modioPage, setModioPage] = useState(1);
   const [modioTotalPages, setModioTotalPages] = useState(1);
   const [modioTotal, setModioTotal] = useState(0);
   const [modioMods, setModioMods] = useState<ModioModHit[]>([]);
+  const [modMetaBySlug, setModMetaBySlug] = useState<Record<string, ModioModHit>>({});
   const [modioBusy, setModioBusy] = useState(false);
   const [modioError, setModioError] = useState<string | null>(null);
 
@@ -349,7 +432,7 @@ export function ServerFormModal({
     }
   }, [isCoreKeeper]);
 
-  // Fetch live Docker Hub tags for selected game
+  // Fetch live Docker Hub tags
   useEffect(() => {
     let active = true;
     setLoadingTags(true);
@@ -372,6 +455,8 @@ export function ServerFormModal({
     };
   }, [selectedCatalogId, currentCatalog.versionPresets]);
 
+  const effectiveGameVersion = DEFAULT_CK_GAME_VERSION;
+
   const handleFetchModio = async (targetPage = 1, targetSort = modioSort) => {
     setModioBusy(true);
     setModioError(null);
@@ -385,11 +470,22 @@ export function ServerFormModal({
           query: modioQuery.trim() || undefined,
           page: targetPage,
           sort: targetSort,
+          gameVersion: effectiveGameVersion,
         }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Failed to fetch mod.io");
-      setModioMods(Array.isArray(d.mods) ? d.mods : []);
+      const normalized = Array.isArray(d.mods)
+        ? d.mods.map((m: Record<string, unknown>) => normalizeModioHit(m))
+        : [];
+      setModioMods(normalized);
+      setModMetaBySlug((prev) => {
+        const next = { ...prev };
+        for (const m of normalized) {
+          if (m.slug) next[m.slug] = m;
+        }
+        return next;
+      });
       setModioTotal(Number(d.total || 0));
       setModioPage(Number(d.page || targetPage));
       setModioTotalPages(Number(d.totalPages || 1));
@@ -410,6 +506,39 @@ export function ServerFormModal({
     setEnvKey("MODS", next.join(","));
     if (!exists) setEnvKey("MODS_ENABLED", "true");
   };
+
+  const filteredModioMods = useMemo(() => {
+    return modioMods.filter((m) => {
+      if (modFilter === "server") return m.side === "server-ready";
+      if (modFilter === "both") return m.side === "both";
+      if (modFilter === "hide-client") return m.side !== "client-only";
+      if (modFilter === "compatible") return m.versionMatch === "compatible";
+      return true;
+    });
+  }, [modioMods, modFilter]);
+
+  const selectedModioSlugs = useMemo(
+    () =>
+      getEnvKey("MODS")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+    [customEnvText]
+  );
+
+  // Detect problematic mods among selected slugs
+  const selectedWarnings = useMemo(() => {
+    const clientOnly: string[] = [];
+    const outdated: string[] = [];
+    for (const raw of selectedModioSlugs) {
+      const slug = raw.split(":")[0];
+      const meta = modMetaBySlug[slug];
+      if (!meta) continue;
+      if (meta.side === "client-only") clientOnly.push(meta.name || slug);
+      if (meta.versionMatch === "outdated") outdated.push(meta.name || slug);
+    }
+    return { clientOnly, outdated };
+  }, [selectedModioSlugs, modMetaBySlug]);
 
   // Live Host RAM / Swap guardrail preview
   const ramMaxSlider = Math.max(8192, Math.min(16384, hostBudget.hostRamMb || 6144));
@@ -440,15 +569,6 @@ export function ServerFormModal({
       : cpuLimit > cpuMaxSlider * 0.7
         ? "warn"
         : "safe";
-
-  const selectedModioSlugs = useMemo(
-    () =>
-      getEnvKey("MODS")
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean),
-    [customEnvText]
-  );
 
   const steps: Array<{
     id: WizardStep;
@@ -508,6 +628,7 @@ export function ServerFormModal({
       Math.max(2, Number(maxPlayers) || currentCatalog.defaultMaxPlayers)
     );
     const parsedIdle = Math.min(1440, Math.max(5, Number(idleTimeout) || 15));
+    const sanitizedPublic = isPublicAddress(publicAddr) ? publicAddr.trim() : "";
 
     return {
       catalogId: selectedCatalogId,
@@ -536,8 +657,7 @@ export function ServerFormModal({
       joinPackUrl: joinPackUrl.trim(),
       mods,
       customEnv: parseCustomEnvLines(customEnvText),
-      lanIp: lanIp.trim() || undefined,
-      publicAddr: publicAddr.trim(),
+      publicAddr: sanitizedPublic,
     };
   };
 
@@ -624,36 +744,36 @@ export function ServerFormModal({
   };
 
   const renderTipsPanel = () => (
-    <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 text-xs">
+    <div className="mb-5 overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 text-xs dark:border-[#252a34] dark:bg-[#171a21]">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white">
-          <BookOpen className="h-4 w-4 shrink-0 text-emerald-500" />
+        <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+          <BookOpen className="h-4 w-4 shrink-0 text-[#6b7280]" />
           <span>Core Keeper Tips</span>
         </div>
         <button
           type="button"
           onClick={() => setShowTips(false)}
           aria-label="Close tips"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-white/60 hover:text-slate-700 dark:hover:bg-slate-800"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#6b7280] hover:bg-[#e2e5ea] dark:hover:bg-[#252a34]"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
       <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-        <div className="min-w-0 rounded-xl border border-emerald-500/20 bg-white/80 p-3 dark:bg-slate-900/70">
-          <div className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+        <div className="min-w-0 rounded-lg border border-[#e2e5ea] bg-white p-3 dark:border-[#252a34] dark:bg-[#111318]">
+          <div className="font-mono text-[11px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
             Docker Tags &amp; SteamCMD
           </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="mt-1 text-[11px] leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
             Docker tags on escaping/core-keeper-dedicated are wrapper releases. On startup, SteamCMD pulls the latest Steam Dedicated Server build automatically. &quot;latest&quot; is recommended.
           </p>
         </div>
-        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-900/70">
-          <div className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+        <div className="min-w-0 rounded-lg border border-[#e2e5ea] bg-white p-3 dark:border-[#252a34] dark:bg-[#111318]">
+          <div className="font-mono text-[11px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
             How Friends Join
           </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-            Friends can join directly using the live Core Keeper Game ID badge (no port forwarding required), or via Public (playit.gg / domain) / LAN.
+          <p className="mt-1 text-[11px] leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
+            Friends join directly using the live Session Game ID (no port forwarding or public IP required). Only add a Public Address if you run a tunnel or domain.
           </p>
         </div>
       </div>
@@ -665,29 +785,29 @@ export function ServerFormModal({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-5"
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]"
+        className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-2xl dark:border-[#252a34] dark:bg-[#111318]"
       >
         {/* Top Modal Header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 sm:px-6 dark:border-slate-800">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e2e5ea] px-5 py-4 sm:px-6 dark:border-[#252a34]">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate font-display text-lg font-bold text-slate-900 sm:text-xl dark:text-white">
+              <h2 className="truncate font-display text-lg font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                 {isEdit
                   ? `Edit Server — ${editingServer?.name}`
                   : `Create ${currentCatalog.name.split(" (")[0]} Server`}
               </h2>
               {isCoreKeeper ? (
-                <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2 font-mono text-[10px] font-bold leading-none text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2 font-mono text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-400">
                   Optimized
                 </span>
               ) : null}
             </div>
-            <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 truncate font-mono text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
               {currentCatalog.image}:{version || "latest"}
             </p>
           </div>
@@ -698,10 +818,10 @@ export function ServerFormModal({
                 type="button"
                 onClick={() => setShowTips((v) => !v)}
                 className={cn(
-                  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold leading-none transition",
+                  "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium leading-none transition",
                   showTips
-                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : "border-slate-200 text-slate-600 hover:border-emerald-400 dark:border-slate-700 dark:text-slate-300"
+                    ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                    : "border-[#e2e5ea] bg-white text-[#4b5563] hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                 )}
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" />
@@ -712,9 +832,9 @@ export function ServerFormModal({
               type="button"
               aria-label="Close modal"
               onClick={onClose}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#6b7280] transition hover:bg-[#f3f4f6] hover:text-[#0f1115] dark:hover:bg-[#171a21] dark:hover:text-[#f0f2f5]"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -722,7 +842,7 @@ export function ServerFormModal({
         {/* Main 2-Column Body */}
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* Left Stepper / Sidebar */}
-          <aside className="flex shrink-0 flex-col border-b border-slate-200/80 bg-slate-50/80 p-3 md:w-56 md:border-r md:border-b-0 md:p-4 dark:border-slate-800 dark:bg-slate-950/60">
+          <aside className="flex shrink-0 flex-col border-b border-[#e2e5ea] bg-[#f8f9fb] p-3 md:w-56 md:border-r md:border-b-0 md:p-4 dark:border-[#252a34] dark:bg-[#0d0f13]">
             <nav className="flex gap-1.5 overflow-x-auto md:flex-col md:overflow-visible">
               {steps.map((s) => {
                 const Icon = s.icon;
@@ -741,34 +861,34 @@ export function ServerFormModal({
                       }
                     }}
                     className={cn(
-                      "flex shrink-0 items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left transition md:w-full",
+                      "flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition md:w-full",
                       active
-                        ? "bg-indigo-600 text-white shadow-sm"
+                        ? "bg-[#0f1115] text-white dark:bg-[#1e222b] dark:text-[#f0f2f5]"
                         : completed
-                          ? "bg-emerald-500/12 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
+                          ? "bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
                           : allowed
-                            ? "text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-900"
-                            : "cursor-not-allowed text-slate-400 opacity-55"
+                            ? "text-[#4b5563] hover:bg-white dark:text-[#9aa3b2] dark:hover:bg-[#171a21]"
+                            : "cursor-not-allowed text-[#6b7280] opacity-50"
                     )}
                   >
                     <span
                       className={cn(
-                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-bold",
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold",
                         active
-                          ? "bg-white/20 text-white"
+                          ? "bg-white/15 text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
                           : completed
-                            ? "bg-emerald-500 text-slate-950"
-                            : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400"
+                            : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                       )}
                     >
                       {completed ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold">{s.title}</div>
+                      <div className="truncate text-xs font-semibold">{s.title}</div>
                       <div
                         className={cn(
                           "hidden truncate text-[10px] md:block",
-                          active ? "text-indigo-100" : "text-slate-500 dark:text-slate-400"
+                          active ? "text-white/70 dark:text-[#9aa3b2]" : "text-[#6b7280]"
                         )}
                       >
                         {s.subtitle}
@@ -779,54 +899,54 @@ export function ServerFormModal({
               })}
             </nav>
 
-            {/* Live Summary Mini Card (Desktop Sidebar) */}
-            <div className="mt-auto hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 md:block dark:border-slate-800 dark:bg-slate-900/70">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            {/* Live Summary Mini Card */}
+            <div className="mt-auto hidden overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-3.5 md:block dark:border-[#252a34] dark:bg-[#111318]">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6b7280]">
                 Live Summary
               </div>
               <div className="mt-2 space-y-1.5 text-[11px]">
                 <div className="flex justify-between gap-2">
-                  <span className="shrink-0 text-slate-500">Game</span>
-                  <span className="truncate font-semibold text-slate-900 dark:text-white">
+                  <span className="shrink-0 text-[#6b7280]">Game</span>
+                  <span className="truncate font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                     {currentCatalog.name.split(" (")[0]}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="shrink-0 text-slate-500">Tag</span>
-                  <span className="truncate font-mono font-semibold text-indigo-600 dark:text-indigo-300">
+                  <span className="shrink-0 text-[#6b7280]">Tag</span>
+                  <span className="truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                     {version || "latest"}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="shrink-0 text-slate-500">RAM / CPU</span>
-                  <span className="truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="shrink-0 text-[#6b7280]">RAM / CPU</span>
+                  <span className="truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                     {formatGb(ramLimitMb)}G · {cpuLimit}c
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="shrink-0 text-slate-500">Port</span>
-                  <span className="truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="shrink-0 text-[#6b7280]">Port</span>
+                  <span className="truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                     :{hostPort || currentCatalog.defaultPort}
                   </span>
                 </div>
               </div>
-              <div className="mt-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                <div className="flex justify-between font-mono text-[10px] text-slate-500">
+              <div className="mt-3 border-t border-[#e2e5ea] pt-2.5 dark:border-[#252a34]">
+                <div className="flex justify-between font-mono text-[10px] text-[#6b7280]">
                   <span>Projected RAM</span>
                   <span
                     className={cn(
-                      "font-bold",
+                      "font-semibold",
                       ramZone === "danger"
-                        ? "text-rose-500"
+                        ? "text-rose-600 dark:text-rose-400"
                         : ramZone === "warn"
-                          ? "text-amber-500"
-                          : "text-emerald-600 dark:text-emerald-400"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-emerald-700 dark:text-emerald-400"
                     )}
                   >
                     {formatGb(projectedRunningEstMb)}/{formatGb(hostBudget.hostRamMb)}G
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                   <div
                     className={cn(
                       "h-full rounded-full transition-all",
@@ -850,20 +970,20 @@ export function ServerFormModal({
             {showTips && isCoreKeeper ? renderTipsPanel() : null}
 
             {displayError ? (
-              <div className="mb-4 flex min-w-0 items-start gap-2 overflow-hidden rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+              <div className="mb-4 flex min-w-0 items-start gap-2 overflow-hidden rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-400">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="min-w-0 break-words">{displayError}</span>
               </div>
             ) : null}
 
-            {/* STEP 1: NAME & RESOURCES (includes Version / Docker Tag pills) */}
+            {/* STEP 1: NAME & RESOURCES */}
             {step === 1 ? (
               <div className="space-y-5">
                 <div>
-                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     1. Name &amp; Resources
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     Choose a server name, Docker tag, and tune RAM/vCPU with live host guardrail feedback.
                   </p>
                 </div>
@@ -878,7 +998,7 @@ export function ServerFormModal({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={`${currentCatalog.name.split(" (")[0]} Squad`}
-                      className={cn(INPUT_CLS, "text-sm font-semibold")}
+                      className={cn(INPUT_CLS, "text-sm font-medium")}
                     />
                   </div>
                   <div className="min-w-0">
@@ -894,9 +1014,9 @@ export function ServerFormModal({
                 </div>
 
                 {/* Flavor & Live Docker Hub Tags */}
-                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]">
                   {currentCatalog.flavors.length > 1 ? (
-                    <div className="mb-3.5 border-b border-slate-200/70 pb-3.5 dark:border-slate-800">
+                    <div className="mb-3.5 border-b border-[#e2e5ea] pb-3.5 dark:border-[#252a34]">
                       <span className={LABEL_CLS}>Server Flavor</span>
                       <div className="flex flex-wrap gap-1.5">
                         {currentCatalog.flavors.map((f) => (
@@ -908,10 +1028,10 @@ export function ServerFormModal({
                               if (!isEdit) setVersion(f.defaultVersion || "latest");
                             }}
                             className={cn(
-                              "inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold leading-none transition",
+                              "inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium leading-none transition",
                               flavor === f.id
-                                ? "border-indigo-500 bg-indigo-600 text-white"
-                                : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                                ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                                : "border-[#e2e5ea] bg-white text-[#4b5563] hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]"
                             )}
                           >
                             {f.label}
@@ -922,12 +1042,12 @@ export function ServerFormModal({
                   ) : null}
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <span className="text-[11px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                       {liveTagSource === "dockerhub"
-                        ? "Live Docker Hub Tags (click to select)"
+                        ? "Live Docker Hub Tags"
                         : "Preset Versions"}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-slate-500">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-[#6b7280]">
                       {loadingTags ? (
                         <>
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -945,10 +1065,10 @@ export function ServerFormModal({
                         type="button"
                         onClick={() => setVersion(tag)}
                         className={cn(
-                          "inline-flex h-7 items-center rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition",
+                          "inline-flex h-7 items-center rounded-md border px-2.5 font-mono text-[11px] font-medium leading-none transition",
                           version === tag
-                            ? "border-emerald-500 bg-emerald-500 text-slate-950"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            : "border-[#e2e5ea] bg-white text-[#4b5563] hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]"
                         )}
                       >
                         {tag}
@@ -959,33 +1079,33 @@ export function ServerFormModal({
 
                 {/* Sliders Grid */}
                 <div className="grid gap-4 md:grid-cols-2">
-                  {/* RAM Slider with Safe/Warn/Danger Zones */}
+                  {/* RAM Slider */}
                   <div
                     className={cn(
-                      "min-w-0 overflow-hidden rounded-2xl border p-4",
+                      "min-w-0 overflow-hidden rounded-xl border p-4",
                       ramZone === "danger"
-                        ? "border-rose-500/45 bg-rose-500/[0.06]"
+                        ? "border-rose-500/40 bg-rose-500/[0.05]"
                         : ramZone === "warn"
-                          ? "border-amber-500/45 bg-amber-500/[0.06]"
-                          : "border-emerald-500/35 bg-emerald-500/[0.05]"
+                          ? "border-amber-500/40 bg-amber-500/[0.05]"
+                          : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                        <HardDrive className="h-4 w-4 shrink-0 text-emerald-500" />
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                        <HardDrive className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                         RAM Limit
                       </span>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-bold",
+                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
                           ramZone === "danger"
-                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
                             : ramZone === "warn"
-                              ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                              : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                         )}
                       >
-                        {formatGb(ramLimitMb)} GB ({ramLimitMb} MB)
+                        {formatGb(ramLimitMb)} GB
                       </span>
                     </div>
                     <input
@@ -1004,14 +1124,14 @@ export function ServerFormModal({
                             : "accent-emerald-500"
                       )}
                     />
-                    <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+                    <div className="mt-1 flex justify-between font-mono text-[10px] text-[#6b7280]">
                       <span>0.5G</span>
                       <span>Rec {formatGb(currentCatalog.recommendedRamMb)}G</span>
                       <span>{formatGb(ramMaxSlider)}G</span>
                     </div>
-                    <div className="mt-3 rounded-xl bg-white/75 px-3 py-2 font-mono text-[10px] text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
+                    <div className="mt-3 rounded-lg border border-[#e2e5ea] bg-white px-3 py-2 font-mono text-[10px] text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
                       <div className="flex justify-between gap-2">
-                        <span>Current Host Used</span>
+                        <span>Host Used</span>
                         <span className="shrink-0">
                           {formatGb(hostBudget.hostUsedRamMb)} / {formatGb(hostBudget.hostRamMb)} GB
                         </span>
@@ -1022,7 +1142,7 @@ export function ServerFormModal({
                           className={cn(
                             "shrink-0",
                             projectedAllocatedMb > usableRamMbSafe &&
-                              "font-bold text-amber-600 dark:text-amber-400"
+                              "font-semibold text-amber-600 dark:text-amber-400"
                           )}
                         >
                           {formatGb(projectedAllocatedMb)} / {formatGb(hostBudget.usableRamMb)} GB
@@ -1033,7 +1153,7 @@ export function ServerFormModal({
                         <span
                           className={cn(
                             "shrink-0",
-                            swapPct > 80 && "font-bold text-rose-600 dark:text-rose-400"
+                            swapPct > 80 && "font-semibold text-rose-600 dark:text-rose-400"
                           )}
                         >
                           {hostBudget.swapTotalMb > 0
@@ -1047,27 +1167,27 @@ export function ServerFormModal({
                   {/* CPU Slider */}
                   <div
                     className={cn(
-                      "min-w-0 overflow-hidden rounded-2xl border p-4",
+                      "min-w-0 overflow-hidden rounded-xl border p-4",
                       cpuZone === "danger"
-                        ? "border-rose-500/45 bg-rose-500/[0.06]"
+                        ? "border-rose-500/40 bg-rose-500/[0.05]"
                         : cpuZone === "warn"
-                          ? "border-amber-500/45 bg-amber-500/[0.06]"
-                          : "border-indigo-500/35 bg-indigo-500/[0.05]"
+                          ? "border-amber-500/40 bg-amber-500/[0.05]"
+                          : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                        <Cpu className="h-4 w-4 shrink-0 text-indigo-500" />
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                        <Cpu className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
                         vCPU Limit
                       </span>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-bold",
+                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
                           cpuZone === "danger"
-                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
                             : cpuZone === "warn"
-                              ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                              : "bg-indigo-500/20 text-indigo-700 dark:text-indigo-300"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                              : "bg-[#e2e5ea] text-[#0f1115] dark:bg-[#252a34] dark:text-[#f0f2f5]"
                         )}
                       >
                         {cpuLimit} vCPU
@@ -1086,15 +1206,15 @@ export function ServerFormModal({
                           ? "accent-rose-500"
                           : cpuZone === "warn"
                             ? "accent-amber-500"
-                            : "accent-indigo-500"
+                            : "accent-zinc-500"
                       )}
                     />
-                    <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+                    <div className="mt-1 flex justify-between font-mono text-[10px] text-[#6b7280]">
                       <span>0.5</span>
                       <span>Rec {currentCatalog.defaultCpu} vCPU</span>
                       <span>{cpuMaxSlider} vCPU</span>
                     </div>
-                    <div className="mt-3 rounded-xl bg-white/75 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
+                    <div className="mt-3 rounded-lg border border-[#e2e5ea] bg-white px-3 py-2 text-[11px] leading-relaxed text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
                       {cpuZone === "danger"
                         ? "Uses nearly all host CPU cores — other services may slow down."
                         : cpuZone === "warn"
@@ -1134,10 +1254,10 @@ export function ServerFormModal({
                           type="button"
                           onClick={() => setIdleTimeout(String(m))}
                           className={cn(
-                            "inline-flex h-6 items-center rounded-md px-2 font-mono text-[10px] font-semibold leading-none transition",
+                            "inline-flex h-6 items-center rounded-md px-2 font-mono text-[10px] font-medium leading-none transition",
                             Number(idleTimeout) === m
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-200/80 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300"
+                              ? "bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                              : "bg-[#f3f4f6] text-[#4b5563] hover:bg-[#e2e5ea] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:bg-[#252a34]"
                           )}
                         >
                           {m}m
@@ -1147,34 +1267,34 @@ export function ServerFormModal({
                   </div>
                   <div className="min-w-0">
                     <label className={LABEL_CLS}>Assigned Port</label>
-                    <div className="flex h-10 items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-xs font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                    <div className="flex h-10 items-center justify-between gap-2 overflow-hidden rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3.5 font-mono text-xs font-semibold leading-none text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]">
                       <span className="truncate">:{hostPort || currentCatalog.defaultPort}</span>
-                      <span className="shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
+                      <span className="shrink-0 rounded bg-[#e2e5ea] px-1.5 py-0.5 text-[10px] uppercase text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]">
                         {currentCatalog.protocol}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Advanced Toggle (Port override, PUID/PGID, Backups) */}
-                <div className="overflow-hidden rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                {/* Advanced Toggle */}
+                <div className="overflow-hidden rounded-xl border border-[#e2e5ea] dark:border-[#252a34]">
                   <button
                     type="button"
                     onClick={() => setShowAdvancedResources((v) => !v)}
-                    className="flex h-11 w-full items-center justify-between bg-slate-50/80 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
+                    className="flex h-10 w-full items-center justify-between bg-[#f8f9fb] px-4 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:bg-[#1f242d]"
                   >
                     <span className="truncate">
                       Advanced Settings (Port override, PUID/PGID, Backups)
                     </span>
                     <ChevronDown
                       className={cn(
-                        "h-4 w-4 shrink-0 transition",
+                        "h-4 w-4 shrink-0 text-[#6b7280] transition",
                         showAdvancedResources && "rotate-180"
                       )}
                     />
                   </button>
                   {showAdvancedResources ? (
-                    <div className="grid gap-4 border-t border-slate-200/80 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
+                    <div className="grid gap-4 border-t border-[#e2e5ea] p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-[#252a34]">
                       <div className="min-w-0">
                         <label className={LABEL_CLS}>Host Port Override</label>
                         <input
@@ -1216,21 +1336,21 @@ export function ServerFormModal({
                         />
                       </div>
                       <div className="flex flex-wrap gap-5 sm:col-span-2 lg:col-span-4">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#4b5563] dark:text-[#9aa3b2]">
                           <input
                             type="checkbox"
                             checked={autoBackup}
                             onChange={(e) => setAutoBackup(e.target.checked)}
-                            className="rounded border-slate-300"
+                            className="rounded border-[#cfd5de]"
                           />
                           <span>Daily Auto-Backup</span>
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#4b5563] dark:text-[#9aa3b2]">
                           <input
                             type="checkbox"
                             checked={autoUpdate}
                             onChange={(e) => setAutoUpdate(e.target.checked)}
-                            className="rounded border-slate-300"
+                            className="rounded border-[#cfd5de]"
                           />
                           <span>Auto-Update Image</span>
                         </label>
@@ -1245,12 +1365,12 @@ export function ServerFormModal({
             {step === 2 ? (
               <div className="space-y-5">
                 <div>
-                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     2. World Settings &amp; Mods
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     {isCoreKeeper
-                      ? "Configure your Core Keeper world and pick mods directly from mod.io."
+                      ? "Configure your Core Keeper world and verify mod.io server compatibility before installing."
                       : "Configure gameplay defaults and optional mods."}
                   </p>
                 </div>
@@ -1380,7 +1500,7 @@ export function ServerFormModal({
                         className={INPUT_CLS}
                       />
                       {isEdit && editingServer?.hasPassword ? (
-                        <label className="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500">
+                        <label className="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[#6b7280]">
                           <input
                             type="checkbox"
                             checked={clearPassword}
@@ -1401,12 +1521,12 @@ export function ServerFormModal({
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#4b5563] dark:text-[#9aa3b2]">
                         <input
                           type="checkbox"
                           checked={pvp}
                           onChange={(e) => setPvp(e.target.checked)}
-                          className="rounded border-slate-300"
+                          className="rounded border-[#cfd5de]"
                         />
                         <span>Enable PvP</span>
                       </label>
@@ -1414,37 +1534,39 @@ export function ServerFormModal({
                   </div>
                 )}
 
-                {/* Built-in mod.io Rich Picker for Core Keeper */}
+                {/* Upgraded Core Keeper mod.io Compatibility Picker */}
                 {isCoreKeeper ? (
-                  <div className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.05] p-4">
+                  <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        Auto-Install Mods (mod.io Built-in Picker)
-                      </span>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      <div>
+                        <div className="text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                          mod.io Compatibility Picker
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
+                          Target game version <code className="font-mono">{effectiveGameVersion}</code> · Get API credentials at{" "}
+                          <a
+                            href="https://mod.io/me/access"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-[#0f1115] underline dark:text-[#f0f2f5]"
+                          >
+                            mod.io/me/access
+                          </a>
+                          .
+                        </p>
+                      </div>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                         <input
                           type="checkbox"
                           checked={getEnvKey("MODS_ENABLED") === "true"}
                           onChange={(e) =>
                             setEnvKey("MODS_ENABLED", e.target.checked ? "true" : "")
                           }
-                          className="rounded border-slate-300"
+                          className="rounded border-[#cfd5de]"
                         />
                         <span>MODS_ENABLED</span>
                       </label>
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      Your mod.io API Key &amp; URL persist locally in your browser. Get them at{" "}
-                      <a
-                        href="https://mod.io/me/access"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-semibold text-emerald-700 underline dark:text-emerald-300"
-                      >
-                        mod.io/me/access
-                      </a>
-                      .
-                    </p>
 
                     <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                       <div className="min-w-0">
@@ -1467,23 +1589,92 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div className="min-w-0 sm:col-span-2">
-                        <label className={LABEL_CLS}>
-                          Selected Mod IDs ({selectedModioSlugs.length}) — comma-separated
-                        </label>
-                        <input
-                          type="text"
-                          value={getEnvKey("MODS")}
-                          onChange={(e) => setEnvKey("MODS", e.target.value)}
-                          placeholder="core-lib,ck-qol:1.9.4"
-                          className={cn(INPUT_CLS, "font-mono")}
-                        />
-                      </div>
                     </div>
 
+                    {/* Warnings for selected Client-Only or Outdated mods */}
+                    {(selectedWarnings.clientOnly.length > 0 ||
+                      selectedWarnings.outdated.length > 0) ? (
+                      <div className="mt-3 space-y-2">
+                        {selectedWarnings.clientOnly.length > 0 ? (
+                          <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-400">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <div className="min-w-0">
+                              <span className="font-semibold">
+                                Client-only mod(s) selected: {selectedWarnings.clientOnly.join(", ")}
+                              </span>
+                              <span className="block opacity-90">
+                                Do not install client-only mods on the dedicated server — keep them on players&apos; PCs only.
+                              </span>
+                            </div>
+                          </div>
+                        ) : null}
+                        {selectedWarnings.outdated.length > 0 ? (
+                          <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <div className="min-w-0">
+                              <span className="font-semibold">
+                                Possibly outdated mod(s): {selectedWarnings.outdated.join(", ")}
+                              </span>
+                              <span className="block opacity-90">
+                                These may target an older Core Keeper version than {effectiveGameVersion}. Check their mod page before deploying.
+                              </span>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* Selected Mods Chips + Raw Input */}
+                    <div className="mt-3 min-w-0">
+                      <label className={LABEL_CLS}>
+                        Selected Mod IDs ({selectedModioSlugs.length}) — comma-separated
+                      </label>
+                      {selectedModioSlugs.length > 0 ? (
+                        <div className="mb-2 flex flex-wrap gap-1.5">
+                          {selectedModioSlugs.map((raw) => {
+                            const slug = raw.split(":")[0];
+                            const meta = modMetaBySlug[slug];
+                            const isClient = meta?.side === "client-only";
+                            const isOutdated = meta?.versionMatch === "outdated";
+                            return (
+                              <span
+                                key={raw}
+                                className={cn(
+                                  "inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-medium leading-none",
+                                  isClient
+                                    ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-400"
+                                    : isOutdated
+                                      ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-400"
+                                      : "border-[#e2e5ea] bg-white text-[#0f1115] dark:border-[#323946] dark:bg-[#111318] dark:text-[#f0f2f5]"
+                                )}
+                              >
+                                <span className="truncate">{raw}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleModioSlug(slug)}
+                                  aria-label={`Remove ${slug}`}
+                                  className="opacity-70 hover:opacity-100"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                      <input
+                        type="text"
+                        value={getEnvKey("MODS")}
+                        onChange={(e) => setEnvKey("MODS", e.target.value)}
+                        placeholder="core-lib,ck-qol:1.9.4"
+                        className={cn(INPUT_CLS, "font-mono")}
+                      />
+                    </div>
+
+                    {/* Search / Sort / Fetch Bar */}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <div className="relative min-w-[160px] flex-1">
-                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7280]" />
                         <input
                           type="text"
                           value={modioQuery}
@@ -1513,7 +1704,7 @@ export function ServerFormModal({
                         type="button"
                         disabled={modioBusy || !getEnvKey("MODIO_API_KEY")}
                         onClick={() => void handleFetchModio(1, modioSort)}
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold leading-none text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                       >
                         {modioBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1532,16 +1723,35 @@ export function ServerFormModal({
 
                     {modioMods.length > 0 ? (
                       <>
-                        <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-                          <span className="font-mono">
-                            Page {modioPage}/{modioTotalPages} · {modioTotal} total
-                          </span>
-                          <div className="flex items-center gap-1.5">
+                        {/* Compatibility Filter Pills */}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {MOD_FILTER_PILLS.map((pill) => (
+                              <button
+                                key={pill.id}
+                                type="button"
+                                onClick={() => setModFilter(pill.id)}
+                                className={cn(
+                                  "inline-flex h-7 items-center rounded-md border px-2.5 text-[11px] font-medium leading-none transition",
+                                  modFilter === pill.id
+                                    ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                                    : "border-[#e2e5ea] bg-white text-[#4b5563] hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]"
+                                )}
+                              >
+                                {pill.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] text-[#6b7280]">
+                            <span>
+                              {filteredModioMods.length}/{modioMods.length} shown · p{modioPage}/
+                              {modioTotalPages} ({modioTotal})
+                            </span>
                             <button
                               type="button"
                               disabled={modioBusy || modioPage <= 1}
                               onClick={() => void handleFetchModio(modioPage - 1, modioSort)}
-                              className="inline-flex h-7 items-center rounded-lg border border-slate-300 px-2.5 text-[10px] font-semibold leading-none hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                              className="inline-flex h-6 items-center rounded border border-[#e2e5ea] bg-white px-2 text-[10px] font-medium text-[#0f1115] disabled:opacity-40 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5]"
                             >
                               Prev
                             </button>
@@ -1549,101 +1759,148 @@ export function ServerFormModal({
                               type="button"
                               disabled={modioBusy || modioPage >= modioTotalPages}
                               onClick={() => void handleFetchModio(modioPage + 1, modioSort)}
-                              className="inline-flex h-7 items-center rounded-lg border border-slate-300 px-2.5 text-[10px] font-semibold leading-none hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                              className="inline-flex h-6 items-center rounded border border-[#e2e5ea] bg-white px-2 text-[10px] font-medium text-[#0f1115] disabled:opacity-40 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5]"
                             >
                               Next
                             </button>
                           </div>
                         </div>
 
-                        <div className="mt-2.5 grid max-h-72 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
-                          {modioMods.map((m) => {
-                            const activeSlugs = getEnvKey("MODS")
-                              .split(",")
-                              .map((x) => x.trim().split(":")[0]);
-                            const selected = activeSlugs.includes(m.slug);
-                            const coreLibMissing =
-                              m.needsCoreLib && !activeSlugs.includes("core-lib");
-                            return (
-                              <div
-                                key={m.id}
-                                className={cn(
-                                  "flex min-w-0 flex-col overflow-hidden rounded-xl border transition",
-                                  selected
-                                    ? "border-emerald-500 bg-emerald-500/10"
-                                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950"
-                                )}
-                              >
-                                <div className="flex min-w-0 gap-2.5 p-2.5">
-                                  {m.image ? (
-                                    <img
-                                      src={m.image}
-                                      alt={m.name}
-                                      className="h-14 w-20 shrink-0 rounded-lg bg-slate-900 object-cover"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <div className="h-14 w-20 shrink-0 rounded-lg bg-slate-200 dark:bg-slate-800" />
+                        {filteredModioMods.length === 0 ? (
+                          <div className="mt-2.5 rounded-lg border border-dashed border-[#cfd5de] bg-white/50 p-4 text-center text-xs text-[#6b7280] dark:border-[#252a34] dark:bg-[#111318]/50">
+                            No mods on this page match the selected filter.
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 grid max-h-80 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+                            {filteredModioMods.map((m) => {
+                              const activeSlugs = getEnvKey("MODS")
+                                .split(",")
+                                .map((x) => x.trim().split(":")[0]);
+                              const selected = activeSlugs.includes(m.slug);
+                              const coreLibMissing =
+                                (m.requiresCoreLib || m.needsCoreLib) &&
+                                !activeSlugs.includes("core-lib");
+                              const updatedStr = formatShortDate(m.updatedAt);
+
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={cn(
+                                    "flex min-w-0 flex-col overflow-hidden rounded-xl border transition",
+                                    selected
+                                      ? "border-[#0f1115] bg-white dark:border-[#f0f2f5] dark:bg-[#111318]"
+                                      : "border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                                   )}
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-start justify-between gap-1.5">
-                                      <a
-                                        href={m.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="min-w-0 truncate text-xs font-bold text-slate-900 hover:underline dark:text-white"
-                                      >
-                                        {m.name}
-                                      </a>
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleModioSlug(m.slug)}
+                                >
+                                  <div className="flex min-w-0 gap-2.5 p-2.5">
+                                    {m.image ? (
+                                      <img
+                                        src={m.image}
+                                        alt={m.name}
+                                        className="h-14 w-20 shrink-0 rounded-lg bg-[#0a0b0e] object-cover"
+                                        loading="lazy"
+                                      />
+                                    ) : (
+                                      <div className="h-14 w-20 shrink-0 rounded-lg bg-[#f3f4f6] dark:bg-[#171a21]" />
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-start justify-between gap-1.5">
+                                        <a
+                                          href={m.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="min-w-0 truncate text-xs font-semibold text-[#0f1115] hover:underline dark:text-[#f0f2f5]"
+                                        >
+                                          {m.name}
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleModioSlug(m.slug)}
+                                          className={cn(
+                                            "inline-flex h-6 shrink-0 items-center rounded-md px-2 font-mono text-[10px] font-semibold leading-none transition",
+                                            selected
+                                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                              : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                                          )}
+                                        >
+                                          {selected ? "Added" : "+ Add"}
+                                        </button>
+                                      </div>
+                                      <div className="mt-0.5 line-clamp-2 text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
+                                        {m.summary || m.slug}
+                                      </div>
+                                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-[#6b7280]">
+                                        {m.version ? <span>v{m.version}</span> : null}
+                                        <span>· {m.downloads.toLocaleString()} dl</span>
+                                        {m.ratingPct !== null ? <span>· {m.ratingPct}%</span> : null}
+                                        {updatedStr ? <span>· {updatedStr}</span> : null}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Compatibility Badges & Concise Reasons */}
+                                  <div className="space-y-1 border-t border-[#e2e5ea] bg-[#f8f9fb] px-2.5 py-2 text-[10px] dark:border-[#252a34] dark:bg-[#0d0f13]">
+                                    <div className="flex flex-wrap gap-1">
+                                      <span
                                         className={cn(
-                                          "inline-flex h-6 shrink-0 items-center rounded-md px-2 font-mono text-[10px] font-bold leading-none transition",
-                                          selected
-                                            ? "bg-emerald-500 text-slate-950"
-                                            : "bg-slate-900 text-white hover:bg-emerald-600 dark:bg-white dark:text-slate-950"
+                                          "inline-flex h-4.5 items-center rounded px-1.5 font-mono font-semibold leading-none",
+                                          m.side === "server-ready"
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                            : m.side === "both"
+                                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                              : m.side === "client-only"
+                                                ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
+                                                : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]"
                                         )}
                                       >
-                                        {selected ? "Added" : "+ Add"}
-                                      </button>
+                                        {m.sideLabel}
+                                      </span>
+
+                                      {m.versionMatch === "compatible" ? (
+                                        <span className="inline-flex h-4.5 items-center rounded bg-emerald-500/15 px-1.5 font-mono font-semibold leading-none text-emerald-700 dark:text-emerald-400">
+                                          {m.detectedGameVersion
+                                            ? `v${m.detectedGameVersion} Match`
+                                            : "Compatible"}
+                                        </span>
+                                      ) : m.versionMatch === "outdated" ? (
+                                        <span className="inline-flex h-4.5 items-center rounded bg-amber-500/15 px-1.5 font-mono font-semibold leading-none text-amber-700 dark:text-amber-400">
+                                          {m.detectedGameVersion
+                                            ? `v${m.detectedGameVersion} · Outdated?`
+                                            : "Outdated?"}
+                                        </span>
+                                      ) : null}
+
+                                      {coreLibMissing ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleModioSlug("core-lib")}
+                                          className="inline-flex h-4.5 items-center rounded border border-[#cfd5de] bg-white px-1.5 font-mono font-semibold leading-none text-[#0f1115] hover:bg-[#f3f4f6] dark:border-[#323946] dark:bg-[#171a21] dark:text-[#f0f2f5]"
+                                        >
+                                          + CoreLib
+                                        </button>
+                                      ) : m.requiresCoreLib ? (
+                                        <span className="inline-flex h-4.5 items-center rounded bg-[#e2e5ea] px-1.5 font-mono font-medium leading-none text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]">
+                                          CoreLib
+                                        </span>
+                                      ) : null}
                                     </div>
-                                    <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">
-                                      {m.summary || m.slug}
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[10px] text-slate-400">
-                                      <span>v{m.version}</span>
-                                      <span>· {m.downloads.toLocaleString()} dl</span>
-                                      {m.ratingPct !== null ? <span>· {m.ratingPct}%</span> : null}
-                                    </div>
+
+                                    {m.sideReason ? (
+                                      <p className="line-clamp-2 text-[10px] leading-snug text-[#4b5563] dark:text-[#9aa3b2]">
+                                        {m.sideReason}
+                                      </p>
+                                    ) : null}
+                                    {m.versionReason ? (
+                                      <p className="line-clamp-1 font-mono text-[9px] text-[#6b7280]">
+                                        {m.versionReason}
+                                      </p>
+                                    ) : null}
                                   </div>
                                 </div>
-                                {m.hasDependencies || coreLibMissing || m.maybeClientOnly ? (
-                                  <div className="flex flex-wrap gap-1 border-t border-slate-200/70 bg-slate-50/70 px-2.5 py-1.5 text-[10px] dark:border-slate-800 dark:bg-slate-900/60">
-                                    {coreLibMissing ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleModioSlug("core-lib")}
-                                        className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
-                                      >
-                                        Needs core-lib (+Add)
-                                      </button>
-                                    ) : m.hasDependencies ? (
-                                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
-                                        Has dependencies
-                                      </span>
-                                    ) : null}
-                                    {m.maybeClientOnly ? (
-                                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
-                                        May be Client-Only
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-                              </div>
-                            );
-                          })}
-                        </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </>
                     ) : null}
                   </div>
@@ -1660,44 +1917,38 @@ export function ServerFormModal({
                   </div>
                 ) : null}
 
-                {/* Advanced Toggle: Custom Env + Display Addresses */}
-                <div className="overflow-hidden rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                {/* Advanced Toggle: Custom Env + Public Address */}
+                <div className="overflow-hidden rounded-xl border border-[#e2e5ea] dark:border-[#252a34]">
                   <button
                     type="button"
                     onClick={() => setShowAdvancedEnv((v) => !v)}
-                    className="flex h-11 w-full items-center justify-between bg-slate-50/80 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
+                    className="flex h-10 w-full items-center justify-between bg-[#f8f9fb] px-4 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:bg-[#1f242d]"
                   >
                     <span className="truncate">
-                      Advanced (Custom Env, Public / LAN Display, Mod Pack URL)
+                      Advanced (Public Address, Mod Pack URL, Custom Env)
                     </span>
                     <ChevronDown
-                      className={cn("h-4 w-4 shrink-0 transition", showAdvancedEnv && "rotate-180")}
+                      className={cn(
+                        "h-4 w-4 shrink-0 text-[#6b7280] transition",
+                        showAdvancedEnv && "rotate-180"
+                      )}
                     />
                   </button>
                   {showAdvancedEnv ? (
-                    <div className="space-y-4 border-t border-slate-200/80 p-4 dark:border-slate-800">
+                    <div className="space-y-4 border-t border-[#e2e5ea] p-4 dark:border-[#252a34]">
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="min-w-0">
-                          <label className={LABEL_CLS}>
-                            Public / playit.gg Address (optional)
-                          </label>
+                        <div className="min-w-0 sm:col-span-2">
+                          <label className={LABEL_CLS}>Public Address (optional)</label>
                           <input
                             type="text"
                             value={publicAddr}
                             onChange={(e) => setPublicAddr(e.target.value)}
-                            placeholder="xxx.gl.at.ply.gg:12345"
+                            placeholder="xxx.gl.at.ply.gg:12345 or your domain"
                             className={cn(INPUT_CLS, "font-mono")}
                           />
-                        </div>
-                        <div className="min-w-0">
-                          <label className={LABEL_CLS}>LAN IP</label>
-                          <input
-                            type="text"
-                            value={lanIp}
-                            onChange={(e) => setLanIp(e.target.value)}
-                            placeholder="192.168.1.55"
-                            className={cn(INPUT_CLS, "font-mono")}
-                          />
+                          <p className="mt-1 text-[11px] text-[#6b7280]">
+                            Leave empty for Core Keeper — players join via Session Game ID.
+                          </p>
                         </div>
                         <div className="min-w-0 sm:col-span-2">
                           <label className={LABEL_CLS}>Join Mod Pack URL (optional)</label>
@@ -1719,7 +1970,7 @@ export function ServerFormModal({
                           value={customEnvText}
                           onChange={(e) => setCustomEnvText(e.target.value)}
                           placeholder={"WORLD_NAME=My Core Keeper\nWORLD_MODE=0"}
-                          className="w-full rounded-xl border border-slate-200 bg-white p-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                          className="w-full rounded-lg border border-[#e2e5ea] bg-white p-3 font-mono text-xs text-[#0f1115] placeholder:text-[#6b7280] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                         />
                       </div>
                     </div>
@@ -1732,10 +1983,10 @@ export function ServerFormModal({
             {step === 3 ? (
               <div className="space-y-5">
                 <div>
-                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     {isEdit ? "3. Review Changes" : "3. Review & Deploy"}
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     {isEdit
                       ? "Confirm your configuration and save changes."
                       : "Verify your configuration and host RAM impact before deploying."}
@@ -1743,72 +1994,55 @@ export function ServerFormModal({
                 </div>
 
                 {/* Spec Summary Card */}
-                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]">
                   <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
                         Server Name
                       </div>
-                      <div className="mt-0.5 truncate font-display text-sm font-bold text-slate-900 dark:text-white">
+                      <div className="mt-0.5 truncate font-display text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                         {name || "—"}
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        Game / Flavor
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
+                        Game / Tag
                       </div>
-                      <div className="mt-0.5 truncate font-semibold text-slate-800 dark:text-slate-100">
-                        {currentCatalog.name} ({flavor})
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        Docker Tag
-                      </div>
-                      <div className="mt-0.5 truncate font-mono font-bold text-indigo-600 dark:text-indigo-300">
-                        {version || "latest"}
+                      <div className="mt-0.5 truncate font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                        {currentCatalog.name} ·{" "}
+                        <span className="font-mono">{version || "latest"}</span>
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
                         RAM / vCPU
                       </div>
-                      <div className="mt-0.5 truncate font-mono font-bold text-slate-900 dark:text-white">
+                      <div className="mt-0.5 truncate font-mono font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                         {formatGb(ramLimitMb)} GB · {cpuLimit} vCPU
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
                         Port / Max Players
                       </div>
-                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                         :{hostPort || currentCatalog.defaultPort} ({currentCatalog.protocol}) ·{" "}
                         {maxPlayers}p
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
                         Auto-Sleep &amp; Backup
                       </div>
-                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                         {idleTimeout}m · {autoBackup ? `Keep ${backupKeep}` : "Off"}
                       </div>
                     </div>
-                    {isCoreKeeper && getEnvKey("WORLD_NAME") ? (
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          World Name
-                        </div>
-                        <div className="mt-0.5 truncate font-semibold text-slate-800 dark:text-slate-100">
-                          {getEnvKey("WORLD_NAME")}
-                        </div>
-                      </div>
-                    ) : null}
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
                         Mods
                       </div>
-                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                         {isCoreKeeper
                           ? `${selectedModioSlugs.length} mod.io`
                           : `${modsText.split(/[,\n]/).filter((x) => x.trim()).length} mods`}
@@ -1820,34 +2054,34 @@ export function ServerFormModal({
                 {/* RAM Impact Bar */}
                 <div
                   className={cn(
-                    "overflow-hidden rounded-2xl border p-4",
+                    "overflow-hidden rounded-xl border p-4",
                     ramZone === "danger"
-                      ? "border-rose-500/45 bg-rose-500/[0.07]"
+                      ? "border-rose-500/40 bg-rose-500/[0.05]"
                       : ramZone === "warn"
-                        ? "border-amber-500/45 bg-amber-500/[0.07]"
-                        : "border-emerald-500/35 bg-emerald-500/[0.06]"
+                        ? "border-amber-500/40 bg-amber-500/[0.05]"
+                        : "border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]"
                   )}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
-                      <Info className="h-4 w-4 shrink-0 text-indigo-500" />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1.5 text-[#0f1115] dark:text-[#f0f2f5]">
+                      <Info className="h-4 w-4 shrink-0 text-[#6b7280]" />
                       Host RAM Impact Preview
                     </span>
                     <span
                       className={cn(
                         "font-mono",
                         ramZone === "danger"
-                          ? "text-rose-600 dark:text-rose-300"
+                          ? "text-rose-600 dark:text-rose-400"
                           : ramZone === "warn"
-                            ? "text-amber-600 dark:text-amber-300"
-                            : "text-emerald-600 dark:text-emerald-300"
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-emerald-700 dark:text-emerald-400"
                       )}
                     >
                       {formatGb(hostBudget.hostUsedRamMb)}G → ~{formatGb(projectedRunningEstMb)}G /{" "}
                       {formatGb(hostBudget.hostRamMb)}G
                     </span>
                   </div>
-                  <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
@@ -1862,7 +2096,7 @@ export function ServerFormModal({
                       }}
                     />
                   </div>
-                  <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <p className="mt-1.5 text-[11px] text-[#4b5563] dark:text-[#9aa3b2]">
                     {ramZone === "danger"
                       ? "Near host RAM capacity — consider lowering RAM limit or stopping an idle server."
                       : ramZone === "warn"
@@ -1873,16 +2107,16 @@ export function ServerFormModal({
 
                 {/* Start Immediately Toggle */}
                 {!isEdit && !deployResult?.ok ? (
-                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] px-4 py-3.5 transition hover:bg-indigo-500/10">
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] px-4 py-3.5 transition hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:hover:border-[#323946]">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-300">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-white text-[#0f1115] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5]">
                         <Play className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        <div className="text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                           Start server immediately
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
                           Create the container and start booting it right away.
                         </div>
                       </div>
@@ -1891,57 +2125,57 @@ export function ServerFormModal({
                       type="checkbox"
                       checked={autoStart}
                       onChange={(e) => setAutoStart(e.target.checked)}
-                      className="h-5 w-5 shrink-0 rounded border-slate-300 accent-indigo-600"
+                      className="h-4 w-4 shrink-0 rounded border-[#cfd5de] accent-zinc-900 dark:accent-zinc-100"
                     />
                   </label>
                 ) : null}
 
                 {/* Live Provisioning Checklist */}
                 {!isEdit && (deploying || deployResult) ? (
-                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950/70">
+                  <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]">
                     <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
                         Live Provisioning Checklist
                       </span>
                       {deployResult?.ok ? (
-                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
                           Complete
                         </span>
                       ) : deploying ? (
-                        <span className="font-mono text-[10px] text-indigo-500">Running...</span>
+                        <span className="font-mono text-[10px] text-[#6b7280]">Running...</span>
                       ) : null}
                     </div>
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {checklist.map((item) => (
                         <div
                           key={item.id}
-                          className="flex min-w-0 items-center gap-3 overflow-hidden rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900/70"
+                          className="flex min-w-0 items-center gap-3 overflow-hidden rounded-lg border border-[#e2e5ea] bg-white px-3 py-2 text-xs dark:border-[#252a34] dark:bg-[#111318]"
                         >
                           {item.status === "done" ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                           ) : item.status === "active" ? (
-                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-500" />
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#0f1115] dark:text-[#f0f2f5]" />
                           ) : item.status === "error" ? (
                             <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
                           ) : (
-                            <span className="h-4 w-4 shrink-0 rounded-full border-2 border-slate-300 dark:border-slate-700" />
+                            <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#cfd5de] dark:border-[#323946]" />
                           )}
                           <span
                             className={cn(
-                              "shrink-0 font-semibold",
+                              "shrink-0 font-medium",
                               item.status === "done"
-                                ? "text-emerald-700 dark:text-emerald-300"
+                                ? "text-emerald-700 dark:text-emerald-400"
                                 : item.status === "error"
                                   ? "text-rose-600 dark:text-rose-400"
                                   : item.status === "skipped"
-                                    ? "text-slate-400"
-                                    : "text-slate-700 dark:text-slate-200"
+                                    ? "text-[#6b7280]"
+                                    : "text-[#0f1115] dark:text-[#f0f2f5]"
                             )}
                           >
                             {checklistLabels[item.id]}
                           </span>
                           {item.detail ? (
-                            <span className="ml-auto min-w-0 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            <span className="ml-auto min-w-0 truncate font-mono text-[10px] text-[#6b7280]">
                               {item.detail}
                             </span>
                           ) : null}
@@ -1956,12 +2190,12 @@ export function ServerFormModal({
         </div>
 
         {/* Fixed Modal Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/60 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#e2e5ea] bg-[#f8f9fb] px-5 py-3.5 sm:px-6 dark:border-[#252a34] dark:bg-[#0d0f13]">
           <button
             type="button"
             disabled={deploying}
             onClick={step === 1 || isEdit || deployResult?.ok ? onClose : goToPrev}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold leading-none text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-4 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]"
           >
             {step === 1 || isEdit || deployResult?.ok ? (
               <span>{deployResult?.ok ? "Close" : "Cancel"}</span>
@@ -1978,7 +2212,7 @@ export function ServerFormModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 <Check className="h-4 w-4" />
                 <span>Done &amp; View Dashboard</span>
@@ -1987,7 +2221,7 @@ export function ServerFormModal({
               <button
                 type="submit"
                 disabled={submitting || !name.trim()}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2000,7 +2234,7 @@ export function ServerFormModal({
               <button
                 type="button"
                 onClick={goToNext}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 <span>Next Step</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -2009,7 +2243,7 @@ export function ServerFormModal({
               <button
                 type="submit"
                 disabled={deploying || submitting || !name.trim()}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 {deploying || submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

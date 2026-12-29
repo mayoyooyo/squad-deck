@@ -146,3 +146,81 @@ export function generateVoteCode(): string {
   }
   return out;
 }
+
+/**
+ * Returns true only when `addr` is a routable public IPv4 address or public domain hostname
+ * (optionally with `:port`). Rejects empty strings, localhost, loopback, RFC1918, link-local,
+ * CGNAT/Tailscale (100.64.0.0/10), `.local`, and private IPv6 ranges.
+ */
+export function isPublicAddress(addr: string | null | undefined): boolean {
+  if (!addr) return false;
+  let host = addr.trim().toLowerCase();
+  if (!host) return false;
+
+  // Strip protocol if accidentally pasted (e.g., https://example.com:8080/path)
+  host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
+  host = host.split("/")[0]?.trim() || "";
+  if (!host) return false;
+
+  // Bracketed IPv6 e.g. [::1]:27015
+  if (host.startsWith("[")) {
+    const closeIdx = host.indexOf("]");
+    if (closeIdx === -1) return false;
+    host = host.slice(1, closeIdx);
+  } else if (host.includes(":")) {
+    // Check if unbracketed IPv6 (multiple colons) vs host:port (single colon)
+    const firstColon = host.indexOf(":");
+    const lastColon = host.lastIndexOf(":");
+    if (firstColon === lastColon) {
+      host = host.slice(0, firstColon);
+    }
+  }
+
+  host = host.replace(/\.+$/, "");
+  if (!host) return false;
+
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host === "::" ||
+    host.endsWith(".local") ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home.arpa")
+  ) {
+    return false;
+  }
+
+  // Private / link-local IPv6 checks (fc00::/7, fe80::/10, IPv4-mapped loopback/private)
+  if (host.includes(":")) {
+    if (
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("fe80") ||
+      host.startsWith("::ffff:")
+    ) {
+      return false;
+    }
+    return /^[0-9a-f:]+$/.test(host);
+  }
+
+  // Strict IPv4 check
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number);
+    if (octets.some((n) => n < 0 || n > 255)) return false;
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT / Tailscale
+    if (a >= 224) return false; // multicast / reserved
+    return true;
+  }
+
+  // Require at least one dot for a public domain hostname (e.g. play.example.com)
+  if (!host.includes(".")) return false;
+  return /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host);
+}
