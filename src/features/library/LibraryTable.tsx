@@ -74,7 +74,7 @@ export function LibraryTable({ games, onTagClick }: LibraryTableProps) {
                       <GameHeaderImg
                         src={g.headerImage}
                         alt={g.name}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     </Link>
 
@@ -225,7 +225,7 @@ export function LibraryTable({ games, onTagClick }: LibraryTableProps) {
                   <a
                     href={`steam://run/${g.appid}`}
                     title={`Launch ${g.name} in Steam`}
-                    className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#0f1115] hover:bg-[#0f1115] hover:text-white dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#f0f2f5] dark:hover:bg-[#f0f2f5] dark:hover:text-[#0a0b0e] sm:px-3"
+                    className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 text-xs font-medium leading-none text-[#0f1115] transition-colors active:scale-[0.98] hover:border-[#3b82f6] hover:bg-[#3b82f6] hover:text-white dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#3b82f6] dark:hover:bg-[#3b82f6] dark:hover:text-white sm:px-3"
                   >
                     <Play className="h-3 w-3 shrink-0 fill-current" />
                     <span className="hidden sm:inline">Launch</span>

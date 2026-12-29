@@ -30,12 +30,12 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
   );
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]">
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/45 active:scale-[0.99] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-blue-500/45">
       <Link
         href={`/games/${game.appid}`}
         className="relative block aspect-[460/215] w-full overflow-hidden border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]"
       >
-        <GameHeaderImg src={game.headerImage} alt={game.name} />
+        <GameHeaderImg src={game.headerImage} alt={game.name} className="transition-transform duration-300 group-hover:scale-[1.03]" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0b0e]/80 via-transparent to-transparent" />
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
@@ -72,7 +72,7 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
             href={`steam://run/${game.appid}`}
             title="Launch directly in Steam"
             aria-label={`Launch ${game.name} in Steam`}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] transition-all active:scale-[0.97] hover:border-blue-500/50 hover:text-blue-600 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-blue-500/50 dark:hover:text-blue-400"
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>

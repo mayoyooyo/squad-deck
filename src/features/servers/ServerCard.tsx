@@ -142,12 +142,14 @@ export function ServerCard({
   return (
     <article
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white p-5 transition dark:bg-[#111318]",
+        "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white p-5 transition duration-200 hover:-translate-y-0.5 dark:bg-[#111318]",
         isOnline
-          ? "border-[#cfd5de] dark:border-[#323946]"
+          ? srv.catalogId === "core-keeper"
+            ? "border-blue-500/35 hover:border-blue-500/60"
+            : "border-[#cfd5de] hover:border-blue-500/45 dark:border-[#323946]"
           : isBooting
             ? "border-amber-500/40 dark:border-amber-500/35"
-            : "border-[#e2e5ea] dark:border-[#252a34]"
+            : "border-[#e2e5ea] hover:border-[#cfd5de] dark:border-[#252a34] dark:hover:border-[#323946]"
       )}
     >
       {/* Top Header */}
@@ -295,7 +297,7 @@ export function ServerCard({
           <button
             type="button"
             onClick={handleCopyGameId}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
           >
             {copiedGameId ? (
               <>
@@ -472,7 +474,7 @@ export function ServerCard({
             type="button"
             disabled={busy}
             onClick={() => onAction(srv.id, "start")}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
           >
             {isActionBusy("start") ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

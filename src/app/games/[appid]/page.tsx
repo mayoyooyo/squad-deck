@@ -143,10 +143,10 @@ export default function GameDetailPage() {
     return (
       <div className="min-h-screen bg-[#f8f9fb] dark:bg-[#0a0b0e]">
         <div className="mx-auto max-w-5xl px-4 pt-8 pb-24 sm:px-6 lg:px-8">
-          <div className="h-4 w-28 animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
-          <div className="mt-4 h-72 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
-          <div className="mt-5 h-36 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
-          <div className="mt-5 h-36 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
+          <div className="h-4 w-28 shimmer rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
+          <div className="mt-4 h-72 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
+          <div className="mt-5 h-36 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
+          <div className="mt-5 h-36 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
         </div>
       </div>
     );
@@ -161,7 +161,7 @@ export default function GameDetailPage() {
           </h1>
           <Link
             href="/"
-            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to Library</span>
@@ -230,7 +230,7 @@ export default function GameDetailPage() {
               <div className="mt-5 flex flex-wrap gap-2">
                 <a
                   href={`steam://run/${game.appid}`}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98]"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Launch in Steam</span>
@@ -401,7 +401,7 @@ export default function GameDetailPage() {
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#171a21]">
                       <div
-                        className="h-full rounded-full bg-[#0f1115] dark:bg-[#f0f2f5]"
+                        className="h-full rounded-full bg-[#3b82f6]"
                         style={{ width: `${pct}%` }}
                       />
                     </div>

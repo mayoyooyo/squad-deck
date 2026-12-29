@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark,
   BookmarkCheck,
@@ -98,6 +99,12 @@ function reviewTextClass(reviewPct: number): string {
 export default function DiscoverPage() {
   const abortRef = useRef<AbortController | null>(null);
   const [tab, setTab] = useState<"discover" | "advisor" | "wishlist">("discover");
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
+  const switchTab = (next: "discover" | "advisor" | "wishlist") => {
+    const order = { discover: 0, advisor: 1, wishlist: 2 } as const;
+    setTabDir(order[next] >= order[tab] ? 1 : -1);
+    setTab(next);
+  };
 
   const [topLibraryTags, setTopLibraryTags] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -282,33 +289,50 @@ export default function DiscoverPage() {
             </div>
 
             <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-1 dark:border-[#252a34] dark:bg-[#111318]">
-              {[
-                { id: "discover", label: `Discover (${recommendations.length})` },
-                { id: "advisor", label: `1-Copy Advisor (${singleCopyAdvisor.length})` },
-                { id: "wishlist", label: `Wishlist (${friendsWishlist.length || wishlistItems.length})` },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id as "discover" | "advisor" | "wishlist")}
-                  className={cn(
-                    "inline-flex h-9 items-center rounded-md px-3.5 text-xs font-medium leading-none transition-colors sm:text-sm",
-                    tab === item.id
-                      ? "bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
-                      : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+              {([
+                { id: "discover" as const, label: `Deals (${recommendations.length})` },
+                { id: "advisor" as const, label: `Advisor (${singleCopyAdvisor.length})` },
+                { id: "wishlist" as const, label: `Wishlists (${friendsWishlist.length || wishlistItems.length})` },
+              ]).map((item) => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => switchTab(item.id)}
+                    className={cn(
+                      "relative inline-flex h-9 items-center rounded-md px-3.5 text-xs font-medium leading-none transition-colors sm:text-sm",
+                      active
+                        ? "text-white"
+                        : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
+                    )}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="discover-tab-pill"
+                        transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-md bg-[#3b82f6] shadow-sm shadow-blue-500/25"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       </section>
 
       <section className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <AnimatePresence mode="wait" initial={false}>
         {tab === "discover" ? (
-          <>
+          <motion.div
+            key="discover"
+            initial={{ opacity: 0, x: tabDir * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDir * -18 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+          >
             <div className="mb-6 rounded-xl border border-[#e2e5ea] bg-white p-4 dark:border-[#252a34] dark:bg-[#111318] sm:p-5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="relative min-w-[220px] flex-1">
@@ -391,7 +415,7 @@ export default function DiscoverPage() {
                   className={cn(
                     "inline-flex h-10 items-center rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                     highReview
-                      ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                      ? "border-blue-500/50 bg-blue-500/12 text-blue-600 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-400"
                       : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                   )}
                 >
@@ -421,7 +445,7 @@ export default function DiscoverPage() {
                         className={cn(
                           "h-7 rounded-md border px-2.5 text-xs font-medium leading-none transition-colors",
                           active
-                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            ? "border-blue-500/50 bg-blue-500/12 text-blue-600 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-400"
                             : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
@@ -438,7 +462,7 @@ export default function DiscoverPage() {
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="h-80 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
+                    className="h-80 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                   />
                 ))}
               </div>
@@ -567,7 +591,7 @@ export default function DiscoverPage() {
                               "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium leading-none transition-colors disabled:opacity-60",
                               item.inWishlist
                                 ? "border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                                : "bg-[#3b82f6] text-white shadow-sm shadow-blue-500/20 hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                             )}
                           >
                             {busy ? (
@@ -588,9 +612,16 @@ export default function DiscoverPage() {
                 })}
               </div>
             )}
-          </>
+          </motion.div>
         ) : tab === "advisor" ? (
-          <div className="space-y-4">
+          <motion.div
+            key="advisor"
+            initial={{ opacity: 0, x: tabDir * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDir * -18 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="space-y-4"
+          >
             <div className="rounded-xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
               <div className="flex items-center gap-2 text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                 <CopyPlus className="h-5 w-5 text-amber-500" />
@@ -635,7 +666,7 @@ export default function DiscoverPage() {
                             "mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium leading-none transition-colors disabled:opacity-60",
                             g.inWishlist
                               ? "border border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                              : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                              : "bg-[#3b82f6] text-white shadow-sm shadow-blue-500/20 hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                           )}
                         >
                           {busy ? (
@@ -655,9 +686,16 @@ export default function DiscoverPage() {
                 })}
               </div>
             )}
-          </div>
+          </motion.div>
         ) : (
-          <div className="space-y-6">
+          <motion.div
+            key="wishlist"
+            initial={{ opacity: 0, x: tabDir * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDir * -18 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="space-y-6"
+          >
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -683,7 +721,7 @@ export default function DiscoverPage() {
                   {Array.from({ length: 3 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="h-44 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
+                      className="h-44 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                     />
                   ))}
                 </div>
@@ -791,8 +829,9 @@ export default function DiscoverPage() {
                 })}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </section>
     </div>
   );

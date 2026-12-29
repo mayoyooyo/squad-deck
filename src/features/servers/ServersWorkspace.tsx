@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -801,7 +802,7 @@ export function ServersWorkspace() {
           <div className="min-w-0">
             <div className="inline-flex h-6 items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
               <Server className="h-3 w-3 shrink-0" />
-              <span className="truncate">Control Plane · v2.3.0</span>
+              <span className="truncate">Control Plane · v2.4.0</span>
             </div>
             <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
               Home Server Deck
@@ -835,8 +836,15 @@ export function ServersWorkspace() {
                   />
                 </button>
 
+                <AnimatePresence>
                 {toolsOpen ? (
-                  <div className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-1 shadow-lg dark:border-[#252a34] dark:bg-[#111318]">
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-1 shadow-lg dark:border-[#252a34] dark:bg-[#111318]"
+                  >
                     <a
                       href="/api/db/backup"
                       onClick={() => setToolsOpen(false)}
@@ -889,8 +897,9 @@ export function ServersWorkspace() {
                         <span className="truncate">Lock</span>
                       </button>
                     ) : null}
-                  </div>
+                  </motion.div>
                 ) : null}
+                </AnimatePresence>
               </div>
 
               <button
@@ -906,7 +915,7 @@ export function ServersWorkspace() {
                   }
                 }}
                 disabled={catalog.length === 0}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-4 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-4 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Create Server</span>
@@ -987,7 +996,12 @@ export function ServersWorkspace() {
         ) : (
           <>
             {/* Accurate Host Resource Guard */}
-            <div className="mt-6 min-w-0 space-y-4 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]">
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22 }}
+              className="mt-6 min-w-0 space-y-4 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
                   <span
@@ -1036,7 +1050,7 @@ export function ServersWorkspace() {
                   </div>
                   <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                     <div
-                      className="h-full bg-emerald-500 transition-all"
+                      className="h-full bg-[#3b82f6] transition-all"
                       style={{ width: `${serverActualPct}%` }}
                       title={`Active servers actual RAM: ${formatGb(serverActualMb, 2)} GB`}
                     />
@@ -1048,7 +1062,7 @@ export function ServersWorkspace() {
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#6b7280]">
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#3b82f6]" />
                       Servers {formatGb(serverActualMb)}G
                     </span>
                     <span className="inline-flex items-center gap-1">
@@ -1205,13 +1219,13 @@ export function ServersWorkspace() {
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* 2-Zone Server Dashboard */}
             {loading ? (
               <div className="mt-6 grid gap-4 lg:grid-cols-2">
-                <div className="h-56 animate-pulse rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
-                <div className="h-56 animate-pulse rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
+                <div className="shimmer h-56 rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
+                <div className="shimmer h-56 rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
               </div>
             ) : servers.length === 0 ? (
               <div className="mt-6 rounded-2xl border border-[#e2e5ea] bg-white p-10 text-center dark:border-[#252a34] dark:bg-[#111318]">

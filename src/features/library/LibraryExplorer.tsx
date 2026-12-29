@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import Link from "next/link";
 import {
   Check,
@@ -383,7 +384,7 @@ export function LibraryExplorer() {
   return (
     <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
       <section className="relative overflow-hidden border-b border-[#e2e5ea] bg-white pt-8 pb-10 dark:border-[#252a34] dark:bg-[#0d0f13] sm:pt-10 sm:pb-12">
-        <MeshGradientBackdrop intensity="subtle" />
+        <MeshGradientBackdrop intensity="hero" />
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
@@ -422,7 +423,7 @@ export function LibraryExplorer() {
                       "inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium leading-none transition-colors",
                       mode === "remote_play"
                         ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                        : "bg-[#0f1115] text-white hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        : "bg-[#3b82f6] text-white shadow-sm shadow-blue-500/20 hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                     )}
                   >
                     <Radio className="h-4 w-4 shrink-0" />
@@ -435,7 +436,7 @@ export function LibraryExplorer() {
                 ) : isPending ? (
                   <Link
                     href="/profile"
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                   >
                     <Clock className="h-4 w-4 shrink-0" />
                     <span>View Profile</span>
@@ -443,7 +444,7 @@ export function LibraryExplorer() {
                 ) : (
                   <Link
                     href="/login"
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                   >
                     <LogIn className="h-4 w-4 shrink-0" />
                     <span>Sign In with Steam</span>
@@ -506,7 +507,7 @@ export function LibraryExplorer() {
                             <button
                               type="button"
                               onClick={() => setHostableOnly((v) => !v)}
-                              className="font-medium text-[#0f1115] underline decoration-[#cfd5de] underline-offset-2 hover:decoration-current dark:text-[#f0f2f5] dark:decoration-[#323946]"
+                              className="font-medium text-amber-600 underline decoration-amber-500/40 underline-offset-2 hover:decoration-amber-500 dark:text-amber-400"
                             >
                               {stats.hostableCount ?? 0} Self-Hostable
                             </button>
@@ -552,9 +553,9 @@ export function LibraryExplorer() {
         {authLoading ? (
           <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
             <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-8">
-              <div className="h-12 w-12 animate-pulse rounded-xl bg-[#e2e5ea] dark:bg-[#171a21]" />
-              <div className="h-5 w-56 animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
-              <div className="h-4 w-72 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]/70" />
+              <div className="h-12 w-12 shimmer rounded-xl bg-[#e2e5ea] dark:bg-[#171a21]" />
+              <div className="h-5 w-56 shimmer rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
+              <div className="h-4 w-72 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21]/70" />
             </div>
           </div>
         ) : !user ? (
@@ -572,7 +573,7 @@ export function LibraryExplorer() {
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 href="/login"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
               >
                 <LogIn className="h-4 w-4 shrink-0" />
                 <span>Sign In with Steam</span>
@@ -624,7 +625,7 @@ export function LibraryExplorer() {
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 href="/profile"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
               >
                 <span>Open Profile</span>
               </Link>
@@ -672,7 +673,7 @@ export function LibraryExplorer() {
                       type="button"
                       disabled={enriching}
                       onClick={handleEnrichBatch}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] disabled:opacity-50 dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                     >
                       <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", enriching && "animate-spin")} />
                       <span>{enriching ? "Enriching..." : "Enrich Next 5"}</span>
@@ -681,7 +682,7 @@ export function LibraryExplorer() {
                 </div>
                 <div className="h-1 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#171a21]">
                   <div
-                    className="h-full rounded-full bg-[#0f1115] transition-all duration-300 dark:bg-[#f0f2f5]"
+                    className="h-full rounded-full bg-[#3b82f6] transition-all duration-300"
                     style={{
                       width: `${enrichProgress.total > 0 ? Math.min(100, Math.round((enrichProgress.done / enrichProgress.total) * 100)) : 0}%`,
                     }}
@@ -712,7 +713,7 @@ export function LibraryExplorer() {
                     <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                       <Link
                         href="/login"
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                       >
                         <LogIn className="h-4 w-4 shrink-0" />
                         <span>Sign In with Steam</span>
@@ -731,7 +732,7 @@ export function LibraryExplorer() {
                     <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                       <Link
                         href="/profile"
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                       >
                         <Link2 className="h-4 w-4 shrink-0" />
                         <span>Link with Steam</span>
@@ -757,7 +758,7 @@ export function LibraryExplorer() {
                         type="button"
                         disabled={syncingMe}
                         onClick={handleSyncMyGames}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 disabled:opacity-60 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] disabled:opacity-60 dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                       >
                         <RefreshCw className={cn("h-4 w-4 shrink-0", syncingMe && "animate-spin")} />
                         <span>{syncingMe ? "Syncing..." : "Sync My Games"}</span>
@@ -909,7 +910,7 @@ export function LibraryExplorer() {
                         className={cn(
                           "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium leading-none transition-colors",
                           unplayedOnly
-                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            ? "border-blue-500/50 bg-blue-500/12 text-blue-600 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-400"
                             : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
@@ -933,7 +934,7 @@ export function LibraryExplorer() {
                         className={cn(
                           "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium leading-none transition-colors",
                           hideFree
-                            ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                            ? "border-blue-500/50 bg-blue-500/12 text-blue-600 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-400"
                             : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                         )}
                       >
@@ -953,36 +954,37 @@ export function LibraryExplorer() {
                     </div>
 
                     <div className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] p-1 dark:border-[#252a34] dark:bg-[#0d0f13]">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("table")}
-                        aria-label="Row view"
-                        title="Row view"
-                        aria-pressed={viewMode === "table"}
-                        className={cn(
-                          "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
-                          viewMode === "table"
-                            ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
-                            : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
-                        )}
-                      >
-                        <List className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("grid")}
-                        aria-label="Grid view"
-                        title="Grid view"
-                        aria-pressed={viewMode === "grid"}
-                        className={cn(
-                          "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
-                          viewMode === "grid"
-                            ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
-                            : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
-                        )}
-                      >
-                        <LayoutGrid className="h-4 w-4" />
-                      </button>
+                      {([
+                        { id: "table" as const, label: "Row view", Icon: List },
+                        { id: "grid" as const, label: "Grid view", Icon: LayoutGrid },
+                      ]).map(({ id, label, Icon }) => {
+                        const active = viewMode === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setViewMode(id)}
+                            aria-label={label}
+                            title={label}
+                            aria-pressed={active}
+                            className={cn(
+                              "relative inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                              active
+                                ? "text-blue-600 dark:text-blue-400"
+                                : "text-[#6b7280] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
+                            )}
+                          >
+                            {active ? (
+                              <motion.span
+                                layoutId="library-view-pill"
+                                transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                                className="absolute inset-0 rounded-md border border-blue-500/25 bg-blue-500/12 dark:border-blue-400/25 dark:bg-blue-500/15"
+                              />
+                            ) : null}
+                            <Icon className="relative z-10 h-4 w-4" />
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1028,24 +1030,24 @@ export function LibraryExplorer() {
                   viewMode === "table" ? (
                     <div className="overflow-hidden rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]">
                       <div className="border-b border-[#e2e5ea] bg-[#f8f9fb] px-4 py-2.5 dark:border-[#252a34] dark:bg-[#0d0f13]">
-                        <div className="h-3 w-48 animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
+                        <div className="h-3 w-48 shimmer rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
                       </div>
                       <div className="divide-y divide-[#e2e5ea] dark:divide-[#252a34]">
                         {Array.from({ length: 8 }).map((_, i) => (
                           <div key={i} className="flex items-center gap-3.5 px-3 py-3 sm:px-4">
-                            <div className="h-[43px] w-[92px] shrink-0 animate-pulse rounded-lg bg-[#f3f4f6] dark:bg-[#171a21] sm:h-[56px] sm:w-[120px]" />
+                            <div className="h-[43px] w-[92px] shrink-0 shimmer rounded-lg bg-[#f3f4f6] dark:bg-[#171a21] sm:h-[56px] sm:w-[120px]" />
                             <div className="min-w-0 flex-1 space-y-2">
-                              <div className="h-4 w-2/5 max-w-[240px] animate-pulse rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
+                              <div className="h-4 w-2/5 max-w-[240px] shimmer rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
                               <div className="flex gap-1.5">
-                                <div className="h-4 w-20 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
-                                <div className="h-4 w-16 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
+                                <div className="h-4 w-20 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
+                                <div className="h-4 w-16 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21]" />
                               </div>
                             </div>
-                            <div className="hidden h-6 w-14 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] sm:block" />
-                            <div className="hidden h-8 w-28 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] md:block" />
-                            <div className="hidden h-4 w-14 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] lg:block" />
-                            <div className="hidden h-4 w-20 animate-pulse rounded bg-[#f3f4f6] dark:bg-[#171a21] xl:block" />
-                            <div className="h-8 w-10 animate-pulse rounded-lg bg-[#e2e5ea] dark:bg-[#171a21] sm:w-20" />
+                            <div className="hidden h-6 w-14 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21] sm:block" />
+                            <div className="hidden h-8 w-28 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21] md:block" />
+                            <div className="hidden h-4 w-14 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21] lg:block" />
+                            <div className="hidden h-4 w-20 shimmer rounded bg-[#f3f4f6] dark:bg-[#171a21] xl:block" />
+                            <div className="h-8 w-10 shimmer rounded-lg bg-[#e2e5ea] dark:bg-[#171a21] sm:w-20" />
                           </div>
                         ))}
                       </div>
@@ -1055,7 +1057,7 @@ export function LibraryExplorer() {
                       {Array.from({ length: 6 }).map((_, i) => (
                         <div
                           key={i}
-                          className="h-72 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
+                          className="h-72 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
                         />
                       ))}
                     </div>
@@ -1071,7 +1073,7 @@ export function LibraryExplorer() {
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#0f1115] px-5 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-[#3b82f6] px-5 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98] dark:bg-[#3b82f6] dark:text-white dark:hover:bg-[#2563eb]"
                     >
                       Reset All Filters
                     </button>

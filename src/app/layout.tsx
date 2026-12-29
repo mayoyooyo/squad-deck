@@ -3,6 +3,8 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { MotionShell } from "@/components/motion/MotionShell";
+import { TopRouteProgress } from "@/components/motion/TopRouteProgress";
 import { APP_CONFIG } from "@/lib/config";
 import "./globals.css";
 
@@ -34,8 +36,11 @@ export default function RootLayout({
         <ThemeProvider>
           <I18nProvider>
             <AuthProvider>
-              <Navbar />
-              <main className="relative">{children}</main>
+              <MotionShell>
+                <TopRouteProgress />
+                <Navbar />
+                <main className="relative">{children}</main>
+              </MotionShell>
             </AuthProvider>
           </I18nProvider>
         </ThemeProvider>

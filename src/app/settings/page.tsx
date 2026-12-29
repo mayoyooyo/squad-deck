@@ -325,7 +325,7 @@ export default function SettingsPage() {
             </div>
             <Link
               href="/profile"
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
             >
               <span>Open Profile</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -590,7 +590,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={squadBusy || !squadIdsText.trim()}
-                className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f1115] px-6 text-sm font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 sm:w-auto dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#3b82f6] px-6 text-sm font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50 sm:w-auto"
               >
                 {squadBusy ? "Merging Squad Libraries..." : "Merge Squad Libraries"}
               </button>
@@ -669,7 +669,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={familyBusy || webapiToken.trim().length < 20}
-                className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f1115] px-6 text-sm font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 sm:w-auto dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#3b82f6] px-6 text-sm font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50 sm:w-auto"
               >
                 {familyBusy ? "Syncing Steam Family..." : "Sync Steam Family Library"}
               </button>

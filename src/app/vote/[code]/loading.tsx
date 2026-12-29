@@ -1,22 +1,13 @@
-import React from "react";
-
-export default function VoteRoomLoading() {
+export default function Loading() {
   return (
-    <div className="mx-auto min-h-[70vh] max-w-5xl px-4 pt-10 pb-24 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-3">
-          <div className="h-6 w-44 animate-pulse rounded-full bg-slate-200/70 dark:bg-slate-800/70" />
-          <div className="h-10 w-72 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
-        </div>
-        <div className="h-10 w-36 animate-pulse rounded-xl bg-slate-200/60 dark:bg-slate-800/60" />
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="space-y-2">
+        <div className="shimmer h-8 w-52 rounded-xl" />
+        <div className="shimmer h-4 w-64 rounded" />
       </div>
-      <div className="mt-6 h-16 animate-pulse rounded-2xl bg-slate-200/50 dark:bg-slate-800/45" />
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+      <div className="space-y-3">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-72 animate-pulse rounded-2xl border border-slate-200/60 bg-slate-200/40 dark:border-slate-800/60 dark:bg-slate-800/35"
-          />
+          <div key={i} className="shimmer h-20 rounded-2xl border border-[#e2e5ea] dark:border-[#252a34]" />
         ))}
       </div>
     </div>

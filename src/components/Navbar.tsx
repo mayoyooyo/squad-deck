@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Activity,
   Compass,
@@ -58,7 +59,7 @@ export function Navbar() {
   const roleBadgeClass = user?.isGuest
     ? "border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
     : user?.isPending
-      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      ? "border border-amber-500/25 bg-amber-500/15 text-amber-600 dark:text-amber-400"
       : user?.familyRole === "head"
         ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
         : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]";
@@ -70,7 +71,7 @@ export function Navbar() {
           href="/"
           className="group flex min-w-0 shrink-0 items-center gap-2.5 text-[#0f1115] dark:text-[#f0f2f5]"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0f1115] text-white transition group-hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:group-hover:bg-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6] text-white shadow-sm shadow-blue-500/25 transition group-hover:bg-[#2563eb]">
             <Gamepad2 className="h-5 w-5" />
           </span>
           <div className="flex min-w-0 flex-col">
@@ -100,14 +101,21 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-none transition sm:px-3",
+                  "relative flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium leading-none transition sm:px-3",
                   active
-                    ? "bg-white text-[#0f1115] shadow-xs dark:bg-[#1e222b] dark:text-[#f0f2f5]"
-                    : "text-[#4b5563] hover:text-[#0f1115] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
+                    ? "text-[#0f1115] dark:text-[#f0f2f5]"
+                    : "text-[#4b5563] hover:text-blue-600 dark:text-[#9aa3b2] dark:hover:text-blue-400"
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span className="hidden lg:inline">{item.label}</span>
+                {active ? (
+                  <motion.span
+                    layoutId="navbar-active-pill"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-lg border border-[#e2e5ea]/80 bg-white shadow-xs dark:border-[#323946]/70 dark:bg-[#1e222b]"
+                  />
+                ) : null}
+                <Icon className="relative z-10 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span className="relative z-10 hidden lg:inline">{item.label}</span>
               </Link>
             );
           })}
@@ -161,7 +169,7 @@ export function Navbar() {
           ) : !loading ? (
             <Link
               href="/login"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
             >
               <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span className="hidden sm:inline">Sign In</span>

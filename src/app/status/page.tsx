@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Activity,
   Check,
@@ -227,7 +228,7 @@ export default function StatusPage() {
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  onlineCount > 0 ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600"
+                  onlineCount > 0 ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" : "bg-zinc-400 dark:bg-zinc-600"
                 )}
               />
               <span>
@@ -317,7 +318,7 @@ export default function StatusPage() {
             {Array.from({ length: 2 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-80 animate-pulse rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#111318]"
+                className="h-80 shimmer rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#111318]"
               />
             ))}
           </div>
@@ -357,9 +358,12 @@ export default function StatusPage() {
               const isBusy = busyId === s.id;
 
               return (
-                <article
+                <motion.article
                   key={s.id}
-                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-5 dark:border-[#252a34] dark:bg-[#111318]"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white p-5 transition-colors hover:border-blue-500/35 dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-blue-500/35"
                 >
                   {/* Top Row */}
                   <div className="flex min-w-0 items-start justify-between gap-3">
@@ -379,7 +383,7 @@ export default function StatusPage() {
                             className={cn(
                               "h-1.5 w-1.5 rounded-full",
                               online
-                                ? "bg-emerald-500"
+                                ? "animate-pulse bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]"
                                 : booting
                                   ? "animate-pulse bg-amber-500"
                                   : "bg-zinc-400 dark:bg-zinc-600"
@@ -403,16 +407,21 @@ export default function StatusPage() {
                       </p>
                     </div>
 
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 py-1 font-mono text-[11px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide",
+                        online && !s.pinAwake && s.playerCount === 0 && remainingSec !== null
+                          ? "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400"
+                          : "border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
+                      )}
+                    >
                       <Clock className="h-3 w-3" />
                       {s.pinAwake ? (
                         <span>Pinned</span>
                       ) : online && s.playerCount === 0 && remainingSec !== null ? (
-                        <span className="text-amber-600 dark:text-amber-400">
-                          {formatCountdown(remainingSec)}
-                        </span>
+                        <span>AUTO-SLEEP · {formatCountdown(remainingSec)}</span>
                       ) : (
-                        <span>{s.idleTimeoutMinutes}m</span>
+                        <span>{s.idleTimeoutMinutes}m IDLE</span>
                       )}
                     </span>
                   </div>
@@ -444,7 +453,7 @@ export default function StatusPage() {
                         <button
                           type="button"
                           onClick={() => copyText(`gid-${s.id}`, s.gameId!)}
-                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] active:scale-[0.98]"
                         >
                           {copiedId === `gid-${s.id}` ? (
                             <>
@@ -520,7 +529,7 @@ export default function StatusPage() {
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e2e5ea] dark:bg-[#252a34]">
                         <div
-                          className="h-full rounded-full bg-zinc-700 transition-all dark:bg-zinc-300"
+                          className="h-full rounded-full bg-[#3b82f6] transition-all"
                           style={{ width: `${online ? playerPct : 0}%` }}
                         />
                       </div>
@@ -546,7 +555,7 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : memPct >= 70
                                 ? "bg-amber-500"
-                                : "bg-zinc-700 dark:bg-zinc-300"
+                                : "bg-[#3b82f6]"
                           )}
                           style={{ width: `${online || booting ? memPct : 0}%` }}
                         />
@@ -571,7 +580,7 @@ export default function StatusPage() {
                               ? "bg-rose-500"
                               : cpuPct >= 60
                                 ? "bg-amber-500"
-                                : "bg-zinc-700 dark:bg-zinc-300"
+                                : "bg-[#3b82f6]"
                           )}
                           style={{
                             width: `${online || booting ? Math.max(cpuPct > 0 ? 2 : 0, cpuPct) : 0}%`,
@@ -627,7 +636,7 @@ export default function StatusPage() {
                     {online && steamConnectUrl ? (
                       <a
                         href={steamConnectUrl}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] active:scale-[0.98]"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Launch Steam</span>
@@ -639,7 +648,7 @@ export default function StatusPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleWake(s)}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-60 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] active:scale-[0.98] disabled:opacity-60"
                       >
                         {isBusy && busyAction === "wake" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -666,7 +675,7 @@ export default function StatusPage() {
                       </button>
                     ) : null}
                   </div>
-                </article>
+                </motion.article>
               );
             })}
           </div>

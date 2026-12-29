@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -288,6 +289,7 @@ export function ServerFormModal({
   const isCoreKeeper = currentCatalog.id === "core-keeper";
 
   const [step, setStep] = useState<WizardStep>(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [maxVisitedStep, setMaxVisitedStep] = useState<WizardStep>(isEdit ? 3 : 1);
 
   const [showTips, setShowTips] = useState(false);
@@ -609,12 +611,14 @@ export function ServerFormModal({
       return;
     }
     const next = Math.min(3, step + 1) as WizardStep;
+    setDirection(1);
     setStep(next);
     if (next > maxVisitedStep) setMaxVisitedStep(next);
   };
 
   const goToPrev = () => {
     setLocalError(null);
+    setDirection(-1);
     setStep(Math.max(1, step - 1) as WizardStep);
   };
 
@@ -781,15 +785,23 @@ export function ServerFormModal({
   );
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       onClick={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-5"
     >
-      <form
+      <motion.form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, scale: 0.97, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 8 }}
+        transition={{ type: "spring", stiffness: 380, damping: 32 }}
         className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-2xl dark:border-[#252a34] dark:bg-[#111318]"
       >
         {/* Top Modal Header */}
@@ -802,7 +814,7 @@ export function ServerFormModal({
                   : `Create ${currentCatalog.name.split(" (")[0]} Server`}
               </h2>
               {isCoreKeeper ? (
-                <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2 font-mono text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-400">
+                <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/15 px-2 font-mono text-[10px] font-semibold leading-none text-amber-600 dark:text-amber-400">
                   Optimized
                 </span>
               ) : null}
@@ -855,15 +867,16 @@ export function ServerFormModal({
                     type="button"
                     disabled={!allowed}
                     onClick={() => {
-                      if (allowed) {
+                      if (allowed && s.id !== step) {
                         setLocalError(null);
+                        setDirection(s.id > step ? 1 : -1);
                         setStep(s.id);
                       }
                     }}
                     className={cn(
-                      "flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition md:w-full",
+                      "relative flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition md:w-full",
                       active
-                        ? "bg-[#0f1115] text-white dark:bg-[#1e222b] dark:text-[#f0f2f5]"
+                        ? "text-white"
                         : completed
                           ? "bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
                           : allowed
@@ -871,11 +884,18 @@ export function ServerFormModal({
                             : "cursor-not-allowed text-[#6b7280] opacity-50"
                     )}
                   >
+                    {active ? (
+                      <motion.span
+                        layoutId="wizard-step-pill"
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        className="absolute inset-0 rounded-xl bg-[#3b82f6] shadow-sm shadow-blue-500/25"
+                      />
+                    ) : null}
                     <span
                       className={cn(
-                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold",
+                        "relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold",
                         active
-                          ? "bg-white/15 text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                          ? "bg-white/20 text-white"
                           : completed
                             ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400"
                             : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#171a21] dark:text-[#9aa3b2]"
@@ -883,12 +903,12 @@ export function ServerFormModal({
                     >
                       {completed ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
                     </span>
-                    <div className="min-w-0">
+                    <div className="relative z-10 min-w-0">
                       <div className="truncate text-xs font-semibold">{s.title}</div>
                       <div
                         className={cn(
                           "hidden truncate text-[10px] md:block",
-                          active ? "text-white/70 dark:text-[#9aa3b2]" : "text-[#6b7280]"
+                          active ? "text-white/80" : "text-[#6b7280]"
                         )}
                       >
                         {s.subtitle}
@@ -976,6 +996,15 @@ export function ServerFormModal({
               </div>
             ) : null}
 
+            {/* Animated Step Transition */}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={step}
+                initial={{ opacity: 0, x: direction * 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -24 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
             {/* STEP 1: NAME & RESOURCES */}
             {step === 1 ? (
               <div className="space-y-5">
@@ -2186,6 +2215,8 @@ export function ServerFormModal({
                 ) : null}
               </div>
             ) : null}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
 
@@ -2212,7 +2243,7 @@ export function ServerFormModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
               >
                 <Check className="h-4 w-4" />
                 <span>Done &amp; View Dashboard</span>
@@ -2221,7 +2252,7 @@ export function ServerFormModal({
               <button
                 type="submit"
                 disabled={submitting || !name.trim()}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2234,7 +2265,7 @@ export function ServerFormModal({
               <button
                 type="button"
                 onClick={goToNext}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
               >
                 <span>Next Step</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -2243,7 +2274,7 @@ export function ServerFormModal({
               <button
                 type="submit"
                 disabled={deploying || submitting || !name.trim()}
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-5 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
               >
                 {deploying || submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -2261,7 +2292,7 @@ export function ServerFormModal({
             )}
           </div>
         </div>
-      </form>
-    </div>
+      </motion.form>
+    </motion.div>
   );
 }

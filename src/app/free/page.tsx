@@ -167,7 +167,7 @@ export default function FreeGamesPage() {
                 className={cn(
                   "inline-flex h-10 items-center rounded-lg border px-3.5 text-xs font-medium leading-none transition-colors",
                   tab === tKey
-                    ? "border-[#0f1115] bg-[#0f1115] text-white dark:border-[#f0f2f5] dark:bg-[#f0f2f5] dark:text-[#0a0b0e]"
+                    ? "border-blue-500/50 bg-blue-500/12 text-blue-600 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-400"
                     : "border-[#e2e5ea] bg-[#f8f9fb] text-[#4b5563] hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                 )}
               >
@@ -217,7 +217,7 @@ export default function FreeGamesPage() {
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-64 animate-pulse rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
+                className="h-64 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]"
               />
             ))}
           </div>
@@ -238,7 +238,7 @@ export default function FreeGamesPage() {
               return (
                 <article
                   key={item.id}
-                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]"
+                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e2e5ea] bg-white transition-colors hover:-translate-y-0.5 hover:border-blue-500/40 dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-blue-500/40"
                 >
                   <div className="relative aspect-[16/9] w-full border-b border-[#e2e5ea] bg-[#0a0b0e] dark:border-[#252a34]">
                     {item.imageUrl ? (
@@ -297,7 +297,7 @@ export default function FreeGamesPage() {
                         href={item.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-3 text-xs font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-[#2563eb] active:scale-[0.98]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>{item.isUpcoming ? "Preview" : "Claim Now"}</span>

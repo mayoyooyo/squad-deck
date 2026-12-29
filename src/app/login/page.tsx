@@ -13,6 +13,8 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { motion } from "framer-motion";
+import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { useAuth } from "@/components/AuthProvider";
 import { APP_CONFIG } from "@/lib/config";
 
@@ -146,18 +148,10 @@ function LoginContent() {
     <div className="min-h-[calc(100vh-4rem)] bg-[#f8f9fb] lg:grid lg:grid-cols-12 dark:bg-[#0a0b0e]">
       {/* Left Column: Editorial Brand Panel */}
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-[#e2e5ea] bg-[#f3f4f6] p-12 lg:col-span-6 lg:flex xl:p-16 dark:border-[#252a34] dark:bg-[#0d0f13]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.22]"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(120,130,145,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(120,130,145,0.16) 1px, transparent 1px)",
-            backgroundSize: "36px 36px",
-          }}
-        />
+        <MeshGradientBackdrop />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6] text-white shadow-sm shadow-blue-500/25">
             <Gamepad2 className="h-5 w-5" />
           </span>
           <span className="font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
@@ -174,11 +168,11 @@ function LoginContent() {
           </p>
 
           <div className="mt-10 divide-y divide-[#e2e5ea] border-y border-[#e2e5ea] dark:divide-[#252a34] dark:border-[#252a34]">
-            {FEATURES.map((item) => {
+            {FEATURES.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div key={item.title} className="flex items-start gap-3.5 py-4">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#cfd5de] bg-white text-[#0f1115] dark:border-[#323946] dark:bg-[#111318] dark:text-[#f0f2f5]">
+                  <span className={idx === 1 ? "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400" : "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-blue-400"}>
                     <Icon className="h-4 w-4" strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0">
@@ -207,7 +201,7 @@ function LoginContent() {
           {/* Mobile Brand Header */}
           <div className="mb-8 lg:hidden">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0f1115] text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6] text-white shadow-sm shadow-blue-500/25">
                 <Gamepad2 className="h-4 w-4" />
               </span>
               <span className="font-display text-sm font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
@@ -219,7 +213,12 @@ function LoginContent() {
             </h1>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 sm:p-7 dark:border-[#252a34] dark:bg-[#111318]">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: "easeOut" }}
+            className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 sm:p-7 dark:border-[#252a34] dark:bg-[#111318]"
+          >
             <div>
               <h2 className="font-display text-lg font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                 {!hasHost ? "Claim Host & Get Started" : "Sign in to Squad Deck"}
@@ -290,7 +289,7 @@ function LoginContent() {
             <p className="mt-5 text-center text-[11px] leading-relaxed text-[#6b7280]">
               Guest View is read-only for members already added by the Host.
             </p>
-          </div>
+          </motion.div>
         </div>
       </section>
     </div>

@@ -37,6 +37,12 @@
   --accent-primary: #0f1115;
   --accent-primary-ink: #ffffff;
   --accent-focus: #3b82f6;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-glow: rgba(59, 130, 246, 0.22);
+  --highlight: #f59e0b;
+  --highlight-soft: rgba(245, 158, 11, 0.14);
 
   /* Semantic only */
   --semantic-emerald: #22c55e;
@@ -59,6 +65,12 @@
   --accent-primary: #f0f2f5;
   --accent-primary-ink: #0a0b0e;
   --accent-focus: #3b82f6;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-glow: rgba(59, 130, 246, 0.22);
+  --highlight: #f59e0b;
+  --highlight-soft: rgba(245, 158, 11, 0.14);
 
   /* Semantic only */
   --semantic-emerald: #34d399;
@@ -132,6 +144,69 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up {
+    animation: none !important;
+  }
+}
+
+/* Subtle Steam Cobalt & Amber Aurora Drift (GPU transform only) */
+@keyframes aurora-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -3%, 0) scale(1.06);
+  }
+}
+
+.aurora-layer {
+  animation: aurora-drift 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Crisp Diagonal Shimmer Sweep for loading skeletons */
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-subtle);
+}
+
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.08) 55%,
+    transparent 100%
+  );
+  animation: shimmer-sweep 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+:root:not(.dark) .shimmer::after {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-layer,
+  .shimmer::after {
     animation: none !important;
   }
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.4.0 (2026-12-30)
+
+- **Steam Cobalt & Crisp Amber Accent System:**
+  - Added `--accent` (`#3b82f6` Steam Cobalt) and `--highlight` (`#f59e0b` Crisp Amber) tokens on top of the Matte Carbon Dark / Crisp Paper Light palette.
+  - Applied Cobalt primary CTAs, active filter pills, and telemetry bars with Amber highlights on `HOST`, `Ready`, and warning badges across all pages.
+- **Aurora Spotlight Backdrop & Framer Motion:**
+  - Installed `framer-motion@15.0.3` (removed unused `three` & `@types/three`).
+  - Upgraded `MeshGradientBackdrop` with a subtle spotlight dot grid and slow GPU-only Cobalt/Amber aurora drift (`prefers-reduced-motion` safe).
+  - Added `MotionPrimitives.tsx` (`FlowSlide`, `SpringModal`, `PressCard`, `FadeIn`), `TopRouteProgress.tsx` (2px Cobalt route bar), `MotionShell.tsx` (`<MotionConfig reducedMotion="user">`), and `src/app/template.tsx` (220ms route enter).
+  - Added sliding `layoutId` pills on `Navbar`, Library Row/Grid toggle, Discover tabs, and Server Wizard stepper; spring modal & directional step transitions in `ServerFormModal`; `.shimmer` matched skeletons across all 10 `loading.tsx` routes.
+  - Bumped `APP_VERSION`, `package.json`, and `README.md` badge to **`2.4.0`**.
+
 ## v2.3.0 (2026-12-30)
 
 - **Steam-Only Auth & 1-Click UX:**

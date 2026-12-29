@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   ArrowUpRight,
   Check,
@@ -411,7 +412,7 @@ function ProfileContent() {
   const roleBadge = (role: "head" | "member" | "guest" | "pending") => {
     if (role === "head") {
       return (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-600 dark:text-amber-400">
           <Crown className="h-3 w-3" />
           HOST
         </span>
@@ -440,7 +441,7 @@ function ProfileContent() {
 
   return (
     <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
-      <div className="mx-auto max-w-5xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }} className="mx-auto max-w-5xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
         {notice ? (
           <div
             className={cn(
@@ -480,7 +481,7 @@ function ProfileContent() {
             </p>
             <Link
               href="/login"
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
             >
               <LogIn className="h-4 w-4" />
               <span>Sign in with Steam</span>
@@ -610,7 +611,7 @@ function ProfileContent() {
                       type="button"
                       disabled={syncingSteamId === user.steamId}
                       onClick={handleSyncSelf}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
                     >
                       <RefreshCw
                         className={cn(
@@ -682,7 +683,7 @@ function ProfileContent() {
                           type="button"
                           disabled={busyAction || selectedFriends.size === 0}
                           onClick={handleAddSelectedFriends}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-40 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 text-xs font-medium text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-40"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>Add Selected ({selectedFriends.size})</span>
@@ -753,7 +754,7 @@ function ProfileContent() {
                     <button
                       type="submit"
                       disabled={busyAction || !pasteInput.trim()}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 sm:self-start dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-xs font-medium leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50 sm:self-start"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Add &amp; Sync</span>
@@ -957,7 +958,7 @@ function ProfileContent() {
                     {[0, 1, 2, 3].map((i) => (
                       <div
                         key={i}
-                        className="h-14 animate-pulse rounded-lg bg-[#f3f4f6] dark:bg-[#171a21]"
+                        className="shimmer h-14 rounded-lg bg-[#f3f4f6] dark:bg-[#171a21]"
                       />
                     ))}
                   </div>
@@ -1010,7 +1011,7 @@ function ProfileContent() {
             ) : null}
           </>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -1021,7 +1022,7 @@ export default function ProfilePage() {
       fallback={
         <div className="min-h-screen bg-[#f8f9fb] px-4 py-10 dark:bg-[#0a0b0e]">
           <div className="mx-auto max-w-5xl">
-            <div className="h-32 animate-pulse rounded-2xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
+            <div className="shimmer h-32 rounded-2xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
           </div>
         </div>
       }

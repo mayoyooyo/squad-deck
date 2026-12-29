@@ -50,7 +50,7 @@ export function CatalogSection({
         </div>
 
         {loading ? (
-          <div className="mt-4 h-36 animate-pulse rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
+          <div className="shimmer mt-4 h-36 rounded-2xl border border-[#e2e5ea] bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21]" />
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {readyList.map((item) => {
@@ -58,7 +58,7 @@ export function CatalogSection({
               return (
                 <div
                   key={item.id}
-                  className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#cfd5de] bg-white p-5 dark:border-[#323946] dark:bg-[#111318]"
+                  className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-blue-500/35 bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:border-blue-500/60 dark:bg-[#111318]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -70,8 +70,8 @@ export function CatalogSection({
                           <h3 className="truncate font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {item.name}
                           </h3>
-                          <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 font-mono text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-400">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/15 px-2 font-mono text-[10px] font-semibold leading-none text-amber-600 dark:text-amber-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                             Ready
                           </span>
                         </div>
@@ -103,7 +103,7 @@ export function CatalogSection({
                     <button
                       type="button"
                       onClick={() => onConfigure(item)}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-semibold leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Create Server</span>
