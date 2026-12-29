@@ -527,13 +527,13 @@ export function LibraryExplorer() {
                     onChange={setSquadSize}
                     options={[
                       { value: "0", label: "Any Players" },
-                      { value: "2", label: "Up to 2+ Players" },
-                      { value: "3", label: "Up to 3+ Players" },
-                      { value: "4", label: "Up to 4+ Players" },
-                      { value: "5", label: "Up to 5+ Players" },
-                      { value: "6", label: "Up to 6+ Players" },
-                      { value: "8", label: "Up to 8+ Players" },
-                      { value: "10", label: "Up to 10+ Players" },
+                      { value: "2", label: "For 2 Players" },
+                      { value: "3", label: "For 3 Players" },
+                      { value: "4", label: "For 4 Players" },
+                      { value: "5", label: "For 5 Players" },
+                      { value: "6", label: "For 6 Players" },
+                      { value: "8", label: "For 8 Players" },
+                      { value: "10", label: "For 10+ Players" },
                     ]}
                     className="w-full"
                   />
