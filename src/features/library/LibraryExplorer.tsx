@@ -382,7 +382,7 @@ export function LibraryExplorer() {
     excludeTags.length > 0;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
       <section className="relative overflow-hidden border-b border-[#e2e5ea] bg-white pt-8 pb-10 dark:border-[#252a34] dark:bg-[#0d0f13] sm:pt-10 sm:pb-12">
         <MeshGradientBackdrop intensity="hero" />
 

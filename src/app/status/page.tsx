@@ -219,7 +219,7 @@ export default function StatusPage() {
     servers.length > 0 ? Math.min(...servers.map((s) => s.idleTimeoutMinutes)) : 15;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb] pb-24 text-[#0f1115] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] pb-24 text-[#0f1115] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]">
       <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e5ea] pb-6 dark:border-[#252a34]">

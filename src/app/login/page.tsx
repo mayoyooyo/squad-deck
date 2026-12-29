@@ -86,7 +86,7 @@ function LoginContent() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f8f9fb] dark:bg-[#0a0b0e]">
+      <div className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-[#f8f9fb] dark:bg-[#0a0b0e]">
         <Loader2 className="h-5 w-5 animate-spin text-[#6b7280]" />
       </div>
     );
@@ -102,7 +102,7 @@ function LoginContent() {
           : "Family Member";
 
     return (
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f8f9fb] px-4 py-16 dark:bg-[#0a0b0e]">
+      <div className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-[#f8f9fb] px-4 py-16 dark:bg-[#0a0b0e]">
         <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318]">
           {user.steamAvatarUrl ? (
             <img
@@ -145,7 +145,7 @@ function LoginContent() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#f8f9fb] lg:grid lg:grid-cols-12 dark:bg-[#0a0b0e]">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] lg:grid lg:grid-cols-12 dark:bg-[#0a0b0e]">
       {/* Left Column: Editorial Brand Panel */}
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-[#e2e5ea] bg-[#f3f4f6] p-12 lg:col-span-6 lg:flex xl:p-16 dark:border-[#252a34] dark:bg-[#0d0f13]">
         <MeshGradientBackdrop />
@@ -196,7 +196,7 @@ function LoginContent() {
       </section>
 
       {/* Right Column: Steam Sign In + Guest Quick View */}
-      <section className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center px-4 py-10 sm:px-8 lg:col-span-6">
+      <section className="flex min-h-[calc(100dvh-4rem)] flex-col items-center justify-center px-4 py-10 sm:px-8 lg:col-span-6">
         <div className="w-full max-w-sm">
           {/* Mobile Brand Header */}
           <div className="mb-8 lg:hidden">
@@ -300,7 +300,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f8f9fb] dark:bg-[#0a0b0e]">
+        <div className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-[#f8f9fb] dark:bg-[#0a0b0e]">
           <Loader2 className="h-5 w-5 animate-spin text-[#6b7280]" />
         </div>
       }

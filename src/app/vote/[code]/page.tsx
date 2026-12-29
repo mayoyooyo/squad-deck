@@ -157,7 +157,7 @@ export default function VoteRoomPage() {
   }
 
   return (
-    <div className="min-h-screen pb-24">
+    <div className="min-h-[calc(100dvh-4rem)] pb-24">
       <section className="relative overflow-hidden border-b border-slate-200/60 pt-10 pb-20 dark:border-slate-800/60">
         <MeshGradientBackdrop intensity="subtle" />
         <div className="relative z-10 mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">

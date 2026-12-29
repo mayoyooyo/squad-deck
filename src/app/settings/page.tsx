@@ -257,7 +257,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="relative min-h-screen pb-24">
+    <div className="relative min-h-[calc(100dvh-4rem)] pb-24">
       <MeshGradientBackdrop intensity="subtle" />
 
       <div className="relative z-10 mx-auto max-w-4xl px-4 pt-10 sm:px-6 lg:px-8">

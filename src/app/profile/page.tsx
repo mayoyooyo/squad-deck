@@ -440,7 +440,7 @@ function ProfileContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }} className="mx-auto max-w-5xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
         {notice ? (
           <div
@@ -1020,7 +1020,7 @@ export default function ProfilePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#f8f9fb] px-4 py-10 dark:bg-[#0a0b0e]">
+        <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] px-4 py-10 dark:bg-[#0a0b0e]">
           <div className="mx-auto max-w-5xl">
             <div className="shimmer h-32 rounded-2xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
           </div>

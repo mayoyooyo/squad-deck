@@ -141,7 +141,7 @@ export default function GameDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f8f9fb] dark:bg-[#0a0b0e]">
+      <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] dark:bg-[#0a0b0e]">
         <div className="mx-auto max-w-5xl px-4 pt-8 pb-24 sm:px-6 lg:px-8">
           <div className="h-4 w-28 shimmer rounded bg-[#e2e5ea] dark:bg-[#171a21]" />
           <div className="mt-4 h-72 shimmer rounded-xl border border-[#e2e5ea] bg-white dark:border-[#252a34] dark:bg-[#111318]" />
@@ -154,7 +154,7 @@ export default function GameDetailPage() {
 
   if (notFound || !game) {
     return (
-      <div className="min-h-screen bg-[#f8f9fb] dark:bg-[#0a0b0e]">
+      <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] dark:bg-[#0a0b0e]">
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
           <h1 className="text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
             Game not found in library
@@ -172,7 +172,7 @@ export default function GameDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
+    <div className="min-h-[calc(100dvh-4rem)] bg-[#f8f9fb] pb-24 dark:bg-[#0a0b0e]">
       <div className="mx-auto max-w-5xl px-4 pt-8 sm:px-6 lg:px-8">
         <Link
           href="/"
