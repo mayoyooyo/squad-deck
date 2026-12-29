@@ -34,6 +34,7 @@ interface CachedGameEntry {
   lastPlayedAt: number | null;
   acquiredAt: number | null;
   releaseDate: string | null;
+  releaseTs: number;
   reviewPct: number | null;
   medianPlaytimeMinutes: number | null;
   platforms: { windows: boolean; mac: boolean; linux: boolean };
@@ -74,6 +75,16 @@ interface SnapshotCache {
 }
 
 let snapshotCache: SnapshotCache | null = null;
+
+function parseReleaseTimestamp(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (!trimmed || /to be announced|coming soon|tba|tbd/i.test(trimmed)) return 0;
+  const ms = Date.parse(trimmed);
+  if (Number.isFinite(ms)) return ms;
+  const yearMatch = trimmed.match(/\b(19|20)\d{2}\b/);
+  return yearMatch ? Date.UTC(Number(yearMatch[0]), 0, 1) : 0;
+}
 
 function getLibrarySnapshot(): SnapshotCache {
   const dbKey = process.env.DATABASE_PATH || "default";
@@ -188,6 +199,7 @@ function getLibrarySnapshot(): SnapshotCache {
       lastPlayedAt: g.lastPlayedAt,
       acquiredAt: g.acquiredAt,
       releaseDate: g.releaseDate,
+      releaseTs: parseReleaseTimestamp(g.releaseDate),
       reviewPct: g.reviewPct,
       medianPlaytimeMinutes: g.medianPlaytimeMinutes,
       platforms,
@@ -360,32 +372,49 @@ export async function GET(req: Request) {
     }
 
     filtered.sort((a, b) => {
-      if (includeTags.length > 0 && sort === "relevance") {
-        return b.tagRelevanceScore - a.tagRelevanceScore;
-      }
       switch (sort) {
         case "name_desc":
           return b.name.localeCompare(a.name);
         case "most_played":
-          return b.playtimeMinutes - a.playtimeMinutes;
+          return (
+            b.playtimeMinutes - a.playtimeMinutes ||
+            (b.reviewPct ?? -1) - (a.reviewPct ?? -1) ||
+            a.name.localeCompare(b.name)
+          );
         case "least_played":
-          return a.playtimeMinutes - b.playtimeMinutes;
+          return (
+            a.playtimeMinutes - b.playtimeMinutes ||
+            (b.reviewPct ?? -1) - (a.reviewPct ?? -1) ||
+            a.name.localeCompare(b.name)
+          );
         case "recently_acquired":
-          return (b.acquiredAt ?? 0) - (a.acquiredAt ?? 0);
+          return (b.acquiredAt ?? 0) - (a.acquiredAt ?? 0) || a.name.localeCompare(b.name);
         case "copies_desc":
-          return b.copyCount - a.copyCount || a.name.localeCompare(b.name);
+          return (
+            b.copyCount - a.copyCount ||
+            (b.reviewPct ?? -1) - (a.reviewPct ?? -1) ||
+            a.name.localeCompare(b.name)
+          );
         case "review_desc":
-          return (b.reviewPct ?? -1) - (a.reviewPct ?? -1);
+          return (
+            (b.reviewPct ?? -1) - (a.reviewPct ?? -1) ||
+            b.playtimeMinutes - a.playtimeMinutes ||
+            a.name.localeCompare(b.name)
+          );
         case "release_desc":
-          return (b.releaseDate || "").localeCompare(a.releaseDate || "");
+          return (b.releaseTs ?? 0) - (a.releaseTs ?? 0) || a.name.localeCompare(b.name);
         case "session_asc": {
           const order = { quick: 1, medium: 2, deep: 3 };
           const av = a.sessionLength ? order[a.sessionLength as keyof typeof order] ?? 4 : 4;
           const bv = b.sessionLength ? order[b.sessionLength as keyof typeof order] ?? 4 : 4;
-          return av - bv || a.name.localeCompare(b.name);
+          return av - bv || (b.reviewPct ?? -1) - (a.reviewPct ?? -1) || a.name.localeCompare(b.name);
         }
         case "relevance":
-          return b.tagRelevanceScore - a.tagRelevanceScore || a.name.localeCompare(b.name);
+          return (
+            b.tagRelevanceScore - a.tagRelevanceScore ||
+            (b.reviewPct ?? -1) - (a.reviewPct ?? -1) ||
+            a.name.localeCompare(b.name)
+          );
         case "name_asc":
         default:
           return a.name.localeCompare(b.name);

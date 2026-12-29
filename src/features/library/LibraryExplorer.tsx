@@ -40,6 +40,8 @@ const PAGE_SIZE = 48;
 
 export function LibraryExplorer() {
   const abortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
   const autoEnrichStopRef = useRef(false);
 
   const [games, setGames] = useState<LibraryGameItem[]>([]);
@@ -119,7 +121,7 @@ export function LibraryExplorer() {
         params.set("tagMode", tagMode);
       }
       if (excludeTags.length > 0) params.set("excludeTags", excludeTags.join(","));
-      params.set("sort", includeTags.length > 0 ? "relevance" : sort);
+      params.set("sort", sort);
       params.set("limit", String(PAGE_SIZE));
       params.set("offset", String(offset));
       return params;
@@ -129,45 +131,66 @@ export function LibraryExplorer() {
 
   const fetchLibrary = useCallback(async () => {
     abortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
+    setLoadingMore(false);
     try {
       const res = await fetch(`/api/games?${buildFilterParams(0).toString()}`, {
         signal: controller.signal,
+        cache: "no-store",
       });
-      if (!res.ok) return;
+      if (!res.ok || seq !== requestSeqRef.current) return;
       const data = await res.json();
+      if (seq !== requestSeqRef.current) return;
       setGames(data.games || []);
       setHasMore(Boolean(data.pagination?.hasMore));
       if (data.stats) setStats(data.stats);
       if (Array.isArray(data.accounts)) setAccounts(data.accounts);
       if (data.enrichProgress) setEnrichProgress(data.enrichProgress);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if ((err as Error).name !== "AbortError" && seq === requestSeqRef.current) {
         setGames([]);
         setHasMore(false);
       }
     } finally {
-      if (abortRef.current === controller) setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [buildFilterParams]);
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || loading) return;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+    const seq = requestSeqRef.current;
     setLoadingMore(true);
     try {
-      const res = await fetch(`/api/games?${buildFilterParams(games.length).toString()}`);
-      if (!res.ok) return;
+      const res = await fetch(`/api/games?${buildFilterParams(games.length).toString()}`, {
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok || seq !== requestSeqRef.current) return;
       const data = await res.json();
-      setGames((prev) => [...prev, ...(data.games || [])]);
+      if (seq !== requestSeqRef.current) return;
+      setGames((prev) => {
+        const seen = new Set(prev.map((g) => g.appid));
+        const fresh = (data.games || []).filter((g: LibraryGameItem) => !seen.has(g.appid));
+        return [...prev, ...fresh];
+      });
       setHasMore(Boolean(data.pagination?.hasMore));
       if (data.stats) setStats(data.stats);
       if (Array.isArray(data.accounts)) setAccounts(data.accounts);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        // ignore transient error
+      }
     } finally {
-      setLoadingMore(false);
+      if (seq === requestSeqRef.current) setLoadingMore(false);
     }
   };
 
@@ -256,6 +279,12 @@ export function LibraryExplorer() {
     };
   }, []);
 
+  useEffect(() => {
+    if (includeTags.length === 0 && sort === "relevance") {
+      setSort("review_desc");
+    }
+  }, [includeTags.length, sort]);
+
   const toggleIncludeTag = (name: string) => {
     setExcludeTags((prev) => prev.filter((t) => t !== name));
     setIncludeTags((prev) =>
@@ -273,7 +302,10 @@ export function LibraryExplorer() {
   const clearFilters = () => {
     setQ("");
     setSource("all");
-                      setOwnerFilter("all");
+    setOwnerFilter("all");
+    if (typeof window !== "undefined" && window.location.search.includes("owner=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     setMode("all");
     setSquadSize("0");
     setPlatform("all");
@@ -288,6 +320,7 @@ export function LibraryExplorer() {
   const hasActiveFilters =
     q.trim() !== "" ||
     source !== "all" ||
+    ownerFilter !== "all" ||
     mode !== "all" ||
     squadSize !== "0" ||
     platform !== "all" ||
@@ -588,12 +621,16 @@ export function LibraryExplorer() {
                     value={sort}
                     onChange={setSort}
                     options={[
+                      ...(includeTags.length > 0
+                        ? [{ value: "relevance", label: "Tag Relevance" }]
+                        : []),
                       { value: "review_desc", label: "Highest Reviews" },
                       { value: "name_asc", label: "Name (A–Z)" },
                       { value: "name_desc", label: "Name (Z–A)" },
                       { value: "copies_desc", label: "Copy Count (High→Low)" },
                       { value: "most_played", label: "Most Played" },
                       { value: "least_played", label: "Least Played / Backlog" },
+                      { value: "release_desc", label: "Newest Release" },
                       { value: "recently_acquired", label: "Recently Acquired" },
                       { value: "session_asc", label: "Quickest Session" },
                     ]}
@@ -737,7 +774,14 @@ export function LibraryExplorer() {
                 <strong className="font-semibold text-slate-900 dark:text-white">
                   {games.length}
                 </strong>{" "}
-                of {stats.totalLibrary} games
+                of{" "}
+                <strong className="font-semibold text-slate-900 dark:text-white">
+                  {stats.filteredCount}
+                </strong>{" "}
+                matching games
+                {stats.filteredCount !== stats.totalLibrary
+                  ? ` (${stats.totalLibrary} total)`
+                  : ""}
                 {Number(squadSize) > 0 ? ` playable by ${squadSize} players tonight` : ""}
               </span>
             </div>
