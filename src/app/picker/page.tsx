@@ -14,8 +14,11 @@ import {
   Server,
   Share2,
   Sparkles,
+  Search,
   Users,
+  X,
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
 import { SpinWheel, type WheelGame } from "@/components/SpinWheel";
@@ -56,6 +59,9 @@ export default function PickerPage() {
   const [winner, setWinner] = useState<PickerGame | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [creatingRoom, setCreatingRoom] = useState(false);
+  const { lang } = useI18n();
+  const isTh = lang === "th";
+  const [searchQuery, setSearchQuery] = useState("");
   const [loggingPlay, setLoggingPlay] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -162,11 +168,10 @@ export default function PickerPage() {
             <span>GSAP Roulette · Repeat Cooldown · Squad Vote</span>
           </div>
           <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-            Tonight&apos;s Picker
+            {isTh ? "สุ่มเกมคืนนี้ (Tonight's Picker)" : "Tonight's Picker"}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-            Pick a preset, tweak your 3–8 game shortlist, spin the GSAP wheel, or open a no-login
-            shareable Squad Vote Room.
+            {isTh ? "เลือก preset, ค้นหาและจัดรายชื่อเกม 3–8 เกมลงวงล้อ หมุนสุ่ม หรือเปิดห้องโหวตให้เพื่อน" : "Pick a preset, search and tweak your 3–8 game shortlist, spin the GSAP wheel, or open a shareable Squad Vote Room."}
           </p>
 
           {/* Presets */}
@@ -322,14 +327,43 @@ export default function PickerPage() {
         <div className="space-y-6 lg:col-span-6">
           <div className="bento-card rounded-3xl p-5">
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Select Games for Shortlist (Max 8)
+              {isTh
+                ? `เลือกเกมใส่วงล้อ (${shortlist.length}/8)`
+                : `Select Games for Shortlist (${shortlist.length}/8)`}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Click any qualifying game to include or remove it from tonight&apos;s wheel &amp; vote
-              room.
+              {isTh
+                ? "ค้นหาหรือคลิกเกมเพื่อเพิ่ม/เอาออกจากวงล้อและห้องโหวตคืนนี้ (สูงสุด 8 เกม)"
+                : "Search or click any game to add/remove it from tonight's wheel & vote room (max 8)."}
             </p>
-            <div className="mt-4 grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-              {candidates.map((g) => {
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isTh ? "ค้นหาชื่อเกม หรือ AppID..." : "Search game name or AppID..."}
+                className="w-full rounded-xl border border-slate-200 bg-white/90 py-2 pr-8 pl-9 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <div className="mt-3 grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {candidates
+                .filter((g) => {
+                  const q = searchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return g.name.toLowerCase().includes(q) || String(g.appid).includes(q);
+                })
+                .map((g) => {
                 const selected = shortlist.some((x) => x.appid === g.appid);
                 return (
                   <button
