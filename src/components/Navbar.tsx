@@ -42,23 +42,26 @@ export function Navbar() {
     router.refresh();
   };
 
-  const navItems = user
-    ? [...PUBLIC_NAV_ITEMS, { href: "/settings", label: "Settings", icon: Settings }]
-    : [...PUBLIC_NAV_ITEMS];
-
-  const roleBadgeLabel =
+  const navItems =
     user?.familyRole === "head"
-      ? "HEAD"
-      : user?.familyRole === "member"
-        ? "MEMBER"
-        : "NO FAMILY";
+      ? [...PUBLIC_NAV_ITEMS, { href: "/settings", label: "Settings", icon: Settings }]
+      : [...PUBLIC_NAV_ITEMS];
 
-  const roleBadgeClass =
-    user?.familyRole === "head"
+  const roleBadgeLabel = user?.isGuest
+    ? "GUEST"
+    : user?.isPending
+      ? "PENDING"
+      : user?.familyRole === "head"
+        ? "HOST"
+        : "MEMBER";
+
+  const roleBadgeClass = user?.isGuest
+    ? "border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
+    : user?.isPending
       ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-      : user?.familyRole === "member"
-        ? "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]"
-        : "bg-[#f3f4f6] text-[#6b7280] dark:bg-[#171a21] dark:text-[#6b7280]";
+      : user?.familyRole === "head"
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+        : "bg-[#e2e5ea] text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]";
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#e2e5ea] bg-[#f8f9fb]/92 backdrop-blur-md dark:border-[#252a34] dark:bg-[#0a0b0e]/92">

@@ -451,3 +451,31 @@ export async function syncSingleSteamAccount(
     };
   }
 }
+
+export const STEAM_LOGIN_STATE_COOKIE = "sd_steam_login_state";
+
+export function createLoginStateCookie(now = Date.now()): { nonce: string; cookieValue: string } {
+  const nonce = randomBytes(24).toString("base64url");
+  const exp = now + STEAM_LINK_STATE_TTL_MS;
+  const payload = `login.${nonce}.${exp}`;
+  const sig = createHmac("sha256", getStateSecret()).update(payload).digest("base64url");
+  return { nonce, cookieValue: `${payload}.${sig}` };
+}
+
+export function verifyLoginStateCookie(
+  cookieValue: string | null | undefined,
+  queryState: string | null | undefined,
+  now = Date.now()
+): boolean {
+  if (!cookieValue || !queryState) return false;
+  const parts = cookieValue.split(".");
+  if (parts.length !== 4 || parts[0] !== "login") return false;
+  const [, nonce, expStr, sig] = parts;
+  if (!nonce || !expStr || !sig) return false;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp <= now) return false;
+  if (!safeEqual(nonce, queryState)) return false;
+  const payload = `login.${nonce}.${expStr}`;
+  const expectedSig = createHmac("sha256", getStateSecret()).update(payload).digest("base64url");
+  return safeEqual(sig, expectedSig);
+}

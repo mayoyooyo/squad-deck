@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.3.0 (2026-12-30)
+
+- **Steam-Only Auth & 1-Click UX:**
+  - Removed username/password authentication completely (deleted `/api/auth/login`, `/api/auth/register`, `/api/auth/steam/link`, `/api/auth/steam/unlink`).
+  - Added direct Steam OpenID 2.0 sign-in (`GET /api/auth/steam/login` → `/api/auth/steam/callback`): first Steam user automatically becomes **`Host`** (creates Family, syncs games); pre-added SteamIDs auto-join as **`Member`**; unknown Steam accounts sign in as **`Pending`** with a **Copy SteamID64** waiting screen on `/` and `/profile`.
+  - Added **Guest Quick View** (`POST /api/auth/guest`): family members can view the shared library read-only via SteamID64 / profile URL / vanity using an HMAC-signed `sd_guest_session` cookie (cannot wake servers or access Host settings).
+- **Host Family Management & Steam Friends Picker:**
+  - Added `GET /api/steam/friends` (Host only) + 3-method **Add Family Members** panel on `/profile` (**Steam Friends Picker** with search & multi-select, **Paste SteamID64 / Profile URL** multi-line box, and collapsible **Steam Family JWT Token**).
+  - Removing a member removes them from the family, drops their ownership from `games` (deleting unowned rows), and revokes Guest access immediately.
+  - Updated `GET /api/games` to union `family_members` and `accounts` so Host-added accounts appear even before signing in.
+- **PIN-Only `/servers` Separation:**
+  - `isRequestAdminAuthenticated()` / `requireAdminAuth()` now strictly check `ADMIN_PIN` (`sd_admin_session`) — Steam login alone no longer unlocks `/servers`.
+  - `Settings` link in `Navbar` is shown strictly to the `Host`, with clear `HOST` / `MEMBER` / `GUEST` / `PENDING` badges.
+  - Bumped `APP_VERSION`, `package.json`, and `README.md` badge to **`2.3.0`**.
+
 ## v2.2.0 (2026-12-30)
 
 - **Matte Anti-AI-Slop Theme & Self-Hosted Fonts:**

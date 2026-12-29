@@ -13,9 +13,11 @@ import { accounts, families, familyMembers, sessions, users } from "@/db/schema"
 export const ADMIN_COOKIE_NAME = "sd_admin_session";
 export const FRIEND_COOKIE_NAME = "sd_friend_session";
 export const USER_COOKIE_NAME = "sd_user_session";
+export const GUEST_COOKIE_NAME = "sd_guest_session";
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (PIN sessions)
-export const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (user login sessions)
+export const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (Steam login sessions)
+export const GUEST_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (Guest read-only view)
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 60 * 1000; // 1 minute
 const MAX_RATE_LIMIT_ENTRIES = 10_000;
@@ -23,14 +25,16 @@ const SCRYPT_KEYLEN = 64;
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-export type UserRole = "host" | "member";
+export type UserRole = "host" | "member" | "guest";
 export type FamilyRole = "head" | "member";
 
 export interface SessionUser {
   id: string;
   username: string;
   displayName: string;
-  role: UserRole; // "host" when family head (backwards compatibility)
+  role: UserRole;
+  isGuest: boolean;
+  isPending: boolean;
   familyId: string | null;
   familyName: string | null;
   familyRole: FamilyRole | null;
@@ -69,16 +73,21 @@ export function isFriendPinConfigured(): boolean {
 }
 
 /**
- * Production fails closed: server management requires a signed-in user session OR explicit Admin PIN.
+ * Production fails closed: server management requires an explicit Server Deck ADMIN_PIN.
  */
 export function isAdminAuthRequired(): boolean {
-  return isAdminPinConfigured() || hasAnyUsers() || process.env.NODE_ENV === "production";
+  return isAdminPinConfigured() || process.env.NODE_ENV === "production";
 }
 
-function getSigningKey(role: "admin" | "friend" = "admin"): string {
+function getSigningKey(role: "admin" | "friend" | "guest" = "admin"): string {
   const explicit = (process.env.SQUAD_DECK_SESSION_SECRET || "").trim();
-  const pin = role === "admin" ? getConfiguredAdminPin() : getConfiguredFriendPin();
-  return explicit ? `${explicit}:${role}:${pin}` : `squad-deck-${role}:${pin}`;
+  const pin =
+    role === "admin"
+      ? getConfiguredAdminPin()
+      : role === "friend"
+        ? getConfiguredFriendPin()
+        : (process.env.STEAM_WEB_API_KEY || getConfiguredAdminPin());
+  return explicit ? `${explicit}:${role}:${pin}` : `squad-deck-${role}:${pin || "local"}`;
 }
 
 function safeEqual(aStr: string, bStr: string): boolean {
@@ -89,7 +98,7 @@ function safeEqual(aStr: string, bStr: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Invite Code Generation (8-char unambiguous uppercase alphanumeric)
+// Invite Code Generation (internal DB uniqueness helper)
 // ---------------------------------------------------------------------------
 
 export function generateInviteCode(length = 8): string {
@@ -115,7 +124,7 @@ export function generateUniqueInviteCode(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Password Hashing (salted scrypt + constant-time compare)
+// Password Hashing Helpers (kept for schema/legacy compat)
 // ---------------------------------------------------------------------------
 
 export function hashPassword(password: string): string {
@@ -148,7 +157,7 @@ export function hashSessionToken(rawToken: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// DB-Backed User Sessions
+// DB User & Host Checks
 // ---------------------------------------------------------------------------
 
 export function getUserCount(): number {
@@ -166,6 +175,21 @@ export function hasAnyUsers(): boolean {
   return getUserCount() > 0;
 }
 
+export function hasHost(): boolean {
+  try {
+    const headRow = getSqlite()
+      .query("SELECT COUNT(*) AS cnt FROM family_members WHERE role = 'head'")
+      .get() as { cnt: number } | null;
+    if (Number(headRow?.cnt ?? 0) > 0) return true;
+    const hostRow = getSqlite()
+      .query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'host'")
+      .get() as { cnt: number } | null;
+    return Number(hostRow?.cnt ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function countOwnedGamesForSteamId(steamId: string | null): number {
   if (!steamId) return 0;
   try {
@@ -178,6 +202,10 @@ export function countOwnedGamesForSteamId(steamId: string | null): number {
     return 0;
   }
 }
+
+// ---------------------------------------------------------------------------
+// DB-Backed Steam User Sessions
+// ---------------------------------------------------------------------------
 
 export function createUserSession(
   userId: string,
@@ -223,109 +251,222 @@ export function deleteAllUserSessions(userId: string): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Signed Guest Quick View Cookie (read-only)
+// ---------------------------------------------------------------------------
+
+export function signGuestSessionToken(
+  steamId: string,
+  familyId: string,
+  now = Date.now()
+): string {
+  const exp = now + GUEST_SESSION_TTL_MS;
+  const payload = `guest.${steamId}.${familyId}.${exp}`;
+  const sig = createHmac("sha256", getSigningKey("guest"))
+    .update(payload)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function verifyGuestSessionToken(
+  token: string | null | undefined,
+  now = Date.now()
+): { steamId: string; familyId: string } | null {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 5 || parts[0] !== "guest") return null;
+  const [, steamId, familyId, expStr, sig] = parts;
+  if (!steamId || !familyId || !expStr || !sig) return null;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp <= now) return null;
+
+  const payload = `guest.${steamId}.${familyId}.${expStr}`;
+  const expectedSig = createHmac("sha256", getSigningKey("guest"))
+    .update(payload)
+    .digest("base64url");
+  if (!safeEqual(sig, expectedSig)) return null;
+  return { steamId, familyId };
+}
+
+export function setGuestSessionCookie(
+  res: NextResponse,
+  token: string,
+  req: Request
+): void {
+  res.cookies.set(GUEST_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge: Math.floor(GUEST_SESSION_TTL_MS / 1000),
+  });
+}
+
+export function clearGuestSessionCookie(res: NextResponse, req: Request): void {
+  res.cookies.set(GUEST_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Session Resolution (Steam User first, then Guest Quick View)
+// ---------------------------------------------------------------------------
+
 export function getSessionUser(req: Request, now = Date.now()): SessionUser | null {
-  const rawToken = extractCookieValue(req.headers.get("cookie"), USER_COOKIE_NAME);
-  if (!rawToken || rawToken.length < 16) return null;
+  const cookieHeader = req.headers.get("cookie");
+  const rawToken = extractCookieValue(cookieHeader, USER_COOKIE_NAME);
 
-  try {
-    const tokenHash = hashSessionToken(rawToken);
-    const session = db
-      .select({
-        userId: sessions.userId,
-        expiresAt: sessions.expiresAt,
-      })
-      .from(sessions)
-      .where(eq(sessions.tokenHash, tokenHash))
-      .get();
+  if (rawToken && rawToken.length >= 16) {
+    try {
+      const tokenHash = hashSessionToken(rawToken);
+      const session = db
+        .select({
+          userId: sessions.userId,
+          expiresAt: sessions.expiresAt,
+        })
+        .from(sessions)
+        .where(eq(sessions.tokenHash, tokenHash))
+        .get();
 
-    if (!session) return null;
-    if (session.expiresAt <= now) {
-      db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+      if (session && session.expiresAt > now) {
+        const user = db
+          .select({
+            id: users.id,
+            username: users.username,
+            displayName: users.displayName,
+            role: users.role,
+            familyGroupId: users.familyGroupId,
+            steamId: users.steamId,
+          })
+          .from(users)
+          .where(eq(users.id, session.userId))
+          .get();
+
+        if (user) {
+          const membership = db
+            .select({
+              familyId: familyMembers.familyId,
+              role: familyMembers.role,
+            })
+            .from(familyMembers)
+            .where(eq(familyMembers.userId, user.id))
+            .get();
+
+          const family = membership
+            ? db
+                .select({
+                  id: families.id,
+                  name: families.name,
+                  inviteCode: families.inviteCode,
+                })
+                .from(families)
+                .where(eq(families.id, membership.familyId))
+                .get()
+            : null;
+
+          const familyRole: FamilyRole | null = membership
+            ? membership.role === "head"
+              ? "head"
+              : "member"
+            : null;
+
+          const steamAcc = user.steamId
+            ? db
+                .select({
+                  displayName: accounts.displayName,
+                  avatarUrl: accounts.avatarUrl,
+                  isPrimary: accounts.isPrimary,
+                  familyGroupId: accounts.familyGroupId,
+                  isVerified: accounts.isVerified,
+                  visibilityState: accounts.visibilityState,
+                })
+                .from(accounts)
+                .where(eq(accounts.steamId, user.steamId))
+                .get()
+            : null;
+
+          const isPending = !family;
+          const compatRole: UserRole =
+            familyRole === "head" ? "host" : "member";
+
+          return {
+            id: user.id,
+            username: user.username,
+            displayName: steamAcc?.displayName || user.displayName,
+            role: compatRole,
+            isGuest: false,
+            isPending,
+            familyId: family?.id ?? null,
+            familyName: family?.name ?? null,
+            familyRole,
+            familyInviteCode: null,
+            familyGroupId: family?.id ?? null,
+            steamId: user.steamId,
+            steamDisplayName: steamAcc?.displayName ?? null,
+            steamAvatarUrl: steamAcc?.avatarUrl ?? null,
+            steamIsPrimary: Boolean(steamAcc?.isPrimary) || familyRole === "head",
+            steamVerified: Boolean(steamAcc?.isVerified),
+            steamVisibilityState: steamAcc?.visibilityState ?? null,
+            ownedGameCount: countOwnedGamesForSteamId(user.steamId),
+          };
+        }
+      } else if (session) {
+        db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+      }
+    } catch {
+      // fall through to guest cookie
+    }
+  }
+
+  // Read-only Guest Quick View cookie
+  const guestRaw = extractCookieValue(cookieHeader, GUEST_COOKIE_NAME);
+  const guestClaims = verifyGuestSessionToken(guestRaw, now);
+  if (guestClaims) {
+    try {
+      const acc = db
+        .select()
+        .from(accounts)
+        .where(eq(accounts.steamId, guestClaims.steamId))
+        .get();
+      if (!acc || acc.familyGroupId !== guestClaims.familyId) return null;
+
+      const fam = db
+        .select({ id: families.id, name: families.name })
+        .from(families)
+        .where(eq(families.id, guestClaims.familyId))
+        .get();
+      if (!fam) return null;
+
+      return {
+        id: `guest:${acc.steamId}`,
+        username: acc.steamId,
+        displayName: acc.displayName,
+        role: "guest",
+        isGuest: true,
+        isPending: false,
+        familyId: fam.id,
+        familyName: fam.name,
+        familyRole: null,
+        familyInviteCode: null,
+        familyGroupId: fam.id,
+        steamId: acc.steamId,
+        steamDisplayName: acc.displayName,
+        steamAvatarUrl: acc.avatarUrl ?? null,
+        steamIsPrimary: Boolean(acc.isPrimary),
+        steamVerified: Boolean(acc.isVerified),
+        steamVisibilityState: acc.visibilityState ?? null,
+        ownedGameCount: countOwnedGamesForSteamId(acc.steamId),
+      };
+    } catch {
       return null;
     }
-
-    const user = db
-      .select({
-        id: users.id,
-        username: users.username,
-        displayName: users.displayName,
-        role: users.role,
-        familyGroupId: users.familyGroupId,
-        steamId: users.steamId,
-      })
-      .from(users)
-      .where(eq(users.id, session.userId))
-      .get();
-
-    if (!user) return null;
-
-    const membership = db
-      .select({
-        familyId: familyMembers.familyId,
-        role: familyMembers.role,
-      })
-      .from(familyMembers)
-      .where(eq(familyMembers.userId, user.id))
-      .get();
-
-    const family = membership
-      ? db
-          .select({
-            id: families.id,
-            name: families.name,
-            inviteCode: families.inviteCode,
-            steamFamilyGroupId: families.steamFamilyGroupId,
-          })
-          .from(families)
-          .where(eq(families.id, membership.familyId))
-          .get()
-      : null;
-
-    const familyRole: FamilyRole | null = membership
-      ? membership.role === "head"
-        ? "head"
-        : "member"
-      : null;
-
-    const steamAcc = user.steamId
-      ? db
-          .select({
-            displayName: accounts.displayName,
-            avatarUrl: accounts.avatarUrl,
-            isPrimary: accounts.isPrimary,
-            familyGroupId: accounts.familyGroupId,
-            isVerified: accounts.isVerified,
-            visibilityState: accounts.visibilityState,
-          })
-          .from(accounts)
-          .where(eq(accounts.steamId, user.steamId))
-          .get()
-      : null;
-
-    const compatRole: UserRole =
-      familyRole === "head" || user.role === "host" ? "host" : "member";
-
-    return {
-      id: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      role: compatRole,
-      familyId: family?.id ?? null,
-      familyName: family?.name ?? null,
-      familyRole,
-      familyInviteCode: family && familyRole === "head" ? family.inviteCode : null,
-      familyGroupId: family?.id || user.familyGroupId || steamAcc?.familyGroupId || null,
-      steamId: user.steamId,
-      steamDisplayName: steamAcc?.displayName ?? null,
-      steamAvatarUrl: steamAcc?.avatarUrl ?? null,
-      steamIsPrimary: Boolean(steamAcc?.isPrimary) || familyRole === "head",
-      steamVerified: Boolean(steamAcc?.isVerified),
-      steamVisibilityState: steamAcc?.visibilityState ?? null,
-      ownedGameCount: countOwnedGamesForSteamId(user.steamId),
-    };
-  } catch {
-    return null;
   }
+
+  return null;
 }
 
 export function setUserSessionCookie(
@@ -364,8 +505,17 @@ export function requireUserAuth(
     return {
       user: null,
       error: NextResponse.json(
-        { error: "Authentication required. Please sign in first.", authRequired: true },
+        { error: "Please sign in with Steam first.", authRequired: true },
         { status: 401 }
+      ),
+    };
+  }
+  if (user.isGuest) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Guest view is read-only. Please sign in with Steam." },
+        { status: 403 }
       ),
     };
   }
@@ -373,7 +523,7 @@ export function requireUserAuth(
 }
 
 /**
- * Checks whether the request carries a valid legacy Admin PIN cookie (NOT a regular user session).
+ * Checks strictly whether the request carries a valid Server Deck ADMIN_PIN cookie.
  */
 export function isRequestAdminPinAuthenticated(req: Request): boolean {
   if (!isAdminPinConfigured()) return false;
@@ -382,7 +532,7 @@ export function isRequestAdminPinAuthenticated(req: Request): boolean {
 }
 
 /**
- * Checks whether the caller is a Family Head (for the target family, if specified) OR holds a valid Admin PIN session.
+ * Checks whether the caller is the Steam-verified Family Head (Host) OR holds a valid Admin PIN cookie.
  */
 export function isRequestFamilyHead(
   req: Request,
@@ -390,16 +540,17 @@ export function isRequestFamilyHead(
 ): boolean {
   if (isRequestAdminPinAuthenticated(req)) return true;
   const user = getSessionUser(req);
-  if (!user || !user.familyId || user.familyRole !== "head") return false;
+  if (!user || user.isGuest || user.isPending || !user.familyId || user.familyRole !== "head") {
+    return false;
+  }
   if (targetFamilyId && user.familyId !== targetFamilyId) return false;
   return true;
 }
 
 /**
- * Gate for Family member management (add/remove/change role/transfer head/regenerate invite).
- * Requires `familyRole === "head"` (in the target family) OR a valid Admin PIN cookie.
+ * Gate for Host-only Family management (add/remove/sync members, Steam Friends, Settings).
  */
-export function requireFamilyHeadAuth(
+export function requireHostAuth(
   req: Request,
   targetFamilyId?: string | null
 ):
@@ -414,26 +565,26 @@ export function requireFamilyHeadAuth(
   const user = getSessionUser(req);
 
   if (isPinAdmin) {
-    return { user, isPinAdmin: true, error: null };
+    return { user: user && !user.isGuest ? user : null, isPinAdmin: true, error: null };
   }
 
-  if (!user) {
+  if (!user || user.isGuest) {
     return {
       user: null,
       isPinAdmin: false,
       error: NextResponse.json(
-        { error: "Family Head sign-in or Admin PIN required.", authRequired: true },
+        { error: "Host Steam sign-in or Server PIN required.", authRequired: true },
         { status: 401 }
       ),
     };
   }
 
-  if (!user.familyId || user.familyRole !== "head") {
+  if (user.isPending || !user.familyId || user.familyRole !== "head") {
     return {
       user: null,
       isPinAdmin: false,
       error: NextResponse.json(
-        { error: "Only the Family Head can manage family members and invites." },
+        { error: "Only the Family Host can perform this action." },
         { status: 403 }
       ),
     };
@@ -453,11 +604,11 @@ export function requireFamilyHeadAuth(
   return { user, isPinAdmin: false, error: null };
 }
 
-/**
- * Alias kept for backwards compatibility with any callers using requireHostOrAdminAuth.
- */
+export const requireFamilyHeadAuth = requireHostAuth;
+
 export function requireHostOrAdminAuth(req: Request): NextResponse | null {
-  return requireAdminAuth(req);
+  const { error } = requireHostAuth(req);
+  return error;
 }
 
 export function pruneExpiredSessions(now = Date.now()): void {
@@ -469,7 +620,7 @@ export function pruneExpiredSessions(now = Date.now()): void {
 }
 
 // ---------------------------------------------------------------------------
-// Legacy PIN Session Tokens (kept working alongside user accounts)
+// Server Deck PIN Session Tokens (strictly separate from Steam login!)
 // ---------------------------------------------------------------------------
 
 export function signRoleSessionToken(role: "admin" | "friend", now = Date.now()): string {
@@ -522,9 +673,15 @@ export function verifyFriendPinValue(candidate: string): boolean {
   return safeEqual(candidate.trim(), configured);
 }
 
+/**
+ * Wake permission: ADMIN_PIN, OR Steam-verified host/member (NOT guest, NOT pending), OR FRIEND_PIN.
+ */
 export function isRequestFriendWakeAllowed(req: Request): boolean {
-  if (isRequestAdminAuthenticated(req)) return true;
-  if (getSessionUser(req) !== null) return true;
+  if (isRequestAdminPinAuthenticated(req)) return true;
+  const user = getSessionUser(req);
+  if (user && !user.isGuest && !user.isPending && user.familyId !== null) {
+    return true;
+  }
   if (!isFriendPinConfigured()) return false;
   const token = extractCookieValue(req.headers.get("cookie"), FRIEND_COOKIE_NAME);
   return verifyRoleSessionToken("friend", token);
@@ -548,22 +705,16 @@ export function extractCookieValue(
 }
 
 /**
- * v2.0 server access policy:
- * ANY valid signed-in user (in a Family or registered solo) OR a valid Admin PIN cookie
- * is authorized to manage/start/stop/create servers.
+ * v2.3.0 /servers policy: PIN-ONLY!
+ * A Steam login alone does NOT unlock Server Deck management.
  */
 export function isRequestAdminAuthenticated(req: Request): boolean {
-  if (getSessionUser(req) !== null) return true;
-
   if (!isAdminAuthRequired()) return true;
-  if (!isAdminPinConfigured()) return false;
-  const token = extractCookieValue(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
-  return verifyAdminSessionToken(token);
+  return isRequestAdminPinAuthenticated(req);
 }
 
 /**
- * Returns a 401/503 NextResponse if the request is not authorized for server management,
- * or null when allowed to proceed.
+ * Returns 401/503 NextResponse if the request lacks a valid Server Deck ADMIN_PIN session.
  */
 export function requireAdminAuth(req: Request): NextResponse | null {
   if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
@@ -572,13 +723,13 @@ export function requireAdminAuth(req: Request): NextResponse | null {
   }
   if (!isAdminAuthRequired()) return null;
 
-  if (isRequestAdminAuthenticated(req)) return null;
+  if (isRequestAdminPinAuthenticated(req)) return null;
 
-  if (!isAdminPinConfigured() && !hasAnyUsers()) {
+  if (!isAdminPinConfigured()) {
     return NextResponse.json(
       {
         error:
-          "Server management is locked. Sign in or register at /login, or set SQUAD_DECK_ADMIN_PIN.",
+          "Server management is locked. Set SQUAD_DECK_ADMIN_PIN on the server to unlock.",
         authRequired: true,
         pinConfigured: false,
       },
@@ -588,9 +739,9 @@ export function requireAdminAuth(req: Request): NextResponse | null {
 
   return NextResponse.json(
     {
-      error: "Sign in or Admin PIN required. Please sign in at /login or unlock Server Deck.",
+      error: "Server Deck PIN required. Enter your Server PIN to unlock.",
       authRequired: true,
-      pinConfigured: isAdminPinConfigured(),
+      pinConfigured: true,
     },
     { status: 401 }
   );

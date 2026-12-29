@@ -1,25 +1,24 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   Crown,
-  ExternalLink,
   EyeOff,
   Gamepad2,
-  Link2,
+  KeyRound,
   Loader2,
   LogIn,
-  LogOut,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
   Trash2,
-  Unlink,
   UserPlus,
   Users,
   X,
@@ -30,7 +29,7 @@ import { cn, formatPlaytime } from "@/lib/utils";
 
 interface FamilyMemberItem {
   id: string;
-  userId: string;
+  userId: string | null;
   username: string;
   displayName: string;
   role: "head" | "member";
@@ -40,6 +39,7 @@ interface FamilyMemberItem {
   steamDisplayName: string | null;
   steamAvatarUrl: string | null;
   isVerified: boolean;
+  hasLoggedIn?: boolean;
   visibilityState: number | null;
   lastSyncedAt: number | null;
   ownedGameCount: number;
@@ -51,6 +51,14 @@ interface FamilyDetail {
   ownerUserId: string;
   memberCount: number;
   members: FamilyMemberItem[];
+}
+
+interface SteamFriendItem {
+  steamId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  visibilityState: number | null;
+  alreadyInFamily: boolean;
 }
 
 interface OwnedGameItem {
@@ -66,26 +74,16 @@ function reviewBadgeClass(pct: number | null) {
   if (pct === null || pct === undefined) {
     return "bg-[#f3f4f6] text-[#6b7280] dark:bg-[#171a21] dark:text-[#6b7280]";
   }
-  if (pct >= 80) {
-    return "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400";
-  }
-  if (pct >= 60) {
-    return "bg-amber-500/12 text-amber-700 dark:text-amber-400";
-  }
+  if (pct >= 80) return "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400";
+  if (pct >= 60) return "bg-amber-500/12 text-amber-700 dark:text-amber-400";
   return "bg-rose-500/12 text-rose-700 dark:text-rose-400";
 }
 
 function ProfileContent() {
-  const searchParams = useSearchParams();
   const { user, loading: authLoading, refreshAuth } = useAuth();
-
-  const steamParam = searchParams.get("steam");
-  const steamReason = searchParams.get("reason");
-  const syncedParam = searchParams.get("synced");
 
   const [family, setFamily] = useState<FamilyDetail | null>(null);
   const [myRole, setMyRole] = useState<"head" | "member" | null>(null);
-  const [isPinAdmin, setIsPinAdmin] = useState(false);
   const [loadingFamily, setLoadingFamily] = useState(false);
 
   const [selectedSteamId, setSelectedSteamId] = useState<string>("");
@@ -95,35 +93,26 @@ function ProfileContent() {
   const [loadingGames, setLoadingGames] = useState(false);
   const [search, setSearch] = useState("");
 
-  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(
-    steamParam === "linked"
-      ? {
-          type: "ok",
-          text:
-            syncedParam && Number(syncedParam) > 0
-              ? `Steam account verified and synced ${syncedParam} games.`
-              : "Steam account linked and verified via OpenID.",
-        }
-      : steamParam === "cancelled"
-        ? { type: "err", text: "Steam linking was cancelled." }
-        : steamParam === "error"
-          ? {
-              type: "err",
-              text:
-                steamReason === "already_linked"
-                  ? "This Steam account is already verified and linked to another user."
-                  : "Could not link Steam account.",
-            }
-          : null
-  );
-
+  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [syncingSteamId, setSyncingSteamId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
-  const [syncingMe, setSyncingMe] = useState(false);
 
-  const [newFamilyName, setNewFamilyName] = useState("");
-  const [friendUsername, setFriendUsername] = useState("");
+  // Host: Steam Friends Picker
+  const [friends, setFriends] = useState<SteamFriendItem[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(false);
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [friendsError, setFriendsError] = useState<string | null>(null);
+  const [friendSearch, setFriendSearch] = useState("");
+  const [selectedFriends, setSelectedFriends] = useState<Set<string>>(new Set());
 
-  const isHead = myRole === "head" || isPinAdmin;
+  // Host: Paste SteamID64 / URL
+  const [pasteInput, setPasteInput] = useState("");
+
+  // Host: Optional JWT Token
+  const [jwtToken, setJwtToken] = useState("");
+
+  const isHost = myRole === "head" || user?.familyRole === "head";
 
   const loadFamily = useCallback(async () => {
     setLoadingFamily(true);
@@ -132,13 +121,11 @@ function ProfileContent() {
       if (!res.ok) {
         setFamily(null);
         setMyRole(null);
-        setIsPinAdmin(false);
         return;
       }
       const data = await res.json();
       setFamily(data.family ?? null);
       setMyRole(data.myRole ?? null);
-      setIsPinAdmin(Boolean(data.isPinAdmin));
 
       const members: FamilyMemberItem[] = data.family?.members || [];
       const firstWithSteam =
@@ -149,7 +136,7 @@ function ProfileContent() {
         setSelectedLabel(
           (cur) => cur || firstWithSteam.steamDisplayName || firstWithSteam.displayName
         );
-      } else if (user?.steamId) {
+      } else if (user?.steamId && user.familyId) {
         setSelectedSteamId((cur) => cur || user.steamId!);
         setSelectedLabel((cur) => cur || user.steamDisplayName || user.displayName);
       }
@@ -160,11 +147,15 @@ function ProfileContent() {
 
   useEffect(() => {
     if (authLoading) return;
+    if (!user || user.isPending) {
+      setFamily(null);
+      return;
+    }
     loadFamily();
-  }, [authLoading, loadFamily]);
+  }, [authLoading, user, loadFamily]);
 
   useEffect(() => {
-    if (!selectedSteamId) {
+    if (!selectedSteamId || !user?.familyId) {
       setGames([]);
       setGamesTotal(0);
       return;
@@ -186,10 +177,31 @@ function ProfileContent() {
         setGamesTotal(d.pagination?.total ?? 0);
       })
       .finally(() => setLoadingGames(false));
-  }, [selectedSteamId, search]);
+  }, [selectedSteamId, search, user?.familyId]);
 
-  const handleSyncMyGames = async () => {
-    setSyncingMe(true);
+  const filteredFriends = useMemo(() => {
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return friends;
+    return friends.filter(
+      (f) =>
+        f.displayName.toLowerCase().includes(q) ||
+        f.steamId.includes(q)
+    );
+  }, [friends, friendSearch]);
+
+  const handleCopySteamId = async (steamId: string) => {
+    try {
+      await navigator.clipboard.writeText(steamId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSyncSelf = async () => {
+    if (!user?.steamId) return;
+    setSyncingSteamId(user.steamId);
     setNotice(null);
     try {
       const res = await fetch("/api/steam/sync-me", { method: "POST" });
@@ -208,100 +220,154 @@ function ProfileContent() {
       await refreshAuth();
       await loadFamily();
     } finally {
-      setSyncingMe(false);
+      setSyncingSteamId(null);
     }
   };
 
-  const handleUnlinkSteam = async () => {
-    if (!window.confirm("Unlink your Steam account?")) return;
-    setBusyAction(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/auth/steam/unlink", { method: "POST" });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setNotice({ type: "err", text: d.error || "Failed to unlink Steam." });
-        return;
-      }
-      setSelectedSteamId("");
-      setNotice({ type: "ok", text: "Steam account unlinked." });
-      await refreshAuth();
-      await loadFamily();
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleCreateFamily = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newFamilyName.trim()) return;
-    setBusyAction(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/family", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newFamilyName.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Failed to create family." });
-        return;
-      }
-      setNewFamilyName("");
-      setNotice({ type: "ok", text: "Family created. You are now the Head." });
-      await refreshAuth();
-      await loadFamily();
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = friendUsername.trim().replace(/^@+/, "");
-    if (!cleaned) return;
-    setBusyAction(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/family/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: cleaned, familyId: family?.id }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Failed to add member." });
-        return;
-      }
-      setFriendUsername("");
-      setNotice({
-        type: "ok",
-        text: `Added @${data.username} to your family${data.syncedCount ? ` (${data.syncedCount} games synced)` : ""}.`,
-      });
-      await loadFamily();
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleTransferHead = async (member: FamilyMemberItem) => {
-    if (!window.confirm(`Transfer Family Head role to ${member.displayName}?`)) return;
-    setBusyAction(true);
+  const handleSyncMember = async (member: FamilyMemberItem) => {
+    if (!member.steamId) return;
+    setSyncingSteamId(member.steamId);
     setNotice(null);
     try {
       const res = await fetch("/api/family/members", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: member.userId, transferHead: true }),
+        body: JSON.stringify({ action: "sync", steamId: member.steamId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setNotice({
+          type: "err",
+          text: data.warning || data.error || "Could not sync member games.",
+        });
+        return;
+      }
+      setNotice({
+        type: "ok",
+        text: `Synced ${data.syncedCount} games for ${data.displayName || member.displayName}.`,
+      });
+      await loadFamily();
+    } finally {
+      setSyncingSteamId(null);
+    }
+  };
+
+  const handleLoadFriends = async () => {
+    setLoadingFriends(true);
+    setFriendsError(null);
+    try {
+      const res = await fetch("/api/steam/friends", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFriendsError(data.error || "Could not load Steam Friends.");
+        return;
+      }
+      setFriends(data.friends || []);
+      setFriendsLoaded(true);
+      setSelectedFriends(new Set());
+    } finally {
+      setLoadingFriends(false);
+    }
+  };
+
+  const toggleFriend = (steamId: string) => {
+    setSelectedFriends((prev) => {
+      const next = new Set(prev);
+      if (next.has(steamId)) next.delete(steamId);
+      else next.add(steamId);
+      return next;
+    });
+  };
+
+  const handleAddSelectedFriends = async () => {
+    if (selectedFriends.size === 0) return;
+    setBusyAction(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/family/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inputs: Array.from(selectedFriends) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Failed to transfer head." });
+        setNotice({ type: "err", text: data.error || "Could not add selected friends." });
         return;
       }
-      setNotice({ type: "ok", text: `Transferred Head role to ${member.displayName}.` });
+      const addedCount = Array.isArray(data.added) ? data.added.length : 0;
+      const totalGames = Array.isArray(data.added)
+        ? data.added.reduce((s: number, a: { syncedCount?: number }) => s + (a.syncedCount || 0), 0)
+        : 0;
+      setNotice({
+        type: "ok",
+        text: `Added ${addedCount} friend(s) and synced ${totalGames} games.`,
+      });
+      setSelectedFriends(new Set());
       await refreshAuth();
+      await loadFamily();
+      if (friendsLoaded) handleLoadFriends();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleAddByPaste = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pasteInput.trim()) return;
+    setBusyAction(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/family/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: pasteInput.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Could not add member." });
+        return;
+      }
+      const addedCount = Array.isArray(data.added) ? data.added.length : 0;
+      const totalGames = Array.isArray(data.added)
+        ? data.added.reduce((s: number, a: { syncedCount?: number }) => s + (a.syncedCount || 0), 0)
+        : 0;
+      const errSuffix =
+        Array.isArray(data.errors) && data.errors.length > 0
+          ? ` (${data.errors.length} failed)`
+          : "";
+      setNotice({
+        type: "ok",
+        text: `Added ${addedCount} member(s) and synced ${totalGames} games${errSuffix}.`,
+      });
+      setPasteInput("");
+      await refreshAuth();
+      await loadFamily();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleJwtSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!jwtToken.trim()) return;
+    setBusyAction(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/steam/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "family", webapiToken: jwtToken.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Steam Family JWT sync failed." });
+        return;
+      }
+      setJwtToken("");
+      setNotice({
+        type: "ok",
+        text: `Steam Family sync complete (${data.syncedCount ?? 0} apps).`,
+      });
       await loadFamily();
     } finally {
       setBusyAction(false);
@@ -309,103 +375,65 @@ function ProfileContent() {
   };
 
   const handleRemoveMember = async (member: FamilyMemberItem) => {
-    if (!window.confirm(`Remove ${member.displayName} from this family?`)) return;
+    if (
+      !window.confirm(
+        `Remove ${member.displayName} from the family? Games owned only by them will be removed.`
+      )
+    ) {
+      return;
+    }
     setBusyAction(true);
     setNotice(null);
     try {
-      const res = await fetch(
-        `/api/family/members?userId=${encodeURIComponent(member.userId)}`,
-        { method: "DELETE" }
-      );
+      const qs = member.steamId
+        ? `steamId=${encodeURIComponent(member.steamId)}`
+        : `userId=${encodeURIComponent(member.userId || "")}`;
+      const res = await fetch(`/api/family/members?${qs}`, { method: "DELETE" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setNotice({ type: "err", text: data.error || "Failed to remove member." });
         return;
       }
-      setNotice({ type: "ok", text: `Removed ${member.displayName} from family.` });
-      await loadFamily();
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleLeaveFamily = async () => {
-    const msg =
-      myRole === "head"
-        ? "Dissolve this family? (Only allowed when no other members remain)"
-        : "Leave this family?";
-    if (!window.confirm(msg)) return;
-    setBusyAction(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/family", { method: "DELETE" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Action failed." });
-        return;
+      if (member.steamId && selectedSteamId === member.steamId) {
+        setSelectedSteamId(user?.steamId || "");
       }
-      setNotice({ type: "ok", text: "You left the family." });
-      await refreshAuth();
+      setNotice({
+        type: "ok",
+        text: `Removed ${member.displayName} (${data.removedGames ?? 0} exclusive games pruned).`,
+      });
       await loadFamily();
+      if (friendsLoaded) handleLoadFriends();
     } finally {
       setBusyAction(false);
     }
   };
 
-  const roleBadge = (role: "head" | "member" | null) => {
+  const roleBadge = (role: "head" | "member" | "guest" | "pending") => {
     if (role === "head") {
       return (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
           <Crown className="h-3 w-3" />
-          HEAD
+          HOST
         </span>
       );
     }
-    if (role === "member") {
+    if (role === "pending") {
       return (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
-          MEMBER
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
+          PENDING
+        </span>
+      );
+    }
+    if (role === "guest") {
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+          GUEST &middot; READ-ONLY
         </span>
       );
     }
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#6b7280]">
-        NO FAMILY
-      </span>
-    );
-  };
-
-  const steamBadges = (
-    steamId: string | null,
-    isVerified: boolean,
-    visibilityState: number | null
-  ) => {
-    if (!steamId) {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#6b7280]">
-          Not Linked
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex flex-wrap items-center gap-1">
-        {isVerified ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2 className="h-3 w-3" />
-            Verified
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
-            <ShieldAlert className="h-3 w-3" />
-            Unverified
-          </span>
-        )}
-        {visibilityState !== null && visibilityState !== 3 ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
-            <EyeOff className="h-3 w-3" />
-            Private
-          </span>
-        ) : null}
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+        MEMBER
       </span>
     );
   };
@@ -434,218 +462,372 @@ function ProfileContent() {
           </div>
         ) : null}
 
-        {/* Section 1: My Account & Steam Link */}
-        <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
-          {authLoading ? (
+        {/* Loading / Signed Out */}
+        {authLoading ? (
+          <section className="rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
             <div className="flex items-center gap-3 text-sm text-[#6b7280]">
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>Loading profile...</span>
             </div>
-          ) : user ? (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-4">
-                {user.steamAvatarUrl ? (
-                  <img
-                    src={user.steamAvatarUrl}
-                    alt={user.displayName}
-                    className="h-14 w-14 shrink-0 rounded-xl border border-[#e2e5ea] object-cover dark:border-[#252a34]"
-                  />
-                ) : (
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
-                    {user.familyRole === "head" ? (
-                      <Crown className="h-6 w-6 text-amber-500" />
-                    ) : (
-                      <Users className="h-6 w-6" />
-                    )}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="truncate font-display text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-                      {user.steamDisplayName || user.displayName}
-                    </h1>
-                    {roleBadge(user.familyRole)}
-                  </div>
-                  <p className="truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                    @{user.username}
-                    {user.familyName ? ` · ${user.familyName}` : ""}
-                    {user.steamId ? ` · ${user.ownedGameCount} games` : ""}
-                  </p>
-                  <div>
-                    {steamBadges(
-                      user.steamId,
-                      user.steamVerified,
-                      user.steamVisibilityState
-                    )}
-                  </div>
+          </section>
+        ) : !user ? (
+          <section className="rounded-2xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318]">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+              Sign in to view your Profile &amp; Family
+            </h1>
+            <p className="mt-1.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+              Use Steam OpenID 2.0 for one-click sign in, or enter your SteamID in Guest Quick View.
+            </p>
+            <Link
+              href="/login"
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>Sign in with Steam</span>
+            </Link>
+          </section>
+        ) : user.isPending ? (
+          /* Pending Stranger View */
+          <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-8 dark:border-[#252a34] dark:bg-[#111318]">
+            <div className="flex flex-wrap items-center gap-4">
+              {user.steamAvatarUrl ? (
+                <img
+                  src={user.steamAvatarUrl}
+                  alt={user.displayName}
+                  className="h-14 w-14 rounded-xl border border-[#e2e5ea] object-cover dark:border-[#252a34]"
+                />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21]">
+                  <ShieldAlert className="h-6 w-6 text-amber-500" />
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href="/api/auth/steam/link"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition hover:border-[#cfd5de] hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#1e222b]"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>{user.steamId ? "Re-link Steam" : "Link with Steam"}</span>
-                  <ExternalLink className="h-3 w-3 text-[#6b7280]" />
-                </a>
-
-                {user.steamId ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={syncingMe}
-                      onClick={handleSyncMyGames}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
-                    >
-                      <RefreshCw className={cn("h-3.5 w-3.5", syncingMe && "animate-spin")} />
-                      <span>{syncingMe ? "Syncing..." : "Sync My Games"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={handleUnlinkSteam}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-rose-600 transition hover:border-rose-400/60 hover:bg-rose-500/5 disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-rose-400 dark:hover:border-rose-500/40"
-                    >
-                      <Unlink className="h-3.5 w-3.5" />
-                      <span>Unlink</span>
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h1 className="font-display text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-                  Profile &amp; Steam Family
-                </h1>
-                <p className="mt-1 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                  Sign in to link your Steam account, create a Family, and sync your games.
+              )}
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate font-display text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                    {user.displayName}
+                  </h1>
+                  {roleBadge("pending")}
+                </div>
+                <p className="text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                  Waiting to Join Family &middot; Ask the Host to add this SteamID to the family.
                 </p>
               </div>
-              <Link
-                href="/login"
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
-              >
-                <LogIn className="h-4 w-4" />
-                <span>Sign In / Register</span>
-              </Link>
             </div>
-          )}
-        </section>
 
-        {/* Section 2: My Family */}
-        {user || isPinAdmin ? (
-          <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
-            {loadingFamily ? (
-              <div className="flex items-center gap-2 text-xs text-[#6b7280]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Loading family...</span>
+            {user.steamId ? (
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] px-4 py-3 dark:border-[#252a34] dark:bg-[#171a21]">
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
+                    Your SteamID64
+                  </div>
+                  <div className="mt-0.5 truncate font-mono text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                    {user.steamId}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopySteamId(user.steamId!)}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                >
+                  {copiedId ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>{copiedId ? "Copied SteamID64" : "Copy SteamID64"}</span>
+                </button>
               </div>
-            ) : !family ? (
-              <div className="space-y-4">
+            ) : null}
+          </section>
+        ) : (
+          /* Signed-in Host / Member / Guest */
+          <>
+            <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
+                  {user.steamAvatarUrl ? (
+                    <img
+                      src={user.steamAvatarUrl}
+                      alt={user.displayName}
+                      className="h-14 w-14 shrink-0 rounded-xl border border-[#e2e5ea] object-cover dark:border-[#252a34]"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                      <Users className="h-6 w-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="truncate font-display text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+                        {user.steamDisplayName || user.displayName}
+                      </h1>
+                      {roleBadge(
+                        user.isGuest
+                          ? "guest"
+                          : user.familyRole === "head"
+                            ? "head"
+                            : "member"
+                      )}
+                    </div>
+                    <p className="truncate font-mono text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
+                      {user.steamId}
+                      {user.familyName ? ` · ${user.familyName}` : ""}
+                      {` · ${user.ownedGameCount} games`}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {user.steamVerified ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                          <ShieldAlert className="h-3 w-3" />
+                          Unverified
+                        </span>
+                      )}
+                      {user.steamVisibilityState !== null && user.steamVisibilityState !== 3 ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                          <EyeOff className="h-3 w-3" />
+                          Private
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {user.isGuest ? (
+                    <a
+                      href="/api/auth/steam/login"
+                      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      <span>Sign in with Steam</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={syncingSteamId === user.steamId}
+                      onClick={handleSyncSelf}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "h-3.5 w-3.5",
+                          syncingSteamId === user.steamId && "animate-spin"
+                        )}
+                      />
+                      <span>
+                        {syncingSteamId === user.steamId ? "Syncing..." : "Sync My Games"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Host Only: Add Family Members (3 methods) */}
+            {isHost ? (
+              <section className="space-y-5 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
                 <div>
-                  <h2 className="font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-                    My Family
+                  <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+                    <UserPlus className="h-4 w-4 text-[#6b7280]" />
+                    <span>Add Family Members</span>
                   </h2>
                   <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                    Create a Family to become Head and add friends by username, or wait for a Family Head to add your @username.
+                    Add friends from Steam so their games merge into your Family Library immediately. When they sign in with Steam later, they join automatically.
                   </p>
                 </div>
 
-                <form
-                  onSubmit={handleCreateFamily}
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={newFamilyName}
-                    onChange={(e) => setNewFamilyName(e.target.value)}
-                    placeholder="Family name (e.g. Squad Home)"
-                    maxLength={60}
-                    className="h-10 min-w-0 flex-1 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 text-sm leading-none text-[#0f1115] placeholder-[#6b7280] transition focus:border-[#3b82f6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 sm:max-w-sm dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5] dark:focus:bg-[#111318]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busyAction}
-                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>Create Family</span>
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-                      <Users className="h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.75} />
-                      <span className="truncate">{family.name}</span>
-                      <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
-                        {family.memberCount} {family.memberCount === 1 ? "member" : "members"}
-                      </span>
-                    </h2>
-                    <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                      Select any member with a linked Steam account to preview their games below.
-                    </p>
-                  </div>
-
-                  {user ? (
+                {/* Method 1: Steam Friends Picker */}
+                <div className="space-y-3 rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                      1. Pick from Steam Friends
+                    </div>
                     <button
                       type="button"
-                      disabled={busyAction}
-                      onClick={handleLeaveFamily}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#4b5563] transition hover:border-rose-400/60 hover:text-rose-600 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-rose-500/40 dark:hover:text-rose-400"
+                      disabled={loadingFriends}
+                      onClick={handleLoadFriends}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:bg-[#1e222b]"
                     >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>{myRole === "head" ? "Dissolve Family" : "Leave Family"}</span>
+                      <RefreshCw
+                        className={cn("h-3.5 w-3.5", loadingFriends && "animate-spin")}
+                      />
+                      <span>{friendsLoaded ? "Refresh Friends" : "Load Steam Friends"}</span>
                     </button>
+                  </div>
+
+                  {friendsError ? (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                      {friendsError}
+                    </div>
+                  ) : null}
+
+                  {friendsLoaded ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7280]" />
+                          <input
+                            type="text"
+                            value={friendSearch}
+                            onChange={(e) => setFriendSearch(e.target.value)}
+                            placeholder="Search friends..."
+                            className="h-9 w-full rounded-lg border border-[#e2e5ea] bg-white pr-3 pl-8 text-xs text-[#0f1115] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction || selectedFriends.size === 0}
+                          onClick={handleAddSelectedFriends}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0f1115] px-3.5 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-40 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add Selected ({selectedFriends.size})</span>
+                        </button>
+                      </div>
+
+                      <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                        {filteredFriends.map((f) => {
+                          const checked = selectedFriends.has(f.steamId);
+                          return (
+                            <label
+                              key={f.steamId}
+                              className={cn(
+                                "flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs transition",
+                                f.alreadyInFamily
+                                  ? "cursor-default border-[#e2e5ea] bg-[#f3f4f6]/60 opacity-60 dark:border-[#252a34] dark:bg-[#111318]"
+                                  : checked
+                                    ? "border-[#0f1115] bg-white dark:border-[#f0f2f5] dark:bg-[#1e222b]"
+                                    : "border-[#e2e5ea] bg-white hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#111318] dark:hover:border-[#323946]"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={f.alreadyInFamily}
+                                checked={f.alreadyInFamily || checked}
+                                onChange={() => toggleFriend(f.steamId)}
+                                className="h-3.5 w-3.5 rounded accent-zinc-900 dark:accent-zinc-100"
+                              />
+                              {f.avatarUrl ? (
+                                <img
+                                  src={f.avatarUrl}
+                                  alt={f.displayName}
+                                  className="h-7 w-7 shrink-0 rounded object-cover"
+                                />
+                              ) : null}
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                                  {f.displayName}
+                                </span>
+                                <span className="block truncate font-mono text-[10px] text-[#6b7280]">
+                                  {f.alreadyInFamily ? "In family" : f.steamId}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ) : null}
                 </div>
 
-                {/* Head: Add Friend by @username */}
-                {isHead ? (
-                  <form
-                    onSubmit={handleAddMember}
-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-3 dark:border-[#252a34] dark:bg-[#171a21]"
-                  >
-                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                      <UserPlus className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6b7280]" />
-                      <input
-                        type="text"
-                        required
-                        value={friendUsername}
-                        onChange={(e) => setFriendUsername(e.target.value)}
-                        placeholder="@username of registered friend"
-                        className="h-10 w-full rounded-lg border border-[#e2e5ea] bg-white pr-3 pl-9 text-sm leading-none text-[#0f1115] placeholder-[#6b7280] transition focus:border-[#3b82f6] focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
-                      />
-                    </div>
+                {/* Method 2: Paste SteamID64 / Profile URL */}
+                <form
+                  onSubmit={handleAddByPaste}
+                  className="space-y-2.5 rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] p-4 dark:border-[#252a34] dark:bg-[#171a21]"
+                >
+                  <div className="text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                    2. Paste SteamID64 or Profile URL
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <textarea
+                      rows={2}
+                      value={pasteInput}
+                      onChange={(e) => setPasteInput(e.target.value)}
+                      placeholder="One or more SteamID64, steamcommunity.com/profiles/..., or vanity URLs (newline or comma separated)"
+                      className="min-h-[40px] flex-1 rounded-lg border border-[#e2e5ea] bg-white px-3 py-2 text-xs text-[#0f1115] placeholder-[#6b7280] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
+                    />
                     <button
                       type="submit"
-                      disabled={busyAction}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      disabled={busyAction || !pasteInput.trim()}
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f1115] px-4 text-xs font-medium leading-none text-white transition hover:bg-zinc-800 disabled:opacity-50 sm:self-start dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                     >
-                      {busyAction ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="h-3.5 w-3.5" />
-                      )}
-                      <span>Add Member</span>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add &amp; Sync</span>
                     </button>
-                  </form>
-                ) : null}
+                  </div>
+                </form>
 
-                {/* Member Roster */}
-                <div className="divide-y divide-[#e2e5ea] overflow-hidden rounded-xl border border-[#e2e5ea] dark:divide-[#252a34] dark:border-[#252a34]">
+                {/* Method 3: Optional Steam Family Token (JWT) */}
+                <details className="rounded-xl border border-[#e2e5ea] bg-[#f8f9fb] dark:border-[#252a34] dark:bg-[#171a21]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-semibold text-[#4b5563] dark:text-[#9aa3b2]">
+                    <span className="flex items-center gap-2">
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>Optional: Sync via Steam Family Token (JWT)</span>
+                    </span>
+                    <ChevronDown className="h-4 w-4" />
+                  </summary>
+                  <form
+                    onSubmit={handleJwtSync}
+                    className="space-y-2.5 border-t border-[#e2e5ea] p-4 dark:border-[#252a34]"
+                  >
+                    <p className="text-[11px] text-[#6b7280]">
+                      Memory-only — token is never logged or persisted to disk.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="password"
+                        value={jwtToken}
+                        onChange={(e) => setJwtToken(e.target.value)}
+                        placeholder="Paste Steam webapi_token (JWT)"
+                        className="h-10 min-w-0 flex-1 rounded-lg border border-[#e2e5ea] bg-white px-3 font-mono text-xs text-[#0f1115] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busyAction || jwtToken.trim().length < 20}
+                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-4 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5]"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Sync Family</span>
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              </section>
+            ) : null}
+
+            {/* Family Members Roster */}
+            <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+                  <Users className="h-4 w-4 text-[#6b7280]" />
+                  <span>{family?.name || "Family Members"}</span>
+                  <span className="rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                    {family?.memberCount ?? 0}
+                  </span>
+                </h2>
+              </div>
+
+              {loadingFamily ? (
+                <div className="mt-4 flex items-center gap-2 text-xs text-[#6b7280]">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Loading members...</span>
+                </div>
+              ) : !family || family.members.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-dashed border-[#cfd5de] px-4 py-8 text-center text-xs text-[#6b7280] dark:border-[#323946]">
+                  No family members yet.
+                </div>
+              ) : (
+                <div className="mt-4 divide-y divide-[#e2e5ea] overflow-hidden rounded-xl border border-[#e2e5ea] dark:divide-[#252a34] dark:border-[#252a34]">
                   {family.members.map((m) => {
                     const isSelected = Boolean(m.steamId && selectedSteamId === m.steamId);
+                    const isSyncing = Boolean(m.steamId && syncingSteamId === m.steamId);
                     return (
                       <div
-                        key={m.userId}
+                        key={m.id}
                         onClick={() => {
                           if (m.steamId) {
                             setSelectedSteamId(m.steamId);
@@ -654,9 +836,7 @@ function ProfileContent() {
                         }}
                         className={cn(
                           "flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 transition dark:bg-[#111318]",
-                          m.steamId
-                            ? "cursor-pointer hover:bg-[#f3f4f6] dark:hover:bg-[#171a21]"
-                            : "",
+                          m.steamId ? "cursor-pointer hover:bg-[#f3f4f6] dark:hover:bg-[#171a21]" : "",
                           isSelected ? "bg-[#f3f4f6] dark:bg-[#171a21]" : ""
                         )}
                       >
@@ -664,16 +844,12 @@ function ProfileContent() {
                           {m.steamAvatarUrl ? (
                             <img
                               src={m.steamAvatarUrl}
-                              alt={m.steamDisplayName || m.displayName}
+                              alt={m.displayName}
                               className="h-10 w-10 shrink-0 rounded-lg border border-[#e2e5ea] object-cover dark:border-[#252a34]"
                             />
                           ) : (
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#e2e5ea] bg-[#f3f4f6] text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21]">
-                              {m.role === "head" ? (
-                                <Crown className="h-4 w-4 text-amber-500" />
-                              ) : (
-                                <Users className="h-4 w-4" />
-                              )}
+                              <Users className="h-4 w-4" />
                             </div>
                           )}
                           <div className="min-w-0">
@@ -682,150 +858,158 @@ function ProfileContent() {
                                 {m.steamDisplayName || m.displayName}
                               </span>
                               {roleBadge(m.role)}
-                              <span className="truncate text-[11px] text-[#6b7280]">
-                                @{m.username}
-                              </span>
+                              {!m.hasLoggedIn ? (
+                                <span className="rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21]">
+                                  ADDED BY HOST
+                                </span>
+                              ) : null}
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2">
-                              {steamBadges(m.steamId, m.isVerified, m.visibilityState)}
-                              {m.steamId ? (
-                                <span className="font-mono text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
-                                  {m.ownedGameCount} {m.ownedGameCount === 1 ? "game" : "games"}
+                            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
+                              <span>{m.steamId}</span>
+                              <span>&middot;</span>
+                              <span>{m.ownedGameCount} games</span>
+                              {m.isVerified ? (
+                                <span className="text-emerald-600 dark:text-emerald-400">
+                                  &middot; Verified
                                 </span>
                               ) : null}
                             </div>
                           </div>
                         </div>
 
-                        {isHead && m.role !== "head" ? (
+                        {isHost ? (
                           <div
                             className="flex shrink-0 items-center gap-1.5"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleTransferHead(m)}
-                              title="Transfer Head Role"
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-2.5 text-xs font-medium text-[#4b5563] transition hover:border-amber-500/40 hover:text-amber-700 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:text-amber-400"
-                            >
-                              <Crown className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">Make Head</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleRemoveMember(m)}
-                              title="Remove from Family"
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-2.5 text-xs font-medium text-rose-600 transition hover:border-rose-400/60 hover:bg-rose-500/5 dark:border-[#252a34] dark:bg-[#171a21] dark:text-rose-400 dark:hover:border-rose-500/40"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">Remove</span>
-                            </button>
+                            {m.steamId ? (
+                              <button
+                                type="button"
+                                disabled={isSyncing}
+                                onClick={() => handleSyncMember(m)}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-2.5 text-xs font-medium text-[#4b5563] transition hover:border-[#cfd5de] hover:text-[#0f1115] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:text-[#f0f2f5]"
+                              >
+                                <RefreshCw
+                                  className={cn("h-3.5 w-3.5", isSyncing && "animate-spin")}
+                                />
+                                <span className="hidden sm:inline">
+                                  {isSyncing ? "Syncing..." : "Sync Games"}
+                                </span>
+                              </button>
+                            ) : null}
+                            {m.role !== "head" ? (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => handleRemoveMember(m)}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-2.5 text-xs font-medium text-rose-600 transition hover:border-rose-400/60 hover:bg-rose-500/5 disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">Remove</span>
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
                     );
                   })}
                 </div>
-              </div>
-            )}
-          </section>
-        ) : null}
+              )}
+            </section>
 
-        {/* Section 3: Selected Member Games (Compact Rows) */}
-        {selectedSteamId ? (
-          <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="flex flex-wrap items-center gap-2 font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-                  <Gamepad2 className="h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.75} />
-                  <span className="truncate">
-                    Games Owned by {selectedLabel || "Member"}
-                  </span>
-                  <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
-                    {gamesTotal}
-                  </span>
-                </h2>
-              </div>
+            {/* Selected Member Games (Compact Rows) */}
+            {selectedSteamId ? (
+              <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white p-6 dark:border-[#252a34] dark:bg-[#111318]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="flex flex-wrap items-center gap-2 font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+                    <Gamepad2 className="h-4 w-4 shrink-0 text-[#6b7280]" />
+                    <span className="truncate">
+                      Games Owned by {selectedLabel || "Member"}
+                    </span>
+                    <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                      {gamesTotal}
+                    </span>
+                  </h2>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7280]" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Filter games..."
-                    className="h-10 w-48 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] pr-3 pl-8 text-xs leading-none text-[#0f1115] placeholder-[#6b7280] transition focus:border-[#3b82f6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3b82f6]/15 dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5] dark:focus:bg-[#111318]"
-                  />
-                </div>
-                <Link
-                  href={`/?owner=${encodeURIComponent(selectedSteamId)}`}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition hover:border-[#cfd5de] hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946] dark:hover:bg-[#1e222b]"
-                >
-                  <span>View in Library</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#6b7280]" />
-                </Link>
-              </div>
-            </div>
-
-            {loadingGames ? (
-              <div className="mt-5 space-y-2">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className="h-14 animate-pulse rounded-lg bg-[#f3f4f6] dark:bg-[#171a21]"
-                  />
-                ))}
-              </div>
-            ) : games.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-dashed border-[#cfd5de] px-4 py-10 text-center text-xs text-[#6b7280] dark:border-[#323946] dark:text-[#9aa3b2]">
-                No synced games yet. Ensure Steam Game Details are Public and click Sync My Games.
-              </div>
-            ) : (
-              <div className="mt-5 divide-y divide-[#e2e5ea] overflow-hidden rounded-xl border border-[#e2e5ea] dark:divide-[#252a34] dark:border-[#252a34]">
-                {games.map((g) => (
-                  <Link
-                    key={g.appid}
-                    href={`/games/${g.appid}`}
-                    className="group flex min-w-0 items-center gap-3 bg-white px-3 py-2 transition hover:bg-[#f3f4f6] dark:bg-[#111318] dark:hover:bg-[#171a21]"
-                  >
-                    <div className="relative h-11 w-24 shrink-0 overflow-hidden rounded-md bg-[#171a21]">
-                      <GameHeaderImg
-                        src={g.headerImage}
-                        alt={g.name}
-                        className="h-full w-full object-cover"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7280]" />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Filter games..."
+                        className="h-10 w-48 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] pr-3 pl-8 text-xs text-[#0f1115] placeholder-[#6b7280] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                       />
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-display text-sm font-medium text-[#0f1115] dark:text-[#f0f2f5]">
-                        {g.name}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
-                        <span>
-                          {g.copyCount} {g.copyCount === 1 ? "copy" : "copies"}
-                        </span>
-                        <span>&middot;</span>
-                        <span>{formatPlaytime(g.playtimeMinutes)}</span>
-                      </div>
-                    </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-md px-2 py-1 font-mono text-xs font-medium",
-                        reviewBadgeClass(g.reviewPct)
-                      )}
+                    <Link
+                      href={`/?owner=${encodeURIComponent(selectedSteamId)}`}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium text-[#0f1115] transition hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]"
                     >
-                      {g.reviewPct !== null && g.reviewPct !== undefined
-                        ? `${Math.round(g.reviewPct)}%`
-                        : "—"}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-        ) : null}
+                      <span>View in Library</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#6b7280]" />
+                    </Link>
+                  </div>
+                </div>
+
+                {loadingGames ? (
+                  <div className="mt-5 space-y-2">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div
+                        key={i}
+                        className="h-14 animate-pulse rounded-lg bg-[#f3f4f6] dark:bg-[#171a21]"
+                      />
+                    ))}
+                  </div>
+                ) : games.length === 0 ? (
+                  <div className="mt-6 rounded-xl border border-dashed border-[#cfd5de] px-4 py-10 text-center text-xs text-[#6b7280] dark:border-[#323946]">
+                    No synced games yet. Ensure Steam Game Details are Public and sync games.
+                  </div>
+                ) : (
+                  <div className="mt-5 divide-y divide-[#e2e5ea] overflow-hidden rounded-xl border border-[#e2e5ea] dark:divide-[#252a34] dark:border-[#252a34]">
+                    {games.map((g) => (
+                      <Link
+                        key={g.appid}
+                        href={`/games/${g.appid}`}
+                        className="group flex min-w-0 items-center gap-3 bg-white px-3 py-2 transition hover:bg-[#f3f4f6] dark:bg-[#111318] dark:hover:bg-[#171a21]"
+                      >
+                        <div className="relative h-11 w-24 shrink-0 overflow-hidden rounded-md bg-[#171a21]">
+                          <GameHeaderImg
+                            src={g.headerImage}
+                            alt={g.name}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                            {g.name}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
+                            <span>
+                              {g.copyCount} {g.copyCount === 1 ? "copy" : "copies"}
+                            </span>
+                            <span>&middot;</span>
+                            <span>{formatPlaytime(g.playtimeMinutes)}</span>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-md px-2 py-1 font-mono text-xs font-medium",
+                            reviewBadgeClass(g.reviewPct)
+                          )}
+                        >
+                          {g.reviewPct !== null && g.reviewPct !== undefined
+                            ? `${Math.round(g.reviewPct)}%`
+                            : "—"}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );

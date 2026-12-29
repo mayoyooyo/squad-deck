@@ -8,7 +8,9 @@ export interface ClientUser {
   id: string;
   username: string;
   displayName: string;
-  role: "host" | "member";
+  role: "host" | "member" | "guest";
+  isGuest: boolean;
+  isPending: boolean;
   familyId: string | null;
   familyName: string | null;
   familyRole: FamilyRole | null;
@@ -27,7 +29,11 @@ interface AuthContextValue {
   user: ClientUser | null;
   authenticated: boolean;
   isAdmin: boolean;
+  isAdminPin: boolean;
+  isGuest: boolean;
+  isPending: boolean;
   hasUsers: boolean;
+  hasHost: boolean;
   adminPinConfigured: boolean;
   loading: boolean;
   refreshAuth: () => Promise<void>;
@@ -38,7 +44,11 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   authenticated: false,
   isAdmin: false,
-  hasUsers: true,
+  isAdminPin: false,
+  isGuest: false,
+  isPending: false,
+  hasUsers: false,
+  hasHost: false,
   adminPinConfigured: false,
   loading: true,
   refreshAuth: async () => {},
@@ -49,7 +59,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ClientUser | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [hasUsers, setHasUsers] = useState(true);
+  const [isAdminPin, setIsAdminPin] = useState(false);
+  const [hasUsers, setHasUsers] = useState(false);
+  const [hasHost, setHasHost] = useState(false);
   const [adminPinConfigured, setAdminPinConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -61,7 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data.user ?? null);
       setAuthenticated(Boolean(data.authenticated));
       setIsAdmin(Boolean(data.isAdmin));
+      setIsAdminPin(Boolean(data.isAdminPin));
       setHasUsers(Boolean(data.hasUsers));
+      setHasHost(Boolean(data.hasHost));
       setAdminPinConfigured(Boolean(data.adminPinConfigured));
     } catch {
       // ignore network error
@@ -88,7 +102,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authenticated,
         isAdmin,
+        isAdminPin,
+        isGuest: Boolean(user?.isGuest),
+        isPending: Boolean(user?.isPending),
         hasUsers,
+        hasHost,
         adminPinConfigured,
         loading,
         refreshAuth,

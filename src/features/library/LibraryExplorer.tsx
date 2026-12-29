@@ -3,6 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Check,
+  Clock,
+  Copy,
+  Eye,
   Filter,
   LayoutGrid,
   Link2,
@@ -42,6 +46,11 @@ const EMPTY_STATS: LibraryStats = {
 
 export function LibraryExplorer() {
   const { user, loading: authLoading } = useAuth();
+  const isGuest = Boolean(user?.isGuest);
+  const isPending = Boolean(
+    user && (user.isPending || (!user.familyId && !user.isGuest))
+  );
+  const canBrowseLibrary = Boolean(user && !isPending);
 
   const abortRef = useRef<AbortController | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
@@ -62,6 +71,18 @@ export function LibraryExplorer() {
   const [hasMore, setHasMore] = useState(false);
   const [syncingMe, setSyncingMe] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [copiedSteamId, setCopiedSteamId] = useState(false);
+
+  const handleCopySteamId = async () => {
+    if (!user?.steamId) return;
+    try {
+      await navigator.clipboard.writeText(user.steamId);
+      setCopiedSteamId(true);
+      setTimeout(() => setCopiedSteamId(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
   const [enriching, setEnriching] = useState(false);
   const [autoEnriching, setAutoEnriching] = useState(false);
 
@@ -83,7 +104,7 @@ export function LibraryExplorer() {
   const [viewMode, setViewMode] = useState<"grid" | "table">("table");
 
   const fetchTags = useCallback(async () => {
-    if (!user) return;
+    if (!canBrowseLibrary) return;
     try {
       const res = await fetch("/api/tags");
       if (!res.ok) return;
@@ -92,7 +113,7 @@ export function LibraryExplorer() {
     } catch {
       // ignore transient errors
     }
-  }, [user]);
+  }, [canBrowseLibrary]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -104,7 +125,7 @@ export function LibraryExplorer() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!canBrowseLibrary) {
       abortRef.current?.abort();
       loadMoreAbortRef.current?.abort();
       setGames([]);
@@ -116,7 +137,7 @@ export function LibraryExplorer() {
       return;
     }
     void fetchTags();
-  }, [authLoading, user, fetchTags]);
+  }, [authLoading, canBrowseLibrary, fetchTags]);
 
   const buildFilterParams = useCallback(
     (offset: number) => {
@@ -145,7 +166,7 @@ export function LibraryExplorer() {
   );
 
   const fetchLibrary = useCallback(async () => {
-    if (authLoading || !user) return;
+    if (authLoading || !canBrowseLibrary) return;
     abortRef.current?.abort();
     loadMoreAbortRef.current?.abort();
     const controller = new AbortController();
@@ -161,7 +182,7 @@ export function LibraryExplorer() {
       if (!res.ok || seq !== requestSeqRef.current) return;
       const data = await res.json();
       if (seq !== requestSeqRef.current) return;
-      if (data.authRequired) {
+      if (data.authRequired || data.waitingForHost) {
         setGames([]);
         setAccounts([]);
         setStats(EMPTY_STATS);
@@ -181,12 +202,12 @@ export function LibraryExplorer() {
     } finally {
       if (seq === requestSeqRef.current) setLoading(false);
     }
-  }, [authLoading, user, buildFilterParams]);
+  }, [authLoading, canBrowseLibrary, buildFilterParams]);
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore || loading || !user) return;
+    if (loadingMore || !hasMore || loading || !canBrowseLibrary) return;
     loadMoreAbortRef.current?.abort();
     const controller = new AbortController();
     loadMoreAbortRef.current = controller;
@@ -219,7 +240,7 @@ export function LibraryExplorer() {
 
   useEffect(() => {
     const el = loadMoreRef.current;
-    if (!el || !hasMore || loadingMore || loading || !user) return;
+    if (!el || !hasMore || loadingMore || loading || !canBrowseLibrary) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -233,13 +254,13 @@ export function LibraryExplorer() {
   });
 
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading || !canBrowseLibrary) return;
     const timer = setTimeout(fetchLibrary, 120);
     return () => {
       clearTimeout(timer);
       abortRef.current?.abort();
     };
-  }, [authLoading, user, fetchLibrary]);
+  }, [authLoading, canBrowseLibrary, fetchLibrary]);
 
   const handleSyncMyGames = async () => {
     setSyncingMe(true);
@@ -367,9 +388,17 @@ export function LibraryExplorer() {
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-7">
-              <div className="inline-flex h-7 max-w-full items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                <span className="truncate">Steam Family · Remote Play Together · Squad Library</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex h-7 max-w-full items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                  <span className="truncate">Steam Family · Remote Play Together · Squad Library</span>
+                </div>
+                {isGuest ? (
+                  <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                    <Eye className="h-3 w-3 shrink-0" />
+                    <span>Guest · Read-Only</span>
+                  </span>
+                ) : null}
               </div>
 
               <h1 className="mt-4 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl lg:text-[42px] lg:leading-[1.1]">
@@ -382,7 +411,7 @@ export function LibraryExplorer() {
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                {user ? (
+                {canBrowseLibrary ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -403,13 +432,21 @@ export function LibraryExplorer() {
                         : "Remote Play Ready"}
                     </span>
                   </button>
+                ) : isPending ? (
+                  <Link
+                    href="/profile"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                  >
+                    <Clock className="h-4 w-4 shrink-0" />
+                    <span>View Profile</span>
+                  </Link>
                 ) : (
                   <Link
                     href="/login"
                     className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
                   >
                     <LogIn className="h-4 w-4 shrink-0" />
-                    <span>Sign In</span>
+                    <span>Sign In with Steam</span>
                   </Link>
                 )}
 
@@ -429,12 +466,14 @@ export function LibraryExplorer() {
                     Family Library
                   </div>
                   <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {user ? stats.totalLibrary : "—"}
+                    {canBrowseLibrary ? stats.totalLibrary : "—"}
                   </div>
                   <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                    {user
+                    {canBrowseLibrary
                       ? `${stats.familySharedCount} shared from family`
-                      : "Sign in to view games"}
+                      : isPending
+                        ? "Waiting for Host approval"
+                        : "Sign in to view games"}
                   </div>
                 </div>
 
@@ -444,7 +483,7 @@ export function LibraryExplorer() {
                     <span className="truncate">Remote Play</span>
                   </div>
                   <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {user ? stats.remotePlayCount : "—"}
+                    {canBrowseLibrary ? stats.remotePlayCount : "—"}
                   </div>
                   <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     1 copy plays all night
@@ -458,7 +497,7 @@ export function LibraryExplorer() {
                         Squad Readiness
                       </div>
                       <p className="mt-1 truncate text-xs text-[#4b5563] dark:text-[#9aa3b2]">
-                        {user ? (
+                        {canBrowseLibrary ? (
                           <>
                             <span className="font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                               {stats.onlineCoopCount} Online Co-op
@@ -472,17 +511,26 @@ export function LibraryExplorer() {
                               {stats.hostableCount ?? 0} Self-Hostable
                             </button>
                           </>
+                        ) : isPending ? (
+                          "Ask the Host to add your SteamID64 to the family"
                         ) : (
                           "Scoped strictly to your account & linked Family"
                         )}
                       </p>
                     </div>
-                    {user ? (
+                    {user?.familyRole === "head" ? (
                       <Link
                         href="/settings"
                         className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                       >
                         Settings
+                      </Link>
+                    ) : user ? (
+                      <Link
+                        href="/profile"
+                        className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+                      >
+                        Profile
                       </Link>
                     ) : (
                       <Link
@@ -515,11 +563,11 @@ export function LibraryExplorer() {
               <Lock className="h-5 w-5" />
             </div>
             <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
-              Sign In to View Your Family Library
+              Sign In with Steam
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
-              Libraries are private to each user and their Steam Family. Sign in or create an
-              account to link Steam and browse your shared co-op games.
+              Libraries are private to your Steam Family. Sign in with Steam to browse and sync
+              shared co-op games. Or use Guest Quick View with your SteamID.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link
@@ -527,7 +575,58 @@ export function LibraryExplorer() {
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
               >
                 <LogIn className="h-4 w-4 shrink-0" />
-                <span>Sign In / Register</span>
+                <span>Sign In with Steam</span>
+              </Link>
+              <Link
+                href="/status"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#e2e5ea] bg-white px-5 text-sm font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+              >
+                <span>Server Status</span>
+              </Link>
+            </div>
+          </div>
+        ) : isPending ? (
+          <div className="mx-auto max-w-lg rounded-xl border border-[#e2e5ea] bg-white p-8 text-center dark:border-[#252a34] dark:bg-[#111318] sm:p-10">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <Clock className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+              Waiting for Host Approval
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
+              Your Steam account is verified, but it has not been added to the family library yet.
+              Share your SteamID64 below with the Host to join.
+            </p>
+            {user.steamId ? (
+              <div className="mx-auto mt-5 flex max-w-xs items-center justify-between gap-2 rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 py-2 dark:border-[#252a34] dark:bg-[#0a0b0e]">
+                <code className="truncate font-mono text-xs font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                  {user.steamId}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopySteamId}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-white px-2.5 text-[11px] font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
+                >
+                  {copiedSteamId ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-500" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      <span>Copy SteamID64</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : null}
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <Link
+                href="/profile"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+              >
+                <span>Open Profile</span>
               </Link>
               <Link
                 href="/status"
@@ -539,7 +638,7 @@ export function LibraryExplorer() {
           </div>
         ) : (
           <>
-            {enrichProgress.pending > 0 ? (
+            {!isGuest && enrichProgress.pending > 0 ? (
               <div className="mb-5 space-y-3 overflow-hidden rounded-xl border border-[#e2e5ea] bg-white px-5 py-3.5 dark:border-[#252a34] dark:bg-[#111318]">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex min-w-0 items-center gap-3">
@@ -601,7 +700,26 @@ export function LibraryExplorer() {
                   )}
                 </div>
 
-                {!user.steamId ? (
+                {isGuest ? (
+                  <>
+                    <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+                      No Games Synced Yet
+                    </h2>
+                    <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
+                      You are viewing in read-only Guest mode. Ask the Host to sync the family
+                      Steam library, or sign in with Steam.
+                    </p>
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                      <Link
+                        href="/login"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0f1115] px-5 text-sm font-medium leading-none text-white transition-colors hover:bg-zinc-800 dark:bg-[#f0f2f5] dark:text-[#0a0b0e] dark:hover:bg-white"
+                      >
+                        <LogIn className="h-4 w-4 shrink-0" />
+                        <span>Sign In with Steam</span>
+                      </Link>
+                    </div>
+                  </>
+                ) : !user.steamId ? (
                   <>
                     <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                       Link Your Steam Account
@@ -879,7 +997,8 @@ export function LibraryExplorer() {
                   />
                 </div>
 
-                <div className="mt-5 mb-3.5 flex min-w-0 items-center gap-2 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                <div className="mt-5 mb-3.5 flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                  <div className="flex min-w-0 items-center gap-2">
                   <Filter className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
                     Showing{" "}
@@ -896,6 +1015,13 @@ export function LibraryExplorer() {
                       : ""}
                     {Number(squadSize) > 0 ? ` playable by ${squadSize} players tonight` : ""}
                   </span>
+                  </div>
+                  {isGuest ? (
+                    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[10px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                      <Eye className="h-3 w-3 shrink-0" />
+                      <span>Guest · Read-Only</span>
+                    </span>
+                  ) : null}
                 </div>
 
                 {loading ? (

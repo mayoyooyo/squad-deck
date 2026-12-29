@@ -801,7 +801,7 @@ export function ServersWorkspace() {
           <div className="min-w-0">
             <div className="inline-flex h-6 items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
               <Server className="h-3 w-3 shrink-0" />
-              <span className="truncate">Control Plane · v2.2.0</span>
+              <span className="truncate">Control Plane · v2.3.0</span>
             </div>
             <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
               Home Server Deck
@@ -943,8 +943,11 @@ export function ServersWorkspace() {
               <Lock className="h-5 w-5" />
             </div>
             <h2 className="mt-4 font-display text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-              Sign In Required
+              Server Deck PIN Required
             </h2>
+            <p className="mt-1.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+              Server management is protected separately from Steam sign-in. Enter your Server PIN to unlock.
+            </p>
             {auth.pinConfigured ? (
               <form onSubmit={handleUnlockPin} className="mt-5 space-y-3">
                 <input
@@ -953,7 +956,7 @@ export function ServersWorkspace() {
                   inputMode="numeric"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Enter PIN..."
+                  placeholder="Enter Server PIN..."
                   className="h-10 w-full rounded-lg border border-[#e2e5ea] bg-white px-4 text-center font-mono text-base tracking-[0.25em] text-[#0f1115] focus:border-[#3b82f6] focus:outline-none dark:border-[#252a34] dark:bg-[#0a0b0e] dark:text-[#f0f2f5]"
                 />
                 {pinError ? (
@@ -975,12 +978,9 @@ export function ServersWorkspace() {
                 </button>
               </form>
             ) : (
-              <p className="mt-3 rounded-xl border border-[#e2e5ea] bg-[#f3f4f6] p-4 text-xs text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
-                Please sign in at{" "}
-                <a href="/login" className="font-semibold text-[#0f1115] underline dark:text-[#f0f2f5]">
-                  /login
-                </a>{" "}
-                to manage servers.
+              <p className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-400">
+                Set <code className="font-mono">SQUAD_DECK_ADMIN_PIN</code> in{" "}
+                <code className="font-mono">.env</code> and restart to unlock Server Deck.
               </p>
             )}
           </div>

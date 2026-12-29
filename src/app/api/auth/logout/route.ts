@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   assertSameOrigin,
+  clearGuestSessionCookie,
   clearUserSessionCookie,
   deleteUserSession,
   extractCookieValue,
@@ -16,5 +17,6 @@ export async function POST(req: Request) {
 
   const res = NextResponse.json({ ok: true, authenticated: false });
   clearUserSessionCookie(res, req);
+  clearGuestSessionCookie(res, req);
   return res;
 }

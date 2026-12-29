@@ -9,22 +9,19 @@ import {
   generateUniqueInviteCode,
   getSessionUser,
   isRequestAdminPinAuthenticated,
-  requireFamilyHeadAuth,
+  requireHostAuth,
   requireUserAuth,
 } from "@/lib/auth";
 
 const CreateFamilySchema = z.object({
   name: z.string().trim().min(1, "Family name is required").max(60),
-  steamFamilyGroupId: z.string().trim().max(64).optional().nullable(),
 });
 
 const UpdateFamilySchema = z.object({
   name: z.string().trim().min(1).max(60).optional(),
-  regenerateInvite: z.boolean().optional(),
-  steamFamilyGroupId: z.string().trim().max(64).nullable().optional(),
 });
 
-function loadFamilyDetail(familyId: string, includeInviteCode: boolean) {
+function loadFamilyDetail(familyId: string) {
   const fam = db
     .select()
     .from(families)
@@ -40,7 +37,6 @@ function loadFamilyDetail(familyId: string, includeInviteCode: boolean) {
       username: users.username,
       displayName: users.displayName,
       steamId: users.steamId,
-      createdAt: users.createdAt,
     })
     .from(familyMembers)
     .innerJoin(users, eq(users.id, familyMembers.userId))
@@ -48,40 +44,67 @@ function loadFamilyDetail(familyId: string, includeInviteCode: boolean) {
     .orderBy(asc(familyMembers.joinedAt))
     .all();
 
-  const allAccounts = db.select().from(accounts).all();
-  const accountMap = new Map(allAccounts.map((a) => [a.steamId, a]));
+  const famAccounts = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.familyGroupId, familyId))
+    .all();
+  const accountMap = new Map(famAccounts.map((a) => [a.steamId, a]));
+  const seenSteam = new Set<string>();
 
-  const members = memberships
-    .map((m) => {
-      const acc = m.steamId ? accountMap.get(m.steamId) : null;
-      return {
-        id: m.userId,
-        userId: m.userId,
-        username: m.username,
-        displayName: m.displayName,
-        role: m.role === "head" ? "head" : "member",
-        familyRole: m.role === "head" ? "head" : "member",
-        joinedAt: m.joinedAt,
-        steamId: m.steamId,
-        steamDisplayName: acc?.displayName ?? null,
-        steamAvatarUrl: acc?.avatarUrl ?? null,
-        isVerified: Boolean(acc?.isVerified),
-        visibilityState: acc?.visibilityState ?? null,
-        lastSyncedAt: acc?.lastSyncedAt ?? null,
-        ownedGameCount: countOwnedGamesForSteamId(m.steamId),
-      };
-    })
-    .sort((a, b) => {
-      if (a.role !== b.role) return a.role === "head" ? -1 : 1;
-      return a.joinedAt - b.joinedAt;
+  const members = memberships.map((m) => {
+    const acc = m.steamId ? accountMap.get(m.steamId) : null;
+    if (m.steamId) seenSteam.add(m.steamId);
+    return {
+      id: m.steamId || m.userId,
+      userId: m.userId,
+      username: m.steamId || m.username,
+      displayName: acc?.displayName || m.displayName,
+      role: m.role === "head" ? "head" : "member",
+      familyRole: m.role === "head" ? "head" : "member",
+      joinedAt: m.joinedAt,
+      steamId: m.steamId,
+      steamDisplayName: acc?.displayName ?? null,
+      steamAvatarUrl: acc?.avatarUrl ?? null,
+      isVerified: Boolean(acc?.isVerified),
+      hasLoggedIn: true,
+      visibilityState: acc?.visibilityState ?? null,
+      lastSyncedAt: acc?.lastSyncedAt ?? null,
+      ownedGameCount: countOwnedGamesForSteamId(m.steamId),
+    };
+  });
+
+  for (const acc of famAccounts) {
+    if (seenSteam.has(acc.steamId)) continue;
+    members.push({
+      id: acc.steamId,
+      userId: "",
+      username: acc.steamId,
+      displayName: acc.displayName,
+      role: "member",
+      familyRole: "member",
+      joinedAt: acc.lastSyncedAt ?? 0,
+      steamId: acc.steamId,
+      steamDisplayName: acc.displayName,
+      steamAvatarUrl: acc.avatarUrl ?? null,
+      isVerified: Boolean(acc.isVerified),
+      hasLoggedIn: false,
+      visibilityState: acc.visibilityState ?? null,
+      lastSyncedAt: acc.lastSyncedAt ?? null,
+      ownedGameCount: countOwnedGamesForSteamId(acc.steamId),
     });
+  }
+
+  members.sort((a, b) => {
+    if (a.role !== b.role) return a.role === "head" ? -1 : 1;
+    if (a.hasLoggedIn !== b.hasLoggedIn) return a.hasLoggedIn ? -1 : 1;
+    return b.ownedGameCount - a.ownedGameCount || a.displayName.localeCompare(b.displayName);
+  });
 
   return {
     id: fam.id,
     name: fam.name,
     ownerUserId: fam.ownerUserId,
-    steamFamilyGroupId: fam.steamFamilyGroupId,
-    inviteCode: includeInviteCode ? fam.inviteCode : null,
     createdAt: fam.createdAt,
     updatedAt: fam.updatedAt,
     memberCount: members.length,
@@ -101,24 +124,25 @@ export async function GET(req: Request) {
   }
 
   if (user?.familyId) {
-    const canSeeInvite = user.familyRole === "head" || isPinAdmin;
-    const detail = loadFamilyDetail(user.familyId, canSeeInvite);
     return NextResponse.json({
       ok: true,
-      family: detail,
+      family: loadFamilyDetail(user.familyId),
       myRole: user.familyRole,
       isPinAdmin,
+      isGuest: user.isGuest,
+      isPending: user.isPending,
     });
   }
 
   if (isPinAdmin) {
-    const allFamilies = db.select().from(families).orderBy(asc(families.createdAt)).all();
+    const firstFam = db.select().from(families).orderBy(asc(families.createdAt)).get();
     return NextResponse.json({
       ok: true,
-      family: allFamilies[0] ? loadFamilyDetail(allFamilies[0].id, true) : null,
-      families: allFamilies.map((f) => loadFamilyDetail(f.id, true)).filter(Boolean),
+      family: firstFam ? loadFamilyDetail(firstFam.id) : null,
       myRole: null,
       isPinAdmin: true,
+      isGuest: false,
+      isPending: false,
     });
   }
 
@@ -127,6 +151,8 @@ export async function GET(req: Request) {
     family: null,
     myRole: null,
     isPinAdmin: false,
+    isGuest: Boolean(user?.isGuest),
+    isPending: Boolean(user?.isPending),
   });
 }
 
@@ -136,57 +162,40 @@ export async function POST(req: Request) {
 
   if (user.familyId) {
     return NextResponse.json(
-      { error: "You already belong to a family. Leave your current family first." },
+      { error: "You already belong to a family." },
       { status: 409 }
     );
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
-  }
-
+  const body = await req.json().catch(() => ({}));
   const parsed = CreateFamilySchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid family payload" },
+      { error: parsed.error.issues[0]?.message || "Invalid family name" },
       { status: 400 }
     );
   }
 
   const now = Date.now();
   const familyId = randomUUID();
-  const inviteCode = generateUniqueInviteCode();
-
   db.insert(families)
     .values({
       id: familyId,
       name: parsed.data.name,
-      inviteCode,
+      inviteCode: generateUniqueInviteCode(),
       ownerUserId: user.id,
-      steamFamilyGroupId: parsed.data.steamFamilyGroupId?.trim() || null,
+      steamFamilyGroupId: null,
       createdAt: now,
       updatedAt: now,
     })
     .run();
 
   db.insert(familyMembers)
-    .values({
-      familyId,
-      userId: user.id,
-      role: "head",
-      joinedAt: now,
-    })
+    .values({ familyId, userId: user.id, role: "head", joinedAt: now })
     .run();
 
   db.update(users)
-    .set({
-      familyGroupId: familyId,
-      role: "host",
-      updatedAt: now,
-    })
+    .set({ familyGroupId: familyId, role: "host", updatedAt: now })
     .where(eq(users.id, user.id))
     .run();
 
@@ -197,98 +206,26 @@ export async function POST(req: Request) {
       .run();
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
-      family: loadFamilyDetail(familyId, true),
-    },
-    { status: 201 }
-  );
+  return NextResponse.json({ ok: true, family: loadFamilyDetail(familyId) }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {
-  const { user, error } = requireFamilyHeadAuth(req);
+  const { user, error } = requireHostAuth(req);
   if (error) return error;
-
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
-  }
-
+  const body = await req.json().catch(() => ({}));
   const parsed = UpdateFamilySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Invalid update payload" }, { status: 400 });
   }
-
   const familyId = user?.familyId;
   if (!familyId) {
     return NextResponse.json({ error: "No active family found." }, { status: 404 });
   }
-
-  const updates: {
-    name?: string;
-    inviteCode?: string;
-    steamFamilyGroupId?: string | null;
-    updatedAt: number;
-  } = { updatedAt: Date.now() };
-
-  if (parsed.data.name !== undefined) updates.name = parsed.data.name;
-  if (parsed.data.regenerateInvite) updates.inviteCode = generateUniqueInviteCode();
-  if (parsed.data.steamFamilyGroupId !== undefined) {
-    updates.steamFamilyGroupId = parsed.data.steamFamilyGroupId?.trim() || null;
+  if (parsed.data.name) {
+    db.update(families)
+      .set({ name: parsed.data.name, updatedAt: Date.now() })
+      .where(eq(families.id, familyId))
+      .run();
   }
-
-  db.update(families).set(updates).where(eq(families.id, familyId)).run();
-
-  return NextResponse.json({
-    ok: true,
-    family: loadFamilyDetail(familyId, true),
-  });
-}
-
-export async function DELETE(req: Request) {
-  const { user, error } = requireUserAuth(req);
-  if (error) return error;
-
-  if (!user.familyId) {
-    return NextResponse.json({ ok: true, left: false });
-  }
-
-  const familyId = user.familyId;
-  const members = db
-    .select({ userId: familyMembers.userId, role: familyMembers.role })
-    .from(familyMembers)
-    .where(eq(familyMembers.familyId, familyId))
-    .all();
-
-  const now = Date.now();
-
-  if (user.familyRole === "head") {
-    const others = members.filter((m) => m.userId !== user.id);
-    if (others.length > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Transfer Family Head role or remove other members before dissolving this family.",
-        },
-        { status: 400 }
-      );
-    }
-    db.delete(familyMembers).where(eq(familyMembers.familyId, familyId)).run();
-    db.delete(families).where(eq(families.id, familyId)).run();
-  } else {
-    db.delete(familyMembers).where(eq(familyMembers.userId, user.id)).run();
-  }
-
-  db.update(users)
-    .set({ familyGroupId: null, role: "member", updatedAt: now })
-    .where(eq(users.id, user.id))
-    .run();
-
-  return NextResponse.json({ ok: true, left: true });
+  return NextResponse.json({ ok: true, family: loadFamilyDetail(familyId) });
 }

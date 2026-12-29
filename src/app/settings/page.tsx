@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
+import { useAuth } from "@/components/AuthProvider";
 import { APP_CONFIG } from "@/lib/config";
 
 type SyncTab = "squad" | "family";
@@ -41,6 +42,8 @@ interface SyncedAccount {
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
+  const isHost = user?.familyRole === "head";
 
   const [activeTab, setActiveTab] = useState<SyncTab>("squad");
   const [copiedSnippet, setCopiedSnippet] = useState(false);
@@ -270,6 +273,20 @@ export default function SettingsPage() {
         </p>
 
         <div className="mt-8 space-y-6">
+          {!authLoading && !isHost ? (
+            <div className="flex min-w-0 items-start gap-2.5 overflow-hidden rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="min-w-0">
+                <strong className="font-semibold">Host Access Recommended.</strong> This page is
+                for the Family Host to manage the Steam Web API Key and group library sync.{" "}
+                <Link href="/profile" className="font-semibold underline">
+                  Go to Profile
+                </Link>{" "}
+                to view your account status.
+              </div>
+            </div>
+          ) : null}
+
           {message ? (
             <div
               className={`flex min-w-0 items-center gap-2 overflow-hidden rounded-xl border px-4 py-3 text-sm font-medium ${

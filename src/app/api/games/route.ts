@@ -267,27 +267,46 @@ export async function GET(req: Request) {
     const offsetParam = Number(searchParams.get("offset") || "0");
     const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
 
-    // v2.1: Strictly login-gated & user/family-scoped library
+    // v2.3.0: Steam-only auth + Guest Quick View + Pending Stranger handling
     const sessionUser = getSessionUser(req);
+    const emptyStats = {
+      totalLibrary: 0,
+      remotePlayCount: 0,
+      onlineCoopCount: 0,
+      familySharedCount: 0,
+      hostableCount: 0,
+      filteredCount: 0,
+    };
+    const emptyPagination = {
+      limit,
+      offset: 0,
+      total: 0,
+      hasMore: false,
+    };
+
     if (!sessionUser) {
       return NextResponse.json({
         games: [],
-        pagination: {
-          limit,
-          offset: 0,
-          total: 0,
-          hasMore: false,
-        },
+        pagination: emptyPagination,
         accounts: [],
-        stats: {
-          totalLibrary: 0,
-          remotePlayCount: 0,
-          onlineCoopCount: 0,
-          familySharedCount: 0,
-          hostableCount: 0,
-          filteredCount: 0,
-        },
+        stats: emptyStats,
         authRequired: true,
+        waitingForHost: false,
+        needsSteamLink: false,
+        familyMemberSteamIds: 0,
+      });
+    }
+
+    // Pending Stranger: signed in via Steam, not yet added to a Family by the Host
+    if (!sessionUser.familyId && !sessionUser.isGuest) {
+      return NextResponse.json({
+        games: [],
+        pagination: emptyPagination,
+        accounts: [],
+        stats: emptyStats,
+        authRequired: false,
+        waitingForHost: true,
+        steamId: sessionUser.steamId ?? null,
         needsSteamLink: false,
         familyMemberSteamIds: 0,
       });
@@ -295,6 +314,7 @@ export async function GET(req: Request) {
 
     const allowedSteamIds = new Set<string>();
     if (sessionUser.familyId) {
+      // 1) Registered/verified family members linked via family_members -> users
       const famRows = db
         .select({ steamId: users.steamId })
         .from(familyMembers)
@@ -304,29 +324,29 @@ export async function GET(req: Request) {
       for (const r of famRows) {
         if (r.steamId) allowedSteamIds.add(r.steamId);
       }
-    } else if (sessionUser.steamId) {
+
+      // 2) Host-added Steam accounts that may not have logged in yet
+      const accRows = db
+        .select({ steamId: accounts.steamId })
+        .from(accounts)
+        .where(eq(accounts.familyGroupId, sessionUser.familyId))
+        .all();
+      for (const a of accRows) {
+        if (a.steamId) allowedSteamIds.add(a.steamId);
+      }
+    }
+    if (sessionUser.familyId && sessionUser.steamId) {
       allowedSteamIds.add(sessionUser.steamId);
     }
 
     if (allowedSteamIds.size === 0) {
       return NextResponse.json({
         games: [],
-        pagination: {
-          limit,
-          offset: 0,
-          total: 0,
-          hasMore: false,
-        },
+        pagination: emptyPagination,
         accounts: [],
-        stats: {
-          totalLibrary: 0,
-          remotePlayCount: 0,
-          onlineCoopCount: 0,
-          familySharedCount: 0,
-          hostableCount: 0,
-          filteredCount: 0,
-        },
+        stats: emptyStats,
         authRequired: false,
+        waitingForHost: !sessionUser.familyId,
         needsSteamLink: !sessionUser.steamId,
         familyMemberSteamIds: 0,
         enrichProgress: getEnrichProgress(),
@@ -545,6 +565,7 @@ export async function GET(req: Request) {
         filteredCount: filtered.length,
       },
       authRequired: false,
+      waitingForHost: false,
       needsSteamLink: !sessionUser.steamId,
       familyMemberSteamIds: allowedSteamIds.size,
       enrichProgress: getEnrichProgress(),
