@@ -5,6 +5,7 @@ const BodySchema = z.object({
   apiKey: z.string().trim().min(8),
   apiUrl: z.string().trim().url().optional(),
   query: z.string().trim().max(80).optional(),
+  offset: z.number().int().min(0).optional(),
 });
 
 const GAME_ID_CACHE = new Map<string, number>();
@@ -21,9 +22,10 @@ export async function POST(req: Request) {
     }
 
     const { apiKey, query } = parsed.data;
+    const offset = parsed.data.offset ?? 0;
+    const limit = 100;
     const baseUrl = (parsed.data.apiUrl || "https://api.mod.io/v1").replace(/\/+$/, "");
 
-    // Resolve Core Keeper game_id dynamically
     let gameId = GAME_ID_CACHE.get(baseUrl);
     if (!gameId) {
       const gr = await fetch(
@@ -49,8 +51,10 @@ export async function POST(req: Request) {
 
     const qParam = query ? `&q=${encodeURIComponent(query)}` : "";
     const mr = await fetch(
-      `${baseUrl}/games/${gameId}/mods?api_key=${encodeURIComponent(apiKey)}&_sort=-downloads_total&_limit=24${qParam}`,
-      { signal: AbortSignal.timeout(9000) }
+      `${baseUrl}/games/${gameId}/mods?api_key=${encodeURIComponent(
+        apiKey
+      )}&_sort=-downloads_total&_limit=${limit}&_offset=${offset}${qParam}`,
+      { signal: AbortSignal.timeout(10000) }
     );
     if (!mr.ok) {
       return NextResponse.json(
@@ -59,28 +63,40 @@ export async function POST(req: Request) {
       );
     }
     const md = (await mr.json()) as {
+      result_total?: number;
       data?: Array<{
         id: number;
         name: string;
         name_id: string;
         summary?: string;
         profile_url?: string;
+        status?: number;
         stats?: { downloads_total?: number };
-        modfile?: { version?: string | null };
+        modfile?: { version?: string | null; download?: { binary_url?: string } } | null;
       }>;
     };
 
-    const mods = (md.data || []).map((m) => ({
-      id: m.id,
-      slug: m.name_id,
-      name: m.name,
-      summary: m.summary || "",
-      version: m.modfile?.version || "latest",
-      downloads: m.stats?.downloads_total || 0,
-      url: m.profile_url || `https://mod.io/g/corekeeper/m/${m.name_id}`,
-    }));
+    // Keep ONLY live mods with an actual downloadable modfile (skip empty/broken/pending entries)
+    const mods = (md.data || [])
+      .filter((m) => m.status === 1 && m.modfile && (m.modfile.version || m.modfile.download?.binary_url))
+      .map((m) => ({
+        id: m.id,
+        slug: m.name_id,
+        name: m.name,
+        summary: m.summary || "",
+        version: m.modfile?.version || "latest",
+        downloads: m.stats?.downloads_total || 0,
+        url: m.profile_url || `https://mod.io/g/corekeeper/m/${m.name_id}`,
+      }));
 
-    return NextResponse.json({ ok: true, gameId, mods });
+    return NextResponse.json({
+      ok: true,
+      gameId,
+      total: md.result_total ?? mods.length,
+      offset,
+      hasMore: offset + limit < (md.result_total ?? 0),
+      mods,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to fetch mod.io mods" },

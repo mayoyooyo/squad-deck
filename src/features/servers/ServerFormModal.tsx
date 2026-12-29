@@ -171,8 +171,10 @@ export function ServerFormModal({
   const [modioMods, setModioMods] = useState<Array<{ id: number; slug: string; name: string; summary: string; version: string; downloads: number; url: string }>>([]);
   const [modioBusy, setModioBusy] = useState(false);
   const [modioError, setModioError] = useState<string | null>(null);
+  const [modioTotal, setModioTotal] = useState(0);
+  const [modioHasMore, setModioHasMore] = useState(false);
 
-  const handleFetchModio = async () => {
+  const handleFetchModio = async (offset = 0) => {
     setModioBusy(true);
     setModioError(null);
     try {
@@ -183,11 +185,15 @@ export function ServerFormModal({
           apiKey: getEnvKey("MODIO_API_KEY"),
           apiUrl: getEnvKey("MODIO_API_URL") || undefined,
           query: modioQuery.trim() || undefined,
+          offset,
         }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Failed to fetch mod.io");
-      setModioMods(Array.isArray(d.mods) ? d.mods : []);
+      const list = Array.isArray(d.mods) ? d.mods : [];
+      setModioMods((prev) => (offset > 0 ? [...prev, ...list] : list));
+      setModioTotal(Number(d.total || list.length));
+      setModioHasMore(Boolean(d.hasMore));
     } catch (err) {
       setModioError(err instanceof Error ? err.message : "Failed to fetch mod.io");
     } finally {
@@ -244,7 +250,24 @@ export function ServerFormModal({
   }, [isCoreKeeper, tab, ckMods.length]);
 
   const getEnvKey = (key: string): string => parseCustomEnvLines(customEnvText)[key] || "";
+  useEffect(() => {
+    if (!isCoreKeeper) return;
+    try {
+      const savedUrl = localStorage.getItem("squad-deck-modio-url");
+      if (savedUrl && !parseCustomEnvLines(customEnvText).MODIO_API_URL) {
+        setCustomEnvText((prev) => {
+          const obj = parseCustomEnvLines(prev);
+          obj.MODIO_API_URL = savedUrl;
+          return Object.entries(obj).map(([k, v]) => `${k}=${v}`).join("\n");
+        });
+      }
+    } catch {}
+  }, [isCoreKeeper]);
+
   const setEnvKey = (key: string, value: string) => {
+    if (key === "MODIO_API_URL" && value.trim()) {
+      try { localStorage.setItem("squad-deck-modio-url", value.trim()); } catch {}
+    }
     setCustomEnvText((prev) => {
       const obj = parseCustomEnvLines(prev);
       if (value.trim() === "") delete obj[key];
@@ -828,7 +851,7 @@ export function ServerFormModal({
                       <button
                         type="button"
                         disabled={modioBusy || !getEnvKey("MODIO_API_KEY")}
-                        onClick={() => void handleFetchModio()}
+                        onClick={() => void handleFetchModio(0)}
                         className="h-9 shrink-0 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                       >
                         {modioBusy ? "..." : isTh ? "ดึงม็อดจาก mod.io" : "Fetch mod.io"}
@@ -836,6 +859,16 @@ export function ServerFormModal({
                     </div>
                     {modioError ? (
                       <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">{modioError}</p>
+                    ) : null}
+                    {modioMods.length > 0 ? (
+                      <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-slate-500">
+                        <span>Showing {modioMods.length} usable mods (total {modioTotal})</span>
+                        {modioHasMore ? (
+                          <button type="button" onClick={() => void handleFetchModio(modioMods.length)} className="text-emerald-600 underline dark:text-emerald-300">
+                            Load more
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
                     {modioMods.length > 0 ? (
                       <div className="mt-2.5 grid max-h-40 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -874,66 +907,7 @@ export function ServerFormModal({
                     ) : null}
                   </div>
                 ) : null}
-                                {isCoreKeeper ? (
-                  <div className="rounded-xl border border-slate-200/90 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        {isTh ? "Core Keeper Mods (Thunderstore Live)" : "Core Keeper Mods (Thunderstore Live)"}
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-500">
-                        {ckModsLoading ? "..." : `${ckMods.length} mods`}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                      {isTh
-                        ? "ตัว Docker image ของ Core Keeper ยังไม่มีตัวลงม็อดอัตโนมัติ — คลิกที่ม็อดเพื่อเปิดหน้าโหลดจาก Thunderstore (ต้องติดตั้ง BepInExPack Core Keeper ก่อน)"
-                        : "The Core Keeper Docker image does not auto-download mods yet. Click any mod to open/download it from Thunderstore (requires BepInExPack Core Keeper)."}
-                    </p>
-                    <div className="mt-3 flex gap-2">
-                      <div className="relative flex-1">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="text"
-                          value={ckModQuery}
-                          onChange={(e) => setCkModQuery(e.target.value)}
-                          placeholder={isTh ? "ค้นหาม็อด Core Keeper..." : "Search Core Keeper mods..."}
-                          className={cn(INPUT_CLS, "pl-8")}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void loadCkMods(ckModQuery)}
-                        className="h-9 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950"
-                      >
-                        {isTh ? "ค้นหา" : "Search"}
-                      </button>
-                    </div>
-                    <div className="mt-3 grid max-h-48 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                      {ckMods.map((m) => (
-                        <a
-                          key={m.id}
-                          href={m.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group rounded-lg border border-slate-200 bg-white p-2.5 transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950"
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate text-xs font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-300">
-                              {m.name}
-                            </span>
-                            <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-                          </div>
-                          <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
-                            {m.description || m.owner}
-                          </p>
-                          <div className="mt-1 font-mono text-[10px] text-slate-400">
-                            v{m.version} · {m.downloads.toLocaleString()} dl
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ) : currentCatalog.supportsMods ? (
+                                {!isCoreKeeper && currentCatalog.supportsMods ? (
                   <div>
                     <label className={LABEL_CLS}>
                       {isTh ? "รายการม็อด (คั่นด้วยลูกน้ำ)" : "Mods (comma-separated)"}
