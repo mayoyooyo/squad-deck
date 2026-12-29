@@ -350,7 +350,7 @@ export function ServerFormModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6 shadow-2xl"
+        className="bento-card max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
@@ -378,7 +378,7 @@ export function ServerFormModal({
                 "rounded-lg px-3 py-1.5 transition",
                 tab === t.id
                   ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                  : "text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
               )}
             >
               {t.label}
@@ -387,7 +387,48 @@ export function ServerFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="mb-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-indigo-500/5 to-transparent p-3.5">
+          {currentCatalog.id === "core-keeper" ? (
+              <div className="mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display font-bold text-amber-800 dark:text-amber-300">
+                    Core Keeper Quick Config & Tips · Version &amp; Compatibility
+                  </span>
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    docs/CORE_KEEPER_VERSIONS.md
+                  </span>
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-amber-500/15 bg-white/70 p-2.5 dark:bg-slate-900/60">
+                    <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
+                      latest / v2.8.x (แนะนำ)
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      Wrapper ดึงตัว Dedicated Server ล่าสุดจาก SteamCMD อัตโนมัติ เล่นกับ Steam client เวอร์ชันปัจจุบันได้ทันที
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-amber-500/15 bg-white/70 p-2.5 dark:bg-slate-900/60">
+                    <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
+                      v2.7.x / เก่ากว่า
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      ใช้เป็น fallback กรณี image รุ่นใหม่มี bug — <strong>Modpacks:</strong> Core Keeper ใช้ mod.io / BepInEx (ไม่ใช้ Modrinth)
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 grid gap-1.5 font-mono text-[10px] text-slate-600 dark:text-slate-300 sm:grid-cols-3">
+                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
+                    <strong>WORLD_MODE:</strong> 0=Normal · 1=Hard · 2=Creative · 4=Casual
+                  </div>
+                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
+                    <strong>SEASON:</strong> 0=None · 2=Halloween · 3=Xmas · 6=Cherry
+                  </div>
+                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
+                    <strong>Join:</strong> Game ID (ฟรี ไม่ต้อง port forward) หรือ :27015/udp
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            <div className="mb-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-indigo-500/5 to-transparent p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">

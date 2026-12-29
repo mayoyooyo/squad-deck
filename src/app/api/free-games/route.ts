@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { freeGameClaims, freeGames, games } from "@/db/schema";
 import { fetchEpicFreeGamesTH } from "@/lib/providers/epic-free";
 import { fetchCheapSharkFreeDeals } from "@/lib/providers/cheapshark";
+import { fetchGamerPowerFreeGames } from "@/lib/providers/gamerpower";
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -21,11 +22,18 @@ export async function GET(req: Request) {
     const shouldFetch = forceRefresh || existing.length === 0 || Date.now() - newestFetch > CACHE_TTL_MS;
 
     if (shouldFetch) {
-      const [epicItems, sharkItems] = await Promise.all([
+      const [epicItems, sharkItems, gpItems] = await Promise.all([
         fetchEpicFreeGamesTH().catch(() => []),
         fetchCheapSharkFreeDeals().catch(() => []),
+        fetchGamerPowerFreeGames().catch(() => []),
       ]);
-      const merged = [...epicItems, ...sharkItems];
+      const seenTitles = new Set<string>();
+      const merged = [...epicItems, ...sharkItems, ...gpItems].filter((item) => {
+        const key = `${item.store}:${item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 28)}`;
+        if (seenTitles.has(key)) return false;
+        seenTitles.add(key);
+        return true;
+      });
       const now = Date.now();
 
       if (merged.length > 0) {

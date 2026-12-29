@@ -640,7 +640,7 @@ export function ServersWorkspace() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
               <Server className="h-3.5 w-3.5" />
-              <span>Dedicated Server Control Plane · v0.9.2</span>
+              <span>Dedicated Server Control Plane · v0.9.3</span>
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
               Home Server Deck

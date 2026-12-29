@@ -1,6 +1,6 @@
 {
   "name": "squad-deck",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "scripts": {
     "dev": "bun --bun next dev --turbopack",

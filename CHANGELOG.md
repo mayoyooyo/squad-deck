@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.9.3 (2026-12-29)
+
+- **Free Games (`/free`):**
+  - Added **GamerPower** (`platform=pc&type=game`) as a third live source alongside Epic Games Store TH and CheapShark (Steam, GOG, Humble, Fanatical, Epic, Itch.io, etc.) with deduplication.
+- **Discover (`/discover`):**
+  - Expanded the default unowned discovery pool using Steam Store `featuredcategories` (specials + top sellers in THB) so many more real games appear even before searching.
+- **Servers (`/servers`):**
+  - Focused the **Ready & Optimized** tab on **Core Keeper** first; all other templates moved to **More Templates**.
+  - Fixed dark-mode tab hover contrast in `ServerFormModal` (invisible text bug) and widened modal layout.
+  - Added inline **Core Keeper Quick Config & Tips** panel with Docker tag ↔ Steam compatibility notes, `WORLD_MODE` / `SEASON` cheat sheet, and mod.io/BepInEx note.
+  - Added `docs/CORE_KEEPER_VERSIONS.md` documenting Core Keeper Docker tags, env vars, and an **Agent Batch-Update Procedure**.
+
+
 ## v0.9.2 (2026-12-29)
 
 - **Steam Sync & Accounts (`/settings`):**

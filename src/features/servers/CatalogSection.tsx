@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { CatalogEntry } from "./types";
 
-const READY_IDS = ["core-keeper", "minecraft-java", "terraria", "valheim", "factorio"];
+const READY_IDS = ["core-keeper"];
 
 interface CatalogSectionProps {
   catalog: CatalogEntry[];

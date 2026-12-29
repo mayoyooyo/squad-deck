@@ -38,6 +38,46 @@ export async function GET(req: Request) {
     const ownedRows = db.select().from(games).all();
     const ownedAppIds = new Set(ownedRows.map((g) => g.appid));
 
+    // Fetch live Steam Store featured categories (specials + top sellers in THB)
+    let steamFeatured: DiscoverCandidate[] = [];
+    try {
+      const fr = await fetch(
+        "https://store.steampowered.com/api/featuredcategories?cc=TH&l=english",
+        {
+          headers: { "User-Agent": "SquadDeck/0.9.3" },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (fr.ok) {
+        const fd = (await fr.json()) as {
+          specials?: { items?: Array<{ id: number; name: string; header_image?: string; large_capsule_image?: string; final_price?: number; discount_percent?: number }> };
+          top_sellers?: { items?: Array<{ id: number; name: string; header_image?: string; large_capsule_image?: string; final_price?: number; discount_percent?: number }> };
+        };
+        const raw = [...(fd.specials?.items || []), ...(fd.top_sellers?.items || [])];
+        const seen = new Set<number>();
+        for (const item of raw) {
+          if (!item?.id || seen.has(item.id) || ownedAppIds.has(item.id)) continue;
+          seen.add(item.id);
+          steamFeatured.push({
+            appid: item.id,
+            name: item.name,
+            headerImage:
+              item.header_image ||
+              item.large_capsule_image ||
+              `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
+            remotePlayTogether: false,
+            onlineCoop: true,
+            reviewPct: null,
+            priceThb: typeof item.final_price === "number" ? item.final_price : null,
+            discountPct: item.discount_percent ?? 0,
+            tags: item.discount_percent ? ["On Sale", "Co-op"] : ["Top Seller"],
+          });
+        }
+      }
+    } catch {
+      // keep curated catalog if Steam featured API is unavailable
+    }
+
     const tagWeights = new Map<string, number>();
     const gamePlaytimeMap = new Map(
       ownedRows.map((g) => [g.appid, Math.max(60, g.playtimeMinutes)])
@@ -135,6 +175,10 @@ export async function GET(req: Request) {
       } catch {
         // fall back to local catalog filtering
       }
+    }
+
+    for (const sf of steamFeatured) {
+      if (!candidateMap.has(sf.appid)) candidateMap.set(sf.appid, sf);
     }
 
     const recommendations = rankDiscoverCandidates(
