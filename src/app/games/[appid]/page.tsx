@@ -70,6 +70,19 @@ export default function GameDetailPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [friendPlaytime, setFriendPlaytime] = useState<Array<{ steamId: string; displayName: string; playtimeMinutes: number }>>([]);
+  const [ptConfigured, setPtConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/games/${encodeURIComponent(appid)}/playtime`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setPtConfigured(Boolean(d.configured));
+        if (Array.isArray(d.players)) setFriendPlaytime(d.players);
+      })
+      .catch(() => {});
+  }, [appid]);
   const [playHistory, setPlayHistory] = useState<Array<{ id: number; playedAt: number; note: string }>>([]);
   const [deal, setDeal] = useState<{
     loading: boolean;
@@ -276,6 +289,48 @@ export default function GameDetailPage() {
                 )}
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Friend Playtime */}
+        <div className="mt-6">
+          <div className="bento-card rounded-3xl p-6">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Friend Playtime
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Hours played per synced Steam account (requires public Game Details &amp; <code className="font-mono">STEAM_WEB_API_KEY</code> in <code className="font-mono">.env</code>).
+            </p>
+            {ptConfigured === false ? (
+              <p className="mt-3 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                Add <code className="font-mono">STEAM_WEB_API_KEY=...</code> to <code className="font-mono">/opt/squad-deck/.env</code> on CT 105 and restart to enable per-friend playtime.
+              </p>
+            ) : friendPlaytime.length === 0 ? (
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                {ptConfigured === null ? "Loading playtime..." : "No public playtime data found for this game."}
+              </p>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {friendPlaytime.map((fp) => {
+                  const hours = fp.playtimeMinutes / 60;
+                  const maxMin = Math.max(60, ...friendPlaytime.map((x) => x.playtimeMinutes));
+                  const pct = Math.max(3, Math.round((fp.playtimeMinutes / maxMin) * 100));
+                  return (
+                    <div key={fp.steamId} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">{fp.displayName}</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-300">
+                          {hours.toFixed(1)}h
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div className="h-full rounded-full bg-indigo-500" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 

@@ -16,7 +16,7 @@ services:
       - SQUAD_DECK_HOST_RAM_MB=${SQUAD_DECK_HOST_RAM_MB:-16384}
       - SQUAD_DECK_HOST_RAM_RESERVE_MB=${SQUAD_DECK_HOST_RAM_RESERVE_MB:-2048}
       # Optional: Set your Steam Web API key for Squad Mode public profile sync
-      # - STEAM_WEB_API_KEY=your_key_here
+      - STEAM_WEB_API_KEY=${STEAM_WEB_API_KEY:-}
       # Connect to game-dock sidecar when running with `--profile host`
       - GAME_DOCK_AGENT_URL=${GAME_DOCK_AGENT_URL:-}
       - GAME_DOCK_AGENT_TOKEN=${GAME_DOCK_AGENT_TOKEN:-}
