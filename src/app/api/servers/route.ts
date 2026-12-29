@@ -34,8 +34,8 @@ const ServerConfigFields = {
   seed: z.string().trim().max(120).optional(),
   password: z.string().trim().max(80).optional(),
   motd: z.string().trim().max(160).optional(),
-  difficulty: z.enum(["peaceful", "easy", "normal", "hard"]).optional(),
-  gamemode: z.enum(["survival", "creative", "adventure"]).optional(),
+  difficulty: z.enum(["peaceful", "easy", "normal", "hard", ""]).optional(),
+  gamemode: z.enum(["survival", "creative", "adventure", ""]).optional(),
   pvp: z.boolean().optional(),
   whitelist: z.string().trim().max(500).optional(),
   autoUpdate: z.boolean().optional(),
@@ -44,7 +44,7 @@ const ServerConfigFields = {
   puid: z.number().int().min(0).max(65535).optional(),
   pgid: z.number().int().min(0).max(65535).optional(),
   joinPackUrl: z.string().trim().max(500).optional(),
-  customEnv: z.record(z.string(), z.string().max(300)).optional(),
+  customEnv: z.record(z.string(), z.string().max(2000)).optional(),
 };
 
 const CreateServerSchema = z.object({
@@ -251,7 +251,7 @@ export async function POST(req: Request) {
     const parsed = CreateServerSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid server configuration", details: parsed.error.flatten() },
+        { error: `Invalid server configuration: ${parsed.error.issues.map(i => i.path.join(".") + ": " + i.message).join(", ")}`, details: parsed.error.flatten() },
         { status: 400 }
       );
     }
