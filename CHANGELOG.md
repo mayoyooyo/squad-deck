@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.9.4 (2026-12-29)
+
+- **Free Games (`/free`):**
+  - Strictly filtered GamerPower to quality paid games (`>= $5` value) on **Steam, Epic Games Store, and GOG** only — removed Itch.io, IndieGala, DLCs, demos, and shovelware.
+- **Discover & Deals (`/discover`):**
+  - Expanded live feed with **CheapShark top-rated Steam deals** (70%+ rating) alongside Steam Store Thailand specials & top sellers.
+  - Added **Friends' Steam Wishlists** (`GET /api/wishlist/friends` via Valve `IWishlistService/GetWishlist/v1`) showing real wishlisted games across synced squad accounts.
+- **Motion:**
+  - Disabled mouse-tracking parallax globally (`MouseParallaxLayer` is now a clean static wrapper).
+- **Servers (`/servers`):**
+  - Redesigned `ServerFormModal` with cleaner surface hierarchy, **dead-center modal layout**, and a **floating Core Keeper Tips panel docked outside on the right**.
+  - Added dedicated **Core Keeper World Settings** fields (`WORLD_NAME`, `WORLD_SEED`, `WORLD_MODE`, `SEASON`, `WORLD_INDEX`, `GAME_ID`, `DISCORD_WEBHOOK_URL`) synced directly to Docker env.
+  - Added **Live Core Keeper Mods Browser** (`GET /api/servers/mods/core-keeper`) powered by Thunderstore.
+
+
 ## v0.9.3 (2026-12-29)
 
 - **Free Games (`/free`):**

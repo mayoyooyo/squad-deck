@@ -89,6 +89,20 @@ export default function DiscoverPage() {
   const [recommendations, setRecommendations] = useState<DiscoverItem[]>([]);
   const [singleCopyAdvisor, setSingleCopyAdvisor] = useState<SingleCopyItem[]>([]);
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [friendsWishlist, setFriendsWishlist] = useState<Array<{ appid: number; name: string; headerImage: string; friends: Array<{ steamId: string; displayName: string }>; friendCount: number }>>([]);
+  const [friendsWishlistLoading, setFriendsWishlistLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "wishlist" || friendsWishlist.length > 0) return;
+    setFriendsWishlistLoading(true);
+    fetch("/api/wishlist/friends")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.items)) setFriendsWishlist(d.items);
+      })
+      .catch(() => {})
+      .finally(() => setFriendsWishlistLoading(false));
+  }, [tab, friendsWishlist.length]);
   const [dealsByAppId, setDealsByAppId] = useState<Record<number, DealState>>({});
   const [loading, setLoading] = useState(true);
 

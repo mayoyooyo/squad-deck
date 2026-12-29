@@ -177,6 +177,48 @@ export async function GET(req: Request) {
       }
     }
 
+    // Pull top-rated live Steam deals globally from CheapShark (converts rough USD -> THB satang for consistent UI)
+    try {
+      const csr = await fetch(
+        "https://www.cheapshark.com/api/1.0/deals?storeID=1&sortBy=Deal%20Rating&pageSize=35&onSale=1&steamRating=70",
+        {
+          headers: { "User-Agent": "SquadDeck/0.9.4" },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (csr.ok) {
+        const deals = (await csr.json()) as Array<{
+          title?: string;
+          steamAppID?: string | null;
+          salePrice?: string;
+          savings?: string;
+          steamRatingPercent?: string;
+          thumb?: string;
+        }>;
+        for (const d of deals) {
+          const appid = d.steamAppID ? Number(d.steamAppID) : 0;
+          if (!appid || !d.title || ownedAppIds.has(appid) || candidateMap.has(appid)) continue;
+          const usd = Number(d.salePrice || "0");
+          const priceThbSatang = Number.isFinite(usd) && usd > 0 ? Math.round(usd * 34 * 100) : null;
+          const discountPct = Math.round(Number(d.savings || "0"));
+          const rating = d.steamRatingPercent ? Number(d.steamRatingPercent) : null;
+          candidateMap.set(appid, {
+            appid,
+            name: d.title,
+            headerImage: `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`,
+            remotePlayTogether: false,
+            onlineCoop: true,
+            reviewPct: Number.isFinite(rating) && rating! > 0 ? rating : null,
+            priceThb: priceThbSatang,
+            discountPct,
+            tags: discountPct >= 50 ? ["Hot Deal", "Steam Sale"] : ["Steam Deal"],
+          });
+        }
+      }
+    } catch {
+      // ignore if CheapShark is temporarily unavailable
+    }
+
     for (const sf of steamFeatured) {
       if (!candidateMap.has(sf.appid)) candidateMap.set(sf.appid, sf);
     }

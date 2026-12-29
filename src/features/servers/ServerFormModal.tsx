@@ -115,6 +115,45 @@ export function ServerFormModal({
         !initialEntry.versionPresets.includes(editingServer.version)
     )
   );
+  // Core Keeper Thunderstore live mods browser
+  const [ckModQuery, setCkModQuery] = useState("");
+  const [ckMods, setCkMods] = useState<Array<{ id: string; name: string; owner: string; version: string; description: string; downloads: number; url: string }>>([]);
+  const [ckModsLoading, setCkModsLoading] = useState(false);
+
+  const loadCkMods = async (query = "") => {
+    setCkModsLoading(true);
+    try {
+      const r = await fetch(`/api/servers/mods/core-keeper?q=${encodeURIComponent(query)}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (Array.isArray(d.mods)) setCkMods(d.mods);
+    } finally {
+      setCkModsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedCatalogId === "core-keeper" && tab === "mods" && ckMods.length === 0) {
+      void loadCkMods("");
+    }
+  }, [selectedCatalogId, tab, ckMods.length]);
+
+  const setEnvKey = (key: string, value: string) => {
+    setCustomEnvText((prev) => {
+      const obj = parseCustomEnvLines(prev);
+      if (value.trim() === "") {
+        delete obj[key];
+      } else {
+        obj[key] = value.trim();
+      }
+      return Object.entries(obj)
+        .map(([k, v]) => `${k}=${v}`)
+        .join("\n");
+    });
+  };
+
+  const getEnvKey = (key: string): string => parseCustomEnvLines(customEnvText)[key] || "";
+
   const [liveTags, setLiveTags] = useState<string[]>([]);
   const [liveTagSource, setLiveTagSource] = useState<string>("presets");
   const [loadingTags, setLoadingTags] = useState(false);
@@ -350,8 +389,9 @@ export function ServerFormModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl p-6 shadow-2xl"
+        className="relative flex w-full max-w-2xl items-start justify-center"
       >
+        <div className="max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
             {editingServer ? `Configure — ${editingServer.name}` : "Create Game Server"}
@@ -387,47 +427,6 @@ export function ServerFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {currentCatalog.id === "core-keeper" ? (
-              <div className="mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-display font-bold text-amber-800 dark:text-amber-300">
-                    Core Keeper Quick Config & Tips · Version &amp; Compatibility
-                  </span>
-                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    docs/CORE_KEEPER_VERSIONS.md
-                  </span>
-                </div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  <div className="rounded-xl border border-amber-500/15 bg-white/70 p-2.5 dark:bg-slate-900/60">
-                    <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
-                      latest / v2.8.x (แนะนำ)
-                    </div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      Wrapper ดึงตัว Dedicated Server ล่าสุดจาก SteamCMD อัตโนมัติ เล่นกับ Steam client เวอร์ชันปัจจุบันได้ทันที
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-amber-500/15 bg-white/70 p-2.5 dark:bg-slate-900/60">
-                    <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
-                      v2.7.x / เก่ากว่า
-                    </div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      ใช้เป็น fallback กรณี image รุ่นใหม่มี bug — <strong>Modpacks:</strong> Core Keeper ใช้ mod.io / BepInEx (ไม่ใช้ Modrinth)
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-2.5 grid gap-1.5 font-mono text-[10px] text-slate-600 dark:text-slate-300 sm:grid-cols-3">
-                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
-                    <strong>WORLD_MODE:</strong> 0=Normal · 1=Hard · 2=Creative · 4=Casual
-                  </div>
-                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
-                    <strong>SEASON:</strong> 0=None · 2=Halloween · 3=Xmas · 6=Cherry
-                  </div>
-                  <div className="rounded-lg bg-white/60 px-2 py-1 dark:bg-slate-900/50">
-                    <strong>Join:</strong> Game ID (ฟรี ไม่ต้อง port forward) หรือ :27015/udp
-                  </div>
-                </div>
-              </div>
-            ) : null}
             <div className="mb-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-indigo-500/5 to-transparent p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -468,6 +467,103 @@ export function ServerFormModal({
                 </div>
               ) : null}
             </div>
+            {currentCatalog.id === "core-keeper" && tab === "general" ? (
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Core Keeper World Settings
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">
+                    Synced to Docker Env
+                  </span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">World Name</label>
+                    <input
+                      type="text"
+                      value={getEnvKey("WORLD_NAME")}
+                      onChange={(e) => setEnvKey("WORLD_NAME", e.target.value)}
+                      placeholder="Core Keeper Server"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">World Seed (new world only)</label>
+                    <input
+                      type="text"
+                      value={getEnvKey("WORLD_SEED")}
+                      onChange={(e) => setEnvKey("WORLD_SEED", e.target.value)}
+                      placeholder="Auto random"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Difficulty (WORLD_MODE)</label>
+                    <select
+                      value={getEnvKey("WORLD_MODE") || "0"}
+                      onChange={(e) => setEnvKey("WORLD_MODE", e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="0">0 — Normal</option>
+                      <option value="1">1 — Hard</option>
+                      <option value="2">2 — Creative</option>
+                      <option value="4">4 — Casual</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Season Event (SEASON)</label>
+                    <select
+                      value={getEnvKey("SEASON")}
+                      onChange={(e) => setEnvKey("SEASON", e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="">Auto (Real-world date)</option>
+                      <option value="0">0 — None</option>
+                      <option value="1">1 — Easter</option>
+                      <option value="2">2 — Halloween</option>
+                      <option value="3">3 — Christmas</option>
+                      <option value="4">4 — Valentine</option>
+                      <option value="5">5 — Anniversary</option>
+                      <option value="6">6 — Cherry Blossom</option>
+                      <option value="7">7 — Lunar New Year</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">World Slot (WORLD_INDEX)</label>
+                    <select
+                      value={getEnvKey("WORLD_INDEX") || "0"}
+                      onChange={(e) => setEnvKey("WORLD_INDEX", e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="0">Slot 0 (Primary)</option>
+                      <option value="1">Slot 1</option>
+                      <option value="2">Slot 2</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Custom Game ID (optional)</label>
+                    <input
+                      type="text"
+                      value={getEnvKey("GAME_ID")}
+                      onChange={(e) => setEnvKey("GAME_ID", e.target.value)}
+                      placeholder="Auto-generated (28 chars)"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Discord Webhook URL (optional)</label>
+                    <input
+                      type="url"
+                      value={getEnvKey("DISCORD_WEBHOOK_URL")}
+                      onChange={(e) => setEnvKey("DISCORD_WEBHOOK_URL", e.target.value)}
+                      placeholder="https://discord.com/api/webhooks/..."
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
             {tab === "general" ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -651,7 +747,55 @@ export function ServerFormModal({
             </>
           ) : null}
 
-          {tab === "mods" ? (
+          {currentCatalog.id === "core-keeper" && tab === "mods" ? (
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Core Keeper Mods (Thunderstore Live)
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">
+                    {ckModsLoading ? "Loading..." : `${ckMods.length} shown`}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    type="text"
+                    value={ckModQuery}
+                    onChange={(e) => setCkModQuery(e.target.value)}
+                    placeholder="Search Core Keeper mods (e.g. stack, map, auto)..."
+                    className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void loadCkMods(ckModQuery)}
+                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950"
+                  >
+                    Search
+                  </button>
+                </div>
+                <div className="mt-3 grid max-h-56 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {ckMods.map((m) => (
+                    <a
+                      key={m.id}
+                      href={m.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-slate-200 bg-white p-2.5 text-left transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{m.name}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-slate-500">v{m.version}</span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">{m.description}</p>
+                      <div className="mt-1 font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+                        {m.owner} · {m.downloads.toLocaleString()} dl
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {tab === "mods" ? (
             <>
               {currentCatalog.id === "minecraft" ? (
                 <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/6 p-3.5">
@@ -824,6 +968,55 @@ export function ServerFormModal({
             </button>
           </div>
         </form>
+        </div>
+
+        {currentCatalog.id === "core-keeper" ? (
+          <aside className="hidden max-h-[90vh] w-80 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 text-xs shadow-2xl dark:border-slate-800 dark:bg-[#0c111d] xl:absolute xl:top-0 xl:left-[calc(100%+1rem)] xl:block">
+            <div className="flex items-center justify-between">
+              <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                Core Keeper Tips
+              </span>
+              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                Guide
+              </span>
+            </div>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Tag ของ <code className="font-mono">escaping/core-keeper-dedicated</code> คือรุ่น Docker wrapper โดย SteamCMD จะโหลดตัวเกมล่าสุดอัตโนมัติ
+            </p>
+            <div className="mt-3 space-y-2">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5">
+                <div className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">latest (แนะนำ)</div>
+                <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  ใช้คู่กับ Steam client ปัจจุบันได้เลย เมื่อเกมออกแพตช์ใหม่แค่กด Restart หรือ Pull &amp; Update
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200">v2.8.1 / v2.8.0</div>
+                <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  Stable wrapper รุ่นปัจจุบัน เหมาะสำหรับ pin tag กันการอัปเดตไม่คาดคิด
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200">v2.7.x / เก่ากว่า</div>
+                <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  Legacy fallback ใช้เฉพาะกรณี wrapper ใหม่มีปัญหา
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">วิธีเข้าเล่น</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                เพื่อนเข้าเล่นด้วย <strong>Game ID</strong> จาก log ได้เลยโดยไม่ต้อง port forward (หรือใช้ <strong>Tailscale / playit.gg</strong> ผ่านพอร์ต <code className="font-mono">27015/udp</code>)
+              </p>
+            </div>
+            <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">Mods</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                ดูรายชื่อม็อดจริงได้ในแท็บ <strong>Mods &amp; Env</strong> (ดึงสดจาก Thunderstore)
+              </p>
+            </div>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
