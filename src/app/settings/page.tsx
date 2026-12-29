@@ -44,6 +44,43 @@ export default function SettingsPage() {
   const [webapiToken, setWebapiToken] = useState("");
   const [familyBusy, setFamilyBusy] = useState(false);
 
+  // Synced Steam Accounts (from SQLite)
+  const [syncedAccounts, setSyncedAccounts] = useState<
+    Array<{
+      steamId: string;
+      displayName: string;
+      isPrimary: number;
+      familyGroupId: string | null;
+      lastSyncedAt: number | null;
+    }>
+  >([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const loadSyncedAccounts = async () => {
+    try {
+      const r = await fetch("/api/steam/accounts");
+      if (!r.ok) return;
+      const d = await r.json();
+      if (Array.isArray(d.accounts)) setSyncedAccounts(d.accounts);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    loadSyncedAccounts();
+  }, []);
+
+  const handleCopyId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    } catch {
+      // ignore
+    }
+  };
+
   // Hidden Demo Mode
   const [demoBusy, setDemoBusy] = useState(false);
 
@@ -163,6 +200,7 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Squad sync failed");
+      await loadSyncedAccounts();
       setMessage({
         type: "success",
         text: isTh
@@ -192,6 +230,7 @@ export default function SettingsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Family sync failed");
       setWebapiToken("");
+      await loadSyncedAccounts();
       setMessage({
         type: "success",
         text: isTh
@@ -219,6 +258,7 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Demo seed failed");
+      await loadSyncedAccounts();
       setMessage({
         type: "success",
         text: isTh
@@ -296,6 +336,67 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
+
+        {/* Synced SteamID64 Accounts */}
+        {syncedAccounts.length > 0 ? (
+          <div className="bento-card rounded-3xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white">
+                <Users className="h-4 w-4 text-emerald-500" />
+                <span>
+                  {isTh
+                    ? `SteamID64 ที่ซิงก์ไว้แล้ว (${syncedAccounts.length})`
+                    : `Synced SteamID64 Accounts (${syncedAccounts.length})`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const realIds = syncedAccounts
+                    .map((a) => a.steamId)
+                    .filter((id) => !id.startsWith("7656119800000000"));
+                  const target = realIds.length > 0 ? realIds : syncedAccounts.map((a) => a.steamId);
+                  setSquadIdsText(target.join(",\n"));
+                  setActiveTab("squad");
+                }}
+                className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300"
+              >
+                {isTh ? "ใส่ลงช่อง Squad Mode" : "Fill into Squad Mode"}
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {syncedAccounts.map((acc) => {
+                const isDemo = acc.steamId.startsWith("7656119800000000");
+                return (
+                  <button
+                    key={acc.steamId}
+                    type="button"
+                    onClick={() => handleCopyId(acc.steamId)}
+                    title={isTh ? "คลิกเพื่อคัดลอก SteamID64" : "Click to copy SteamID64"}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/80 px-3 py-1.5 text-left transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/70"
+                  >
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      {acc.displayName}
+                    </span>
+                    <code className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      {acc.steamId}
+                    </code>
+                    {isDemo ? (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                        Demo
+                      </span>
+                    ) : null}
+                    {copiedId === acc.steamId ? (
+                      <Check className="h-3 w-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3 w-3 text-slate-400" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         {/* Mode Switcher */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
