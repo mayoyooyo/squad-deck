@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   Archive,
@@ -59,6 +59,26 @@ export function ServerCard({
   onClone,
   onDelete,
 }: ServerCardProps) {
+  const [liveGameId, setLiveGameId] = useState<string | null>(null);
+  const [copiedGameId, setCopiedGameId] = useState(false);
+
+  useEffect(() => {
+    if (srv.catalogId !== "core-keeper" || srv.status === "stopped" || srv.status === "sleeping") {
+      setLiveGameId(null);
+      return;
+    }
+    let active = true;
+    fetch(`/api/servers/${encodeURIComponent(srv.id)}/game-id`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.gameId) setLiveGameId(String(d.gameId));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [srv.id, srv.catalogId, srv.status]);
+
   const isOnline = srv.status === "online";
   const isBooting = srv.status === "booting";
   const isActive = isOnline || isBooting;
@@ -111,6 +131,22 @@ export function ServerCard({
           <h3 className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
             {srv.name}
           </h3>
+            {liveGameId ? (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span>Game ID: {liveGameId}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(liveGameId);
+                    setCopiedGameId(true);
+                    setTimeout(() => setCopiedGameId(false), 1500);
+                  }}
+                  className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] hover:bg-emerald-500/35"
+                >
+                  {copiedGameId ? "Copied" : "Copy"}
+                </button>
+              </div>
+            ) : null}
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {srv.catalogName} · <code className="font-mono">{srv.containerName}</code>
           </p>
