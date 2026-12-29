@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11172a" />
+      <stop offset="55%" stop-color="#090d18" />
+      <stop offset="100%" stop-color="#060911" />
+    </linearGradient>
+    <linearGradient id="rim-grad" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.9" />
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.9" />
+    </linearGradient>
+    <linearGradient id="deck-top" x1="48" y1="62" x2="208" y2="154" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="52%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <radialGradient id="glow-a" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(64 56) rotate(45) scale(140)">
+      <stop stop-color="#6366f1" stop-opacity="0.42" />
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow-b" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(202 204) rotate(45) scale(130)">
+      <stop stop-color="#10b981" stop-opacity="0.34" />
+      <stop offset="1" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <filter id="soft-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer rounded container -->
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#bg-grad)" />
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#glow-a)" />
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#glow-b)" />
+  <rect x="11.5" y="11.5" width="233" height="233" rx="54.5" stroke="url(#rim-grad)" stroke-width="3" />
+
+  <!-- Subtle stacked server deck layers -->
+  <rect x="52" y="160" width="152" height="32" rx="12" fill="#0f172a" stroke="#334155" stroke-width="2" />
+  <circle cx="72" cy="176" r="4.5" fill="#34d399" />
+  <rect x="86" y="173" width="52" height="6" rx="3" fill="#334155" />
+  <rect x="148" y="173" width="38" height="6" rx="3" fill="#1e293b" />
+
+  <rect x="44" y="132" width="168" height="34" rx="13" fill="#111827" stroke="#475569" stroke-opacity="0.7" stroke-width="2" />
+  <circle cx="64" cy="149" r="4.5" fill="#38bdf8" />
+  <rect x="78" y="146" width="66" height="6" rx="3" fill="#334155" />
+  <rect x="156" y="146" width="38" height="6" rx="3" fill="#1e293b" />
+
+  <!-- Hero gamepad deck silhouette -->
+  <rect x="42" y="56" width="172" height="90" rx="45" fill="url(#deck-top)" filter="url(#soft-glow)" opacity="0.26" />
+  <rect x="42" y="56" width="172" height="90" rx="45" fill="#0b1020" stroke="url(#deck-top)" stroke-width="6" />
+
+  <!-- Inner glossy highlight -->
+  <path d="M87 64h82a37 37 0 0 1 35 25c-18-8-46-13-76-13s-58 5-76 13a37 37 0 0 1 35-25z" fill="#ffffff" fill-opacity="0.06" />
+
+  <!-- D-pad -->
+  <rect x="84" y="83" width="14" height="36" rx="4" fill="#34d399" />
+  <rect x="73" y="94" width="36" height="14" rx="4" fill="#34d399" />
+
+  <!-- Action buttons -->
+  <circle cx="164" cy="87" r="8" fill="#818cf8" />
+  <circle cx="182" cy="101" r="8" fill="#fbbf24" />
+  <circle cx="164" cy="115" r="8" fill="#38bdf8" />
+  <circle cx="146" cy="101" r="8" fill="#34d399" />
+
+  <!-- Center tiny deck status pills -->
+  <rect x="118" y="98" width="20" height="6" rx="3" fill="#475569" />
+</svg>

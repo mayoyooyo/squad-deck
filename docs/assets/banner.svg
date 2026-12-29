@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" fill="none">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1280" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060810" />
+      <stop offset="50%" stop-color="#090d1a" />
+      <stop offset="100%" stop-color="#060a14" />
+    </linearGradient>
+    <radialGradient id="mesh-indigo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(220 120) rotate(25) scale(460 320)">
+      <stop stop-color="#6366f1" stop-opacity="0.34" />
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="mesh-sky" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(760 90) rotate(-10) scale(390 260)">
+      <stop stop-color="#38bdf8" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="mesh-emerald" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1060 310) rotate(-20) scale(420 280)">
+      <stop stop-color="#10b981" stop-opacity="0.26" />
+      <stop offset="1" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="title-grad" x1="190" y1="150" x2="640" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="58%" stop-color="#e0e7ff" />
+      <stop offset="100%" stop-color="#6ee7b7" />
+    </linearGradient>
+    <linearGradient id="deck-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.85" />
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.85" />
+    </linearGradient>
+    <linearGradient id="wave-line" x1="0" y1="0" x2="1280" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0" />
+      <stop offset="28%" stop-color="#6366f1" stop-opacity="0.55" />
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.55" />
+      <stop offset="80%" stop-color="#10b981" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="bar-fill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#94a3b8" stroke-opacity="0.065" stroke-width="1" />
+    </pattern>
+    <clipPath id="banner-clip">
+      <rect width="1280" height="420" rx="28" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner-clip)">
+    <!-- Background -->
+    <rect width="1280" height="420" fill="url(#canvas)" />
+    <rect width="1280" height="420" fill="url(#grid)" />
+    <rect width="1280" height="420" fill="url(#mesh-indigo)" />
+    <rect width="1280" height="420" fill="url(#mesh-sky)" />
+    <rect width="1280" height="420" fill="url(#mesh-emerald)" />
+
+    <!-- Bottom flowing wave accent -->
+    <path d="M0 368 C220 330, 420 404, 680 362 C920 324, 1110 388, 1280 348 L1280 420 L0 420 Z" fill="#0f172a" fill-opacity="0.45" />
+    <path d="M0 368 C220 330, 420 404, 680 362 C920 324, 1110 388, 1280 348" stroke="url(#wave-line)" stroke-width="2" fill="none" />
+
+    <!-- Subtle outer border -->
+    <rect x="1" y="1" width="1278" height="418" rx="27" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="2" />
+
+    <!-- Left side: Version pill -->
+    <g transform="translate(76, 86)">
+      <rect width="248" height="32" rx="16" fill="#6366f1" fill-opacity="0.14" stroke="#818cf8" stroke-opacity="0.42" stroke-width="1.2" />
+      <circle cx="18" cy="16" r="4" fill="#34d399" />
+      <text x="32" y="20.5" fill="#c7d2fe" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="0.06em">v0.9.0 RC · SELF-HOSTED</text>
+    </g>
+
+    <!-- Embedded Logo Mark -->
+    <g transform="translate(76, 138)">
+      <rect width="84" height="84" rx="22" fill="#0b1020" stroke="url(#deck-border)" stroke-width="2.5" />
+      <rect x="19" y="54" width="46" height="10" rx="4" fill="#111827" stroke="#475569" stroke-width="1.5" />
+      <circle cx="26" cy="59" r="2" fill="#34d399" />
+      <rect x="33" y="57.8" width="22" height="2.4" rx="1.2" fill="#475569" />
+      <rect x="14" y="18" width="56" height="31" rx="15.5" fill="#0d1326" stroke="url(#deck-border)" stroke-width="2.5" />
+      <rect x="27" y="27" width="4.5" height="13" rx="1.5" fill="#34d399" />
+      <rect x="23" y="31.2" width="12.5" height="4.5" rx="1.5" fill="#34d399" />
+      <circle cx="53" cy="28" r="2.7" fill="#818cf8" />
+      <circle cx="59" cy="33.5" r="2.7" fill="#fbbf24" />
+      <circle cx="53" cy="39" r="2.7" fill="#38bdf8" />
+      <circle cx="47" cy="33.5" r="2.7" fill="#34d399" />
+    </g>
+
+    <!-- Main Typography -->
+    <text x="182" y="196" fill="url(#title-grad)" font-family="system-ui, -apple-system, 'Space Grotesk', sans-serif" font-size="70" font-weight="800" letter-spacing="-0.03em">SQUAD DECK</text>
+    <text x="185" y="226" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="0.34em">PICK · VOTE · HOST</text>
+
+    <!-- Subtitle -->
+    <text x="76" y="276" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="500">Steam Family library explorer, Remote Play Together finder,</text>
+    <text x="76" y="304" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="400">spin-wheel vote rooms &amp; dedicated game server control plane.</text>
+
+    <!-- Stack Mini Chips -->
+    <g transform="translate(76, 330)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">
+      <rect x="0" y="0" width="98" height="26" rx="8" fill="#0f172a" stroke="#334155" />
+      <text x="14" y="17" fill="#e2e8f0">Next.js 15</text>
+
+      <rect x="108" y="0" width="60" height="26" rx="8" fill="#0f172a" stroke="#334155" />
+      <text x="122" y="17" fill="#fde68a">Bun</text>
+
+      <rect x="178" y="0" width="102" height="26" rx="8" fill="#0f172a" stroke="#334155" />
+      <text x="192" y="17" fill="#a5f3fc">SQLite WAL</text>
+
+      <rect x="290" y="0" width="78" height="26" rx="8" fill="#0f172a" stroke="#334155" />
+      <text x="304" y="17" fill="#93c5fd">Docker</text>
+
+      <rect x="378" y="0" width="104" height="26" rx="8" fill="#0f172a" stroke="#334155" />
+      <text x="392" y="17" fill="#86efac">Playwright</text>
+    </g>
+
+    <!-- Right side: Floating Bento UI Preview Cards -->
+    <!-- Card 1: Live Game Server -->
+    <g transform="translate(796, 62) rotate(-2)">
+      <rect width="408" height="140" rx="22" fill="#0e1425" fill-opacity="0.88" stroke="#94a3b8" stroke-opacity="0.22" stroke-width="1.5" />
+      <rect x="22" y="20" width="84" height="22" rx="11" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.45" />
+      <circle cx="35" cy="31" r="4" fill="#34d399" />
+      <text x="45" y="35" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">ONLINE</text>
+      <text x="384" y="35" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">100.64.0.10:25565</text>
+
+      <text x="22" y="72" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">Minecraft Squad · Paper</text>
+      <text x="22" y="94" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">4.0 GB RAM · 2 vCPU · 6/10 players · Auto-sleep 15m</text>
+
+      <rect x="22" y="110" width="364" height="9" rx="4.5" fill="#1e293b" />
+      <rect x="22" y="110" width="224" height="9" rx="4.5" fill="url(#bar-fill)" />
+    </g>
+
+    <!-- Card 2: Remote Play Smart Badge -->
+    <g transform="translate(768, 220) rotate(2)">
+      <rect width="232" height="122" rx="20" fill="#0e1425" fill-opacity="0.86" stroke="#34d399" stroke-opacity="0.32" stroke-width="1.5" />
+      <text x="20" y="32" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="0.08em">REMOTE PLAY</text>
+      <text x="20" y="72" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800">1 → 4</text>
+      <text x="20" y="98" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="13">1 copy plays all night</text>
+    </g>
+
+    <!-- Card 3: Roulette Wheel Arc -->
+    <g transform="translate(1022, 214) rotate(-3)">
+      <rect width="190" height="136" rx="20" fill="#0e1425" fill-opacity="0.86" stroke="#818cf8" stroke-opacity="0.34" stroke-width="1.5" />
+      <text x="20" y="28" fill="#c7d2fe" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="0.08em">SPIN &amp; VOTE</text>
+      <g transform="translate(95, 84)">
+        <circle r="38" fill="#1e293b" />
+        <path d="M0 0 L0 -38 A38 38 0 0 1 32.9 -19 Z" fill="#6366f1" />
+        <path d="M0 0 L32.9 -19 A38 38 0 0 1 32.9 19 Z" fill="#0ea5e9" />
+        <path d="M0 0 L32.9 19 A38 38 0 0 1 0 38 Z" fill="#10b981" />
+        <path d="M0 0 L0 38 A38 38 0 0 1 -32.9 19 Z" fill="#f59e0b" />
+        <path d="M0 0 L-32.9 19 A38 38 0 0 1 -32.9 -19 Z" fill="#8b5cf6" />
+        <path d="M0 0 L-32.9 -19 A38 38 0 0 1 0 -38 Z" fill="#ec4899" />
+        <circle r="11" fill="#07090f" stroke="#f8fafc" stroke-width="2" />
+        <polygon points="0,-43 -5,-33 5,-33" fill="#ffffff" />
+      </g>
+    </g>
+  </g>
+</svg>
