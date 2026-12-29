@@ -10,7 +10,7 @@
 
 **Unified Steam Family library explorer, Remote Play Together finder, spin-wheel voting rooms, and self-hosted dedicated game server control plane.**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-6366f1?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v2.1.0-6366f1?style=flat-square)](./CHANGELOG.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![Bun](https://img.shields.io/badge/Bun-1.4-fbf0df?style=flat-square&logo=bun&logoColor=14151a)](https://bun.sh/)
@@ -68,7 +68,7 @@
 flowchart LR
   Friends["Friends / Admin Browser"] -->|"HTTPS / LAN :3080"| Web["squad-deck<br/>(Next.js 15 + Bun)"]
   Web --> DB[("SQLite WAL<br/>data/squad-deck.db")]
-  Web -->|"Bearer Token<br/>squad-internal"| Dock["game-dock v0.9.0<br/>(:4090 Sidecar)"]
+  Web -->|"Bearer Token<br/>squad-internal"| Dock["game-dock v2.0.0<br/>(:4090 Sidecar)"]
   Dock --> Sock["/var/run/docker.sock"]
   Sock --> Games["Game Containers<br/>(17 Templates + Custom)"]
   Dock -.->|"SLP / A2S Probe<br/>host.docker.internal"| Games

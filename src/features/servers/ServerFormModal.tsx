@@ -10,28 +10,23 @@ import {
   CheckCircle2,
   ChevronDown,
   Cpu,
-  Gamepad2,
   HardDrive,
   Info,
   Loader2,
   Package,
-  Pickaxe,
   Play,
   Rocket,
   Save,
   Search,
-  Server,
   Sliders,
-  Sparkles,
-  Wrench,
   X,
   XCircle,
 } from "lucide-react";
-import { useI18n } from "@/lib/i18n";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 import type { CatalogEntry, HostBudget, HostedServerItem } from "./types";
 
-type WizardStep = 1 | 2 | 3 | 4;
+type WizardStep = 1 | 2 | 3;
 
 interface ModioModHit {
   id: number;
@@ -99,6 +94,51 @@ interface ProvisionStep {
 const MODIO_URL_KEY = "squad-deck-modio-url";
 const MODIO_KEY_STORAGE = "squad-deck-modio-api-key";
 
+const WORLD_MODE_OPTIONS = [
+  { value: "0", label: "0 — Normal" },
+  { value: "1", label: "1 — Hard" },
+  { value: "2", label: "2 — Creative" },
+  { value: "4", label: "4 — Casual" },
+];
+
+const SEASON_OPTIONS = [
+  { value: "", label: "Auto (Real date)" },
+  { value: "0", label: "0 — None" },
+  { value: "1", label: "1 — Easter" },
+  { value: "2", label: "2 — Halloween" },
+  { value: "3", label: "3 — Christmas" },
+  { value: "4", label: "4 — Valentine" },
+  { value: "5", label: "5 — Anniversary" },
+  { value: "6", label: "6 — Cherry Blossom" },
+  { value: "7", label: "7 — Lunar New Year" },
+];
+
+const WORLD_INDEX_OPTIONS = [
+  { value: "0", label: "0 — Primary" },
+  { value: "1", label: "1 — Slot 1" },
+  { value: "2", label: "2 — Slot 2" },
+];
+
+const DIFFICULTY_OPTIONS = [
+  { value: "peaceful", label: "Peaceful" },
+  { value: "easy", label: "Easy" },
+  { value: "normal", label: "Normal" },
+  { value: "hard", label: "Hard" },
+];
+
+const GAMEMODE_OPTIONS = [
+  { value: "survival", label: "Survival" },
+  { value: "creative", label: "Creative" },
+  { value: "adventure", label: "Adventure" },
+];
+
+const MODIO_SORT_OPTIONS = [
+  { value: "downloads", label: "Most Downloaded" },
+  { value: "rating", label: "Highest Rated" },
+  { value: "updated", label: "Recently Updated" },
+  { value: "newest", label: "Newest" },
+];
+
 function parseCustomEnvLines(text: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const rawLine of text.split("\n")) {
@@ -124,13 +164,6 @@ function formatCustomEnvLines(rawJson: string | undefined): string {
   }
 }
 
-function pickGameIcon(id: string) {
-  if (id === "core-keeper") return Pickaxe;
-  if (id.includes("minecraft")) return Server;
-  if (id.includes("valheim") || id.includes("terraria") || id.includes("palworld")) return Gamepad2;
-  return Wrench;
-}
-
 function formatGb(mb: number, decimals = 1): string {
   return (mb / 1024).toFixed(decimals);
 }
@@ -150,7 +183,7 @@ interface ServerFormModalProps {
 }
 
 const INPUT_CLS =
-  "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500";
+  "h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-xs leading-none text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500";
 const LABEL_CLS = "mb-1.5 block text-[11px] font-semibold text-slate-600 dark:text-slate-300";
 
 export function ServerFormModal({
@@ -166,55 +199,52 @@ export function ServerFormModal({
   onClose,
   onSubmit,
 }: ServerFormModalProps) {
-  const { lang } = useI18n();
-  const isTh = lang === "th";
   const isEdit = Boolean(editingServer);
 
-  const initialEntry =
+  const currentCatalog =
     catalog.find((c) => c.id === (editingServer?.catalogId ?? initialCatalogId)) ??
     catalog.find((c) => c.id === "core-keeper") ??
     catalog[0];
-
-  const [step, setStep] = useState<WizardStep>(isEdit ? 2 : 1);
-  const [maxVisitedStep, setMaxVisitedStep] = useState<WizardStep>(isEdit ? 4 : 1);
-  const [selectedCatalogId, setSelectedCatalogId] = useState(initialEntry.id);
-  const currentCatalog = catalog.find((c) => c.id === selectedCatalogId) ?? initialEntry;
+  const selectedCatalogId = currentCatalog.id;
   const isCoreKeeper = currentCatalog.id === "core-keeper";
+
+  const [step, setStep] = useState<WizardStep>(1);
+  const [maxVisitedStep, setMaxVisitedStep] = useState<WizardStep>(isEdit ? 3 : 1);
 
   const [showTips, setShowTips] = useState(false);
   const [showAdvancedResources, setShowAdvancedResources] = useState(false);
   const [showAdvancedEnv, setShowAdvancedEnv] = useState(false);
 
   const [name, setName] = useState(
-    editingServer?.name ?? `${initialEntry.name.split(" (")[0]} Squad`
+    editingServer?.name ?? `${currentCatalog.name.split(" (")[0]} Squad`
   );
   const [flavor, setFlavor] = useState(
-    editingServer?.flavor ?? initialEntry.flavors[0]?.id ?? "default"
+    editingServer?.flavor ?? currentCatalog.flavors[0]?.id ?? "default"
   );
   const [version, setVersion] = useState(
-    editingServer?.version ?? initialEntry.flavors[0]?.defaultVersion ?? "latest"
+    editingServer?.version ?? currentCatalog.flavors[0]?.defaultVersion ?? "latest"
   );
   const [ramLimitMb, setRamLimitMb] = useState(
-    editingServer?.ramLimitMb ?? initialEntry.recommendedRamMb
+    editingServer?.ramLimitMb ?? currentCatalog.recommendedRamMb
   );
   const [cpuLimit, setCpuLimit] = useState(
-    editingServer?.cpuLimit ?? initialEntry.defaultCpu
+    editingServer?.cpuLimit ?? currentCatalog.defaultCpu
   );
   const [hostPort, setHostPort] = useState(
-    String(editingServer?.hostPort ?? initialEntry.suggestedPort ?? initialEntry.defaultPort)
+    String(editingServer?.hostPort ?? currentCatalog.suggestedPort ?? currentCatalog.defaultPort)
   );
   const [idleTimeout, setIdleTimeout] = useState(
     String(editingServer?.idleTimeoutMinutes ?? 15)
   );
   const [maxPlayers, setMaxPlayers] = useState(
-    String(editingServer?.maxPlayers ?? initialEntry.defaultMaxPlayers)
+    String(editingServer?.maxPlayers ?? currentCatalog.defaultMaxPlayers)
   );
 
   const cfg = editingServer?.config ?? {};
   const [autoStart, setAutoStart] = useState(isEdit ? cfg.autoStart === "true" : true);
   const [motd, setMotd] = useState(cfg.motd ?? "");
-  const [difficulty, setDifficulty] = useState(cfg.difficulty ?? "");
-  const [gamemode, setGamemode] = useState(cfg.gamemode ?? "");
+  const [difficulty, setDifficulty] = useState(cfg.difficulty || "normal");
+  const [gamemode, setGamemode] = useState(cfg.gamemode || "survival");
   const [pvp, setPvp] = useState(cfg.pvp !== "false");
   const [seed, setSeed] = useState(cfg.seed ?? "");
   const [password, setPassword] = useState("");
@@ -381,35 +411,14 @@ export function ServerFormModal({
     if (!exists) setEnvKey("MODS_ENABLED", "true");
   };
 
-  const applyCatalog = (entry: CatalogEntry) => {
-    setSelectedCatalogId(entry.id);
-    setName(`${entry.name.split(" (")[0]} Squad`);
-    setFlavor(entry.flavors[0]?.id || "default");
-    setVersion(entry.flavors[0]?.defaultVersion || "latest");
-    setRamLimitMb(entry.recommendedRamMb);
-    setCpuLimit(entry.defaultCpu);
-    setHostPort(String(entry.suggestedPort ?? entry.defaultPort));
-    setMaxPlayers(String(entry.defaultMaxPlayers));
-    setModioMods([]);
-    setModioError(null);
-  };
-
-  // Ordered catalog: Core Keeper featured first
-  const orderedCatalog = useMemo(() => {
-    const list = [...catalog];
-    list.sort((a, b) => {
-      if (a.id === "core-keeper") return -1;
-      if (b.id === "core-keeper") return 1;
-      return a.name.localeCompare(b.name);
-    });
-    return list;
-  }, [catalog]);
-
   // Live Host RAM / Swap guardrail preview
   const ramMaxSlider = Math.max(8192, Math.min(16384, hostBudget.hostRamMb || 6144));
   const cpuMaxSlider = Math.max(4, Math.min(16, maxCpuCores || 4));
   const prevServerRamMb = editingServer ? editingServer.ramLimitMb : 0;
-  const projectedAllocatedMb = Math.max(0, hostBudget.allocatedRamMb - prevServerRamMb + ramLimitMb);
+  const projectedAllocatedMb = Math.max(
+    0,
+    hostBudget.allocatedRamMb - prevServerRamMb + ramLimitMb
+  );
   const projectedRunningEstMb = hostBudget.hostUsedRamMb + (isEdit ? 0 : ramLimitMb * 0.65);
   const hostRamMbSafe = Math.max(1, hostBudget.hostRamMb);
   const usableRamMbSafe = Math.max(1, hostBudget.usableRamMb);
@@ -441,41 +450,28 @@ export function ServerFormModal({
     [customEnvText]
   );
 
-  const steps: Array<{ id: WizardStep; title: string; subtitle: string; icon: React.ComponentType<{ className?: string }> }> = [
+  const steps: Array<{
+    id: WizardStep;
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
     {
       id: 1,
-      title: isTh ? "เลือกเกม & เวอร์ชัน" : "Game & Version",
-      subtitle: isTh ? "เทมเพลตและแท็ก Docker" : "Template & Docker tag",
-      icon: Gamepad2,
-    },
-    {
-      id: 2,
-      title: isTh ? "ชื่อ & ทรัพยากร" : "Name & Resources",
-      subtitle: isTh ? "RAM, CPU, พอร์ต, Sleep" : "RAM, CPU, port & sleep",
+      title: "Name & Resources",
+      subtitle: "Version, RAM, CPU, sleep",
       icon: Sliders,
     },
     {
-      id: 3,
-      title: isTh ? "โลก & ม็อด" : "World & Mods",
-      subtitle: isCoreKeeper ? "World, mod.io, Env" : isTh ? "ตั้งค่าเกมเพลย์ & ม็อด" : "Gameplay & mods",
+      id: 2,
+      title: "World & Mods",
+      subtitle: isCoreKeeper ? "World, mod.io & env" : "Gameplay & mods",
       icon: Package,
     },
     {
-      id: 4,
-      title: isEdit
-        ? isTh
-          ? "ตรวจสอบ & บันทึก"
-          : "Review & Save"
-        : isTh
-          ? "ตรวจสอบ & เปิดใช้"
-          : "Review & Deploy",
-      subtitle: isEdit
-        ? isTh
-          ? "สรุปการแก้ไข"
-          : "Confirm changes"
-        : isTh
-          ? "สรุป & สถานะติดตั้ง"
-          : "Summary & live deploy",
+      id: 3,
+      title: isEdit ? "Review & Save" : "Review & Deploy",
+      subtitle: isEdit ? "Confirm changes" : "Summary & live deploy",
       icon: Rocket,
     },
   ];
@@ -488,15 +484,11 @@ export function ServerFormModal({
 
   const goToNext = () => {
     setLocalError(null);
-    if (step === 2 && name.trim().length < 2) {
-      setLocalError(
-        isTh
-          ? "กรุณาตั้งชื่อเซิร์ฟเวอร์อย่างน้อย 2 ตัวอักษร"
-          : "Please enter a server name (at least 2 characters)."
-      );
+    if (step === 1 && name.trim().length < 2) {
+      setLocalError("Please enter a server name (at least 2 characters).");
       return;
     }
-    const next = Math.min(4, step + 1) as WizardStep;
+    const next = Math.min(3, step + 1) as WizardStep;
     setStep(next);
     if (next > maxVisitedStep) setMaxVisitedStep(next);
   };
@@ -511,7 +503,10 @@ export function ServerFormModal({
       .split(/[,\n]/)
       .map((s) => s.trim())
       .filter(Boolean);
-    const parsedMaxPlayers = Math.min(64, Math.max(2, Number(maxPlayers) || currentCatalog.defaultMaxPlayers));
+    const parsedMaxPlayers = Math.min(
+      64,
+      Math.max(2, Number(maxPlayers) || currentCatalog.defaultMaxPlayers)
+    );
     const parsedIdle = Math.min(1440, Math.max(5, Number(idleTimeout) || 15));
 
     return {
@@ -551,24 +546,18 @@ export function ServerFormModal({
     setLocalError(null);
 
     if (name.trim().length < 2) {
-      setLocalError(
-        isTh
-          ? "กรุณาตั้งชื่อเซิร์ฟเวอร์อย่างน้อย 2 ตัวอักษร"
-          : "Please enter a server name (at least 2 characters)."
-      );
-      setStep(2);
+      setLocalError("Please enter a server name (at least 2 characters).");
+      setStep(1);
       return;
     }
 
     const payload = buildPayload();
 
-    // Edit mode: direct save
     if (isEdit) {
       await onSubmit(payload);
       return;
     }
 
-    // Create mode: run live provisioning checklist
     setDeploying(true);
     setDeployResult(null);
     setChecklist([
@@ -614,22 +603,12 @@ export function ServerFormModal({
       {
         id: "start",
         status: payload.autoStart ? "done" : "skipped",
-        detail: payload.autoStart
-          ? isTh
-            ? "สั่งเปิดเซิร์ฟเวอร์แล้ว"
-            : "Start command dispatched"
-          : isTh
-            ? "ข้าม (เปิดเองภายหลังได้)"
-            : "Skipped (start manually later)",
+        detail: payload.autoStart ? "Start command dispatched" : "Skipped (start manually later)",
       },
       {
         id: "ready",
         status: "done",
-        detail: res.warning
-          ? res.warning
-          : isTh
-            ? "พร้อมใช้งานในแดชบอร์ดแล้ว"
-            : "Available on your dashboard",
+        detail: res.warning || "Available on your dashboard",
       },
     ]);
     setDeployResult(res);
@@ -637,47 +616,44 @@ export function ServerFormModal({
   };
 
   const displayError = localError || error;
-  const checklistLabels: Record<ProvisionStep["id"], { en: string; th: string }> = {
-    validate: { en: "Validate config", th: "ตรวจสอบการตั้งค่า" },
-    create: { en: "Create container", th: "สร้างคอนเทนเนอร์" },
-    start: { en: "Start server", th: "เปิดเซิร์ฟเวอร์" },
-    ready: { en: "Ready", th: "พร้อมใช้งาน" },
+  const checklistLabels: Record<ProvisionStep["id"], string> = {
+    validate: "Validate config",
+    create: "Create container",
+    start: "Start server",
+    ready: "Ready",
   };
 
   const renderTipsPanel = () => (
-    <div className="mb-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 text-xs">
+    <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 text-xs">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white">
-          <BookOpen className="h-4 w-4 text-emerald-500" />
-          <span>{isTh ? "คู่มือและคำแนะนำ Core Keeper" : "Core Keeper Tips"}</span>
+          <BookOpen className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>Core Keeper Tips</span>
         </div>
         <button
           type="button"
           onClick={() => setShowTips(false)}
-          className="rounded-lg p-1 text-slate-400 hover:bg-white/60 hover:text-slate-700 dark:hover:bg-slate-800"
+          aria-label="Close tips"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-white/60 hover:text-slate-700 dark:hover:bg-slate-800"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
       <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-emerald-500/20 bg-white/80 p-3 dark:bg-slate-900/70">
+        <div className="min-w-0 rounded-xl border border-emerald-500/20 bg-white/80 p-3 dark:bg-slate-900/70">
           <div className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-            {isTh ? "แท็ก Docker & SteamCMD" : "Docker Tags & SteamCMD"}
+            Docker Tags &amp; SteamCMD
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-            {isTh
-              ? "แท็ก escaping/core-keeper-dedicated คือรุ่น wrapper — ตอนเปิดเครื่อง SteamCMD จะโหลด Dedicated Server เวอร์ชันล่าสุดจาก Steam ให้ตรงกับเกมเสมอ แนะนำใช้ latest"
-              : "Docker tags on escaping/core-keeper-dedicated are wrapper releases. On startup, SteamCMD pulls the latest Steam Dedicated Server build automatically. 'latest' is recommended."}
+            Docker tags on escaping/core-keeper-dedicated are wrapper releases. On startup, SteamCMD pulls the latest Steam Dedicated Server build automatically. &quot;latest&quot; is recommended.
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-900/70">
           <div className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-            {isTh ? "วิธีเข้าเล่นสำหรับเพื่อน" : "How Friends Join"}
+            How Friends Join
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-            {isTh
-              ? "จอยผ่าน Core Keeper Game ID ได้โดยตรง (ไม่ต้อง port forward) หรือใช้ Public / playit.gg / LAN ตามที่ตั้งไว้"
-              : "Friends can join directly using the live Core Keeper Game ID badge (no port forwarding required), or via Public (playit.gg / domain) / LAN."}
+            Friends can join directly using the live Core Keeper Game ID badge (no port forwarding required), or via Public (playit.gg / domain) / LAN.
           </p>
         </div>
       </div>
@@ -694,22 +670,20 @@ export function ServerFormModal({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(780px,88vh)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]"
+        className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]"
       >
         {/* Top Modal Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 sm:px-6 dark:border-slate-800">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate font-display text-lg font-bold text-slate-900 sm:text-xl dark:text-white">
                 {isEdit
-                  ? `${isTh ? "แก้ไขการตั้งค่า" : "Edit Server"} — ${editingServer?.name}`
-                  : isTh
-                    ? "สร้างเซิร์ฟเวอร์เกมใหม่"
-                    : "Create Game Server Wizard"}
+                  ? `Edit Server — ${editingServer?.name}`
+                  : `Create ${currentCatalog.name.split(" (")[0]} Server`}
               </h2>
               {isCoreKeeper ? (
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                  {isTh ? "พร้อม & ปรับจูนแล้ว" : "Optimized"}
+                <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2 font-mono text-[10px] font-bold leading-none text-emerald-700 dark:text-emerald-300">
+                  Optimized
                 </span>
               ) : null}
             </div>
@@ -724,21 +698,21 @@ export function ServerFormModal({
                 type="button"
                 onClick={() => setShowTips((v) => !v)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold leading-none transition",
                   showTips
                     ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                     : "border-slate-200 text-slate-600 hover:border-emerald-400 dark:border-slate-700 dark:text-slate-300"
                 )}
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{isTh ? "คู่มือ" : "Tips"}</span>
+                <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Tips</span>
               </button>
             ) : null}
             <button
               type="button"
               aria-label="Close modal"
               onClick={onClose}
-              className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -806,39 +780,39 @@ export function ServerFormModal({
             </nav>
 
             {/* Live Summary Mini Card (Desktop Sidebar) */}
-            <div className="mt-auto hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 md:block dark:border-slate-800 dark:bg-slate-900/70">
+            <div className="mt-auto hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 md:block dark:border-slate-800 dark:bg-slate-900/70">
               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {isTh ? "สรุปค่าปัจจุบัน" : "Live Summary"}
+                Live Summary
               </div>
               <div className="mt-2 space-y-1.5 text-[11px]">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">{isTh ? "เกม" : "Game"}</span>
+                  <span className="shrink-0 text-slate-500">Game</span>
                   <span className="truncate font-semibold text-slate-900 dark:text-white">
                     {currentCatalog.name.split(" (")[0]}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">{isTh ? "เวอร์ชัน" : "Tag"}</span>
+                  <span className="shrink-0 text-slate-500">Tag</span>
                   <span className="truncate font-mono font-semibold text-indigo-600 dark:text-indigo-300">
                     {version || "latest"}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">RAM / CPU</span>
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="shrink-0 text-slate-500">RAM / CPU</span>
+                  <span className="truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
                     {formatGb(ramLimitMb)}G · {cpuLimit}c
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">{isTh ? "พอร์ต" : "Port"}</span>
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="shrink-0 text-slate-500">Port</span>
+                  <span className="truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
                     :{hostPort || currentCatalog.defaultPort}
                   </span>
                 </div>
               </div>
               <div className="mt-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
                 <div className="flex justify-between font-mono text-[10px] text-slate-500">
-                  <span>{isTh ? "RAM หลังเพิ่ม" : "Projected RAM"}</span>
+                  <span>Projected RAM</span>
                   <span
                     className={cn(
                       "font-bold",
@@ -876,98 +850,54 @@ export function ServerFormModal({
             {showTips && isCoreKeeper ? renderTipsPanel() : null}
 
             {displayError ? (
-              <div className="mb-4 flex items-start gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+              <div className="mb-4 flex min-w-0 items-start gap-2 overflow-hidden rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{displayError}</span>
+                <span className="min-w-0 break-words">{displayError}</span>
               </div>
             ) : null}
 
-            {/* STEP 1: SELECT GAME & VERSION */}
+            {/* STEP 1: NAME & RESOURCES (includes Version / Docker Tag pills) */}
             {step === 1 ? (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {isTh ? "1. เลือกเทมเพลตเกม" : "1. Choose a Game Template"}
+                    1. Name &amp; Resources
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {isEdit
-                      ? isTh
-                        ? "ไม่สามารถเปลี่ยนเกมหลังจากสร้างคอนเทนเนอร์แล้ว แต่สามารถเปลี่ยนเวอร์ชันและ Flavor ได้"
-                        : "Game template cannot be changed after creation, but you can switch flavor or Docker tag."
-                      : isTh
-                        ? "Core Keeper ถูกปรับจูนให้พร้อมที่สุดสำหรับ CT 105 และมีระบบ mod.io ในตัว"
-                        : "Core Keeper is tuned and verified for this host with built-in mod.io support."}
+                    Choose a server name, Docker tag, and tune RAM/vCPU with live host guardrail feedback.
                   </p>
+                </div>
 
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {orderedCatalog.map((item) => {
-                      const selected = item.id === selectedCatalogId;
-                      const isFeatured = item.id === "core-keeper";
-                      const Icon = pickGameIcon(item.id);
-                      const disabled = isEdit && !selected;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => applyCatalog(item)}
-                          className={cn(
-                            "flex flex-col rounded-2xl border p-4 text-left transition",
-                            selected
-                              ? isFeatured
-                                ? "border-emerald-500 bg-emerald-500/[0.08] ring-2 ring-emerald-500/30"
-                                : "border-indigo-500 bg-indigo-500/[0.08] ring-2 ring-indigo-500/30"
-                              : disabled
-                                ? "cursor-not-allowed border-slate-200/60 bg-slate-50 opacity-45 dark:border-slate-800 dark:bg-slate-900/40"
-                                : "border-slate-200 bg-white hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-indigo-500/60"
-                          )}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span
-                              className={cn(
-                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
-                                isFeatured
-                                  ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                                  : "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
-                              )}
-                            >
-                              <Icon className="h-4.5 w-4.5" />
-                            </span>
-                            {isFeatured ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-950">
-                                <Sparkles className="h-2.5 w-2.5" />
-                                {isTh ? "พร้อมสุด" : "Optimized"}
-                              </span>
-                            ) : item.ownedInLibrary ? (
-                              <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[9px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                {item.copyCount}x
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
-                            {item.name}
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                            {item.shortDesc}
-                          </p>
-                          <div className="mt-3 flex flex-wrap gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                            <span>{formatGb(item.recommendedRamMb, 0)}G RAM</span>
-                            <span>· {item.defaultCpu} vCPU</span>
-                            <span>· :{item.suggestedPort ?? item.defaultPort}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
+                {/* Server Name + Version */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Server Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={`${currentCatalog.name.split(" (")[0]} Squad`}
+                      className={cn(INPUT_CLS, "text-sm font-semibold")}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Version / Docker Tag</label>
+                    <input
+                      type="text"
+                      value={version}
+                      onChange={(e) => setVersion(e.target.value)}
+                      placeholder="latest"
+                      className={cn(INPUT_CLS, "font-mono")}
+                    />
                   </div>
                 </div>
 
-                {/* Flavor + Version Tag */}
-                <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "Flavor / รูปแบบ" : "Server Flavor"}
-                      </label>
+                {/* Flavor & Live Docker Hub Tags */}
+                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                  {currentCatalog.flavors.length > 1 ? (
+                    <div className="mb-3.5 border-b border-slate-200/70 pb-3.5 dark:border-slate-800">
+                      <span className={LABEL_CLS}>Server Flavor</span>
                       <div className="flex flex-wrap gap-1.5">
                         {currentCatalog.flavors.map((f) => (
                           <button
@@ -978,7 +908,7 @@ export function ServerFormModal({
                               if (!isEdit) setVersion(f.defaultVersion || "latest");
                             }}
                             className={cn(
-                              "rounded-xl border px-3 py-2 text-xs font-semibold transition",
+                              "inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold leading-none transition",
                               flavor === f.id
                                 ? "border-indigo-500 bg-indigo-600 text-white"
                                 : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
@@ -989,91 +919,42 @@ export function ServerFormModal({
                         ))}
                       </div>
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "เวอร์ชัน / Docker Tag" : "Version / Docker Tag"}
-                      </label>
-                      <input
-                        type="text"
-                        value={version}
-                        onChange={(e) => setVersion(e.target.value)}
-                        placeholder="latest"
-                        className={cn(INPUT_CLS, "font-mono")}
-                      />
-                    </div>
-                  </div>
+                  ) : null}
 
-                  {/* Live Docker Hub Tag Pills */}
-                  <div className="mt-4 border-t border-slate-200/70 pt-3.5 dark:border-slate-800">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                        {liveTagSource === "dockerhub"
-                          ? isTh
-                            ? "แท็กจริงจาก Docker Hub (คลิกเพื่อเลือก)"
-                            : "Live Docker Hub Tags (click to select)"
-                          : isTh
-                            ? "เวอร์ชันแนะนำ"
-                            : "Preset Versions"}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500">
-                        {loadingTags ? (
-                          <>
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                            <span>{isTh ? "กำลังดึง..." : "Fetching..."}</span>
-                          </>
-                        ) : (
-                          `${liveTags.length} tags`
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      {liveTagSource === "dockerhub"
+                        ? "Live Docker Hub Tags (click to select)"
+                        : "Preset Versions"}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-slate-500">
+                      {loadingTags ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <span>Fetching...</span>
+                        </>
+                      ) : (
+                        `${liveTags.length} tags`
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {liveTags.slice(0, 12).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setVersion(tag)}
+                        className={cn(
+                          "inline-flex h-7 items-center rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition",
+                          version === tag
+                            ? "border-emerald-500 bg-emerald-500 text-slate-950"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
                         )}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {liveTags.slice(0, 14).map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => setVersion(tag)}
-                          className={cn(
-                            "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
-                            version === tag
-                              ? "border-emerald-500 bg-emerald-500 text-slate-950"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
-                          )}
-                        >
-                          {tag}
-                        </button>
-                      ))}
-                    </div>
+                      >
+                        {tag}
+                      </button>
+                    ))}
                   </div>
-                </div>
-              </div>
-            ) : null}
-
-            {/* STEP 2: NAME & RESOURCES */}
-            {step === 2 ? (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {isTh ? "2. ตั้งชื่อและจัดสรรทรัพยากร" : "2. Server Name & Resources"}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {isTh
-                      ? "เลื่อนสไลเดอร์เพื่อปรับ RAM / vCPU พร้อมตรวจเช็กผลกระทบกับเครื่องโฮสต์แบบเรียลไทม์"
-                      : "Tune RAM and vCPU with live host RAM & Swap guardrail feedback."}
-                  </p>
-                </div>
-
-                <div>
-                  <label className={LABEL_CLS}>
-                    {isTh ? "ชื่อเซิร์ฟเวอร์ *" : "Server Name *"}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={`${currentCatalog.name.split(" (")[0]} Squad`}
-                    className={cn(INPUT_CLS, "h-11 text-sm font-semibold")}
-                  />
                 </div>
 
                 {/* Sliders Grid */}
@@ -1081,7 +962,7 @@ export function ServerFormModal({
                   {/* RAM Slider with Safe/Warn/Danger Zones */}
                   <div
                     className={cn(
-                      "rounded-2xl border p-4",
+                      "min-w-0 overflow-hidden rounded-2xl border p-4",
                       ramZone === "danger"
                         ? "border-rose-500/45 bg-rose-500/[0.06]"
                         : ramZone === "warn"
@@ -1091,12 +972,12 @@ export function ServerFormModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                        <HardDrive className="h-4 w-4 text-emerald-500" />
+                        <HardDrive className="h-4 w-4 shrink-0 text-emerald-500" />
                         RAM Limit
                       </span>
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 font-mono text-xs font-bold",
+                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-bold",
                           ramZone === "danger"
                             ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
                             : ramZone === "warn"
@@ -1125,31 +1006,36 @@ export function ServerFormModal({
                     />
                     <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
                       <span>0.5G</span>
-                      <span>
-                        {isTh ? "แนะนำ" : "Rec"} {formatGb(currentCatalog.recommendedRamMb)}G
-                      </span>
+                      <span>Rec {formatGb(currentCatalog.recommendedRamMb)}G</span>
                       <span>{formatGb(ramMaxSlider)}G</span>
                     </div>
                     <div className="mt-3 rounded-xl bg-white/75 px-3 py-2 font-mono text-[10px] text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
-                      <div className="flex justify-between">
-                        <span>{isTh ? "RAM โฮสต์ปัจจุบัน" : "Current Host Used"}</span>
-                        <span>
+                      <div className="flex justify-between gap-2">
+                        <span>Current Host Used</span>
+                        <span className="shrink-0">
                           {formatGb(hostBudget.hostUsedRamMb)} / {formatGb(hostBudget.hostRamMb)} GB
                         </span>
                       </div>
-                      <div className="mt-0.5 flex justify-between">
-                        <span>{isTh ? "โควตารวมหลังสร้าง" : "Total Reserved"}</span>
+                      <div className="mt-0.5 flex justify-between gap-2">
+                        <span>Total Reserved</span>
                         <span
                           className={cn(
-                            projectedAllocatedMb > usableRamMbSafe && "font-bold text-amber-600 dark:text-amber-400"
+                            "shrink-0",
+                            projectedAllocatedMb > usableRamMbSafe &&
+                              "font-bold text-amber-600 dark:text-amber-400"
                           )}
                         >
                           {formatGb(projectedAllocatedMb)} / {formatGb(hostBudget.usableRamMb)} GB
                         </span>
                       </div>
-                      <div className="mt-0.5 flex justify-between">
+                      <div className="mt-0.5 flex justify-between gap-2">
                         <span>Swap</span>
-                        <span className={cn(swapPct > 80 && "font-bold text-rose-600 dark:text-rose-400")}>
+                        <span
+                          className={cn(
+                            "shrink-0",
+                            swapPct > 80 && "font-bold text-rose-600 dark:text-rose-400"
+                          )}
+                        >
                           {hostBudget.swapTotalMb > 0
                             ? `${formatGb(hostBudget.swapUsedMb, 2)} / ${formatGb(hostBudget.swapTotalMb)} GB (${swapPct}%)`
                             : "—"}
@@ -1161,7 +1047,7 @@ export function ServerFormModal({
                   {/* CPU Slider */}
                   <div
                     className={cn(
-                      "rounded-2xl border p-4",
+                      "min-w-0 overflow-hidden rounded-2xl border p-4",
                       cpuZone === "danger"
                         ? "border-rose-500/45 bg-rose-500/[0.06]"
                         : cpuZone === "warn"
@@ -1171,12 +1057,12 @@ export function ServerFormModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                        <Cpu className="h-4 w-4 text-indigo-500" />
+                        <Cpu className="h-4 w-4 shrink-0 text-indigo-500" />
                         vCPU Limit
                       </span>
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 font-mono text-xs font-bold",
+                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-bold",
                           cpuZone === "danger"
                             ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
                             : cpuZone === "warn"
@@ -1205,33 +1091,23 @@ export function ServerFormModal({
                     />
                     <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
                       <span>0.5</span>
-                      <span>
-                        {isTh ? "แนะนำ" : "Rec"} {currentCatalog.defaultCpu} vCPU
-                      </span>
+                      <span>Rec {currentCatalog.defaultCpu} vCPU</span>
                       <span>{cpuMaxSlider} vCPU</span>
                     </div>
                     <div className="mt-3 rounded-xl bg-white/75 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
                       {cpuZone === "danger"
-                        ? isTh
-                          ? "⚠ ใช้เกือบเต็มคอร์เครื่อง — อาจทำให้แอปอื่นบน CT 105 ช้าลงได้"
-                          : "⚠ Uses nearly all host CPU cores — other apps may slow down."
+                        ? "Uses nearly all host CPU cores — other services may slow down."
                         : cpuZone === "warn"
-                          ? isTh
-                            ? "การใช้ CPU สูง เหมาะกับช่วงมีผู้เล่นเยอะ"
-                            : "High CPU allocation — suitable for busy sessions."
-                          : isTh
-                            ? "✓ อยู่ในช่วงปลอดภัย สมดุลระหว่างความลื่นและความเสถียร"
-                            : "✓ Safe zone — well balanced with host services."}
+                          ? "High CPU allocation — suitable for busy sessions."
+                          : "Safe zone — well balanced with host services."}
                     </div>
                   </div>
                 </div>
 
                 {/* Max Players, Auto-Sleep, Assigned Port */}
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <label className={LABEL_CLS}>
-                      {isTh ? "ผู้เล่นสูงสุด (2–64)" : "Max Players (2–64)"}
-                    </label>
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Max Players (2–64)</label>
                     <input
                       type="number"
                       min={2}
@@ -1241,10 +1117,8 @@ export function ServerFormModal({
                       className={cn(INPUT_CLS, "font-mono")}
                     />
                   </div>
-                  <div>
-                    <label className={LABEL_CLS}>
-                      {isTh ? "พักอัตโนมัติเมื่อว่าง (นาที)" : "Auto-Sleep Timeout (min)"}
-                    </label>
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Auto-Sleep Timeout (min)</label>
                     <input
                       type="number"
                       min={5}
@@ -1260,7 +1134,7 @@ export function ServerFormModal({
                           type="button"
                           onClick={() => setIdleTimeout(String(m))}
                           className={cn(
-                            "rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold",
+                            "inline-flex h-6 items-center rounded-md px-2 font-mono text-[10px] font-semibold leading-none transition",
                             Number(idleTimeout) === m
                               ? "bg-indigo-600 text-white"
                               : "bg-slate-200/80 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300"
@@ -1271,13 +1145,11 @@ export function ServerFormModal({
                       ))}
                     </div>
                   </div>
-                  <div>
-                    <label className={LABEL_CLS}>
-                      {isTh ? "พอร์ตที่ระบบจัดให้" : "Assigned Port"}
-                    </label>
-                    <div className="flex h-10 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                      <span>:{hostPort || currentCatalog.defaultPort}</span>
-                      <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Assigned Port</label>
+                    <div className="flex h-10 items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-xs font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                      <span className="truncate">:{hostPort || currentCatalog.defaultPort}</span>
+                      <span className="shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
                         {currentCatalog.protocol}
                       </span>
                     </div>
@@ -1289,26 +1161,22 @@ export function ServerFormModal({
                   <button
                     type="button"
                     onClick={() => setShowAdvancedResources((v) => !v)}
-                    className="flex w-full items-center justify-between bg-slate-50/80 px-4 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
+                    className="flex h-11 w-full items-center justify-between bg-slate-50/80 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
                   >
-                    <span>
-                      {isTh
-                        ? "ตั้งค่าขั้นสูง (Port override, PUID/PGID, Backup)"
-                        : "Advanced Settings (Port override, PUID/PGID, Backups)"}
+                    <span className="truncate">
+                      Advanced Settings (Port override, PUID/PGID, Backups)
                     </span>
                     <ChevronDown
                       className={cn(
-                        "h-4 w-4 transition",
+                        "h-4 w-4 shrink-0 transition",
                         showAdvancedResources && "rotate-180"
                       )}
                     />
                   </button>
                   {showAdvancedResources ? (
                     <div className="grid gap-4 border-t border-slate-200/80 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
-                      <div>
-                        <label className={LABEL_CLS}>
-                          {isTh ? "กำหนดพอร์ตเอง" : "Host Port Override"}
-                        </label>
+                      <div className="min-w-0">
+                        <label className={LABEL_CLS}>Host Port Override</label>
                         <input
                           type="number"
                           min={1024}
@@ -1318,7 +1186,7 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className={LABEL_CLS}>PUID</label>
                         <input
                           type="number"
@@ -1327,7 +1195,7 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className={LABEL_CLS}>PGID</label>
                         <input
                           type="number"
@@ -1336,10 +1204,8 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div>
-                        <label className={LABEL_CLS}>
-                          {isTh ? "จำนวน Backup ที่เก็บ" : "Backups to Keep"}
-                        </label>
+                      <div className="min-w-0">
+                        <label className={LABEL_CLS}>Backups to Keep</label>
                         <input
                           type="number"
                           min={1}
@@ -1357,7 +1223,7 @@ export function ServerFormModal({
                             onChange={(e) => setAutoBackup(e.target.checked)}
                             className="rounded border-slate-300"
                           />
-                          <span>{isTh ? "Auto-Backup รายวัน" : "Daily Auto-Backup"}</span>
+                          <span>Daily Auto-Backup</span>
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                           <input
@@ -1366,7 +1232,7 @@ export function ServerFormModal({
                             onChange={(e) => setAutoUpdate(e.target.checked)}
                             className="rounded border-slate-300"
                           />
-                          <span>{isTh ? "อัปเดต Image อัตโนมัติ" : "Auto-Update Image"}</span>
+                          <span>Auto-Update Image</span>
                         </label>
                       </div>
                     </div>
@@ -1375,30 +1241,24 @@ export function ServerFormModal({
               </div>
             ) : null}
 
-            {/* STEP 3: WORLD & MODS */}
-            {step === 3 ? (
+            {/* STEP 2: WORLD & MODS */}
+            {step === 2 ? (
               <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {isTh ? "3. ตั้งค่าโลกและม็อด" : "3. World Settings & Mods"}
+                    2. World Settings &amp; Mods
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     {isCoreKeeper
-                      ? isTh
-                        ? "ปรับค่าโลก Core Keeper และเลือกม็อดจาก mod.io ได้ในหน้าเดียว"
-                        : "Configure your Core Keeper world and pick mods directly from mod.io."
-                      : isTh
-                        ? "ปรับค่าเกมเพลย์พื้นฐานและรายการม็อด"
-                        : "Configure gameplay defaults and optional mods."}
+                      ? "Configure your Core Keeper world and pick mods directly from mod.io."
+                      : "Configure gameplay defaults and optional mods."}
                   </p>
                 </div>
 
                 {isCoreKeeper ? (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "ชื่อโลก (WORLD_NAME)" : "World Name (WORLD_NAME)"}
-                      </label>
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>World Name (WORLD_NAME)</label>
                       <input
                         type="text"
                         value={getEnvKey("WORLD_NAME")}
@@ -1407,86 +1267,58 @@ export function ServerFormModal({
                         className={INPUT_CLS}
                       />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "World Seed (เฉพาะสร้างโลกใหม่)" : "World Seed (new world only)"}
-                      </label>
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>World Seed (new world only)</label>
                       <input
                         type="text"
                         value={getEnvKey("WORLD_SEED")}
                         onChange={(e) => setEnvKey("WORLD_SEED", e.target.value)}
-                        placeholder={isTh ? "สุ่มอัตโนมัติ" : "Random"}
+                        placeholder="Random"
                         className={cn(INPUT_CLS, "font-mono")}
                       />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "ความยาก (WORLD_MODE)" : "Difficulty (WORLD_MODE)"}
-                      </label>
-                      <select
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Difficulty (WORLD_MODE)</label>
+                      <CustomSelect
                         value={getEnvKey("WORLD_MODE") || "0"}
-                        onChange={(e) => setEnvKey("WORLD_MODE", e.target.value)}
-                        className={INPUT_CLS}
-                      >
-                        <option value="0">0 — Normal</option>
-                        <option value="1">1 — Hard</option>
-                        <option value="2">2 — Creative</option>
-                        <option value="4">4 — Casual</option>
-                      </select>
+                        onChange={(v) => setEnvKey("WORLD_MODE", v)}
+                        options={WORLD_MODE_OPTIONS}
+                        ariaLabel="Difficulty"
+                        className="w-full"
+                      />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "เทศกาล (SEASON)" : "Season Event (SEASON)"}
-                      </label>
-                      <select
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Season Event (SEASON)</label>
+                      <CustomSelect
                         value={getEnvKey("SEASON")}
-                        onChange={(e) => setEnvKey("SEASON", e.target.value)}
-                        className={INPUT_CLS}
-                      >
-                        <option value="">
-                          {isTh ? "อัตโนมัติ (ตามวันที่จริง)" : "Auto (Real date)"}
-                        </option>
-                        <option value="0">0 — None</option>
-                        <option value="1">1 — Easter</option>
-                        <option value="2">2 — Halloween</option>
-                        <option value="3">3 — Christmas</option>
-                        <option value="4">4 — Valentine</option>
-                        <option value="5">5 — Anniversary</option>
-                        <option value="6">6 — Cherry Blossom</option>
-                        <option value="7">7 — Lunar New Year</option>
-                      </select>
+                        onChange={(v) => setEnvKey("SEASON", v)}
+                        options={SEASON_OPTIONS}
+                        ariaLabel="Season Event"
+                        className="w-full"
+                      />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "สล็อตเซฟโลก (WORLD_INDEX)" : "World Slot (WORLD_INDEX)"}
-                      </label>
-                      <select
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>World Slot (WORLD_INDEX)</label>
+                      <CustomSelect
                         value={getEnvKey("WORLD_INDEX") || "0"}
-                        onChange={(e) => setEnvKey("WORLD_INDEX", e.target.value)}
-                        className={INPUT_CLS}
-                      >
-                        <option value="0">0 — Primary</option>
-                        <option value="1">1 — Slot 1</option>
-                        <option value="2">2 — Slot 2</option>
-                      </select>
+                        onChange={(v) => setEnvKey("WORLD_INDEX", v)}
+                        options={WORLD_INDEX_OPTIONS}
+                        ariaLabel="World Slot"
+                        className="w-full"
+                      />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "Game ID กำหนดเอง (ไม่บังคับ)" : "Custom Game ID (optional)"}
-                      </label>
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Custom Game ID (optional)</label>
                       <input
                         type="text"
                         value={getEnvKey("GAME_ID")}
                         onChange={(e) => setEnvKey("GAME_ID", e.target.value)}
-                        placeholder={isTh ? "สุ่มอัตโนมัติ (28 ตัวอักษร)" : "Auto-generated (28 chars)"}
+                        placeholder="Auto-generated (28 chars)"
                         className={cn(INPUT_CLS, "font-mono")}
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className={LABEL_CLS}>
-                        Discord Webhook URL (
-                        {isTh ? "แจ้งเตือนสถานะ & Game ID อัตโนมัติ" : "optional"})
-                      </label>
+                    <div className="min-w-0 sm:col-span-2">
+                      <label className={LABEL_CLS}>Discord Webhook URL (optional)</label>
                       <input
                         type="url"
                         value={getEnvKey("DISCORD_WEBHOOK_URL")}
@@ -1498,7 +1330,7 @@ export function ServerFormModal({
                   </div>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <label className={LABEL_CLS}>MOTD</label>
                       <input
                         type="text"
@@ -1508,7 +1340,7 @@ export function ServerFormModal({
                         className={INPUT_CLS}
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className={LABEL_CLS}>World Seed</label>
                       <input
                         type="text"
@@ -1518,35 +1350,28 @@ export function ServerFormModal({
                         className={cn(INPUT_CLS, "font-mono")}
                       />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>{isTh ? "ความยาก" : "Difficulty"}</label>
-                      <select
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Difficulty</label>
+                      <CustomSelect
                         value={difficulty || "normal"}
-                        onChange={(e) => setDifficulty(e.target.value)}
-                        className={INPUT_CLS}
-                      >
-                        <option value="peaceful">Peaceful</option>
-                        <option value="easy">Easy</option>
-                        <option value="normal">Normal</option>
-                        <option value="hard">Hard</option>
-                      </select>
+                        onChange={(v) => setDifficulty(v)}
+                        options={DIFFICULTY_OPTIONS}
+                        ariaLabel="Difficulty"
+                        className="w-full"
+                      />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>{isTh ? "โหมดเกม" : "Gamemode"}</label>
-                      <select
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Gamemode</label>
+                      <CustomSelect
                         value={gamemode || "survival"}
-                        onChange={(e) => setGamemode(e.target.value)}
-                        className={INPUT_CLS}
-                      >
-                        <option value="survival">Survival</option>
-                        <option value="creative">Creative</option>
-                        <option value="adventure">Adventure</option>
-                      </select>
+                        onChange={(v) => setGamemode(v)}
+                        options={GAMEMODE_OPTIONS}
+                        ariaLabel="Gamemode"
+                        className="w-full"
+                      />
                     </div>
-                    <div>
-                      <label className={LABEL_CLS}>
-                        {isTh ? "รหัสผ่านเซิร์ฟเวอร์ (ไม่บังคับ)" : "Server Password (optional)"}
-                      </label>
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Server Password (optional)</label>
                       <input
                         type="password"
                         value={password}
@@ -1561,11 +1386,11 @@ export function ServerFormModal({
                             checked={clearPassword}
                             onChange={(e) => setClearPassword(e.target.checked)}
                           />
-                          <span>{isTh ? "ล้างรหัสผ่านเดิม" : "Clear existing password"}</span>
+                          <span>Clear existing password</span>
                         </label>
                       ) : null}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className={LABEL_CLS}>Whitelist</label>
                       <input
                         type="text"
@@ -1583,7 +1408,7 @@ export function ServerFormModal({
                           onChange={(e) => setPvp(e.target.checked)}
                           className="rounded border-slate-300"
                         />
-                        <span>{isTh ? "เปิด PvP" : "Enable PvP"}</span>
+                        <span>Enable PvP</span>
                       </label>
                     </div>
                   </div>
@@ -1591,12 +1416,10 @@ export function ServerFormModal({
 
                 {/* Built-in mod.io Rich Picker for Core Keeper */}
                 {isCoreKeeper ? (
-                  <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.05] p-4">
+                  <div className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.05] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        {isTh
-                          ? "ติดตั้งม็อดอัตโนมัติ (mod.io Built-in Picker)"
-                          : "Auto-Install Mods (mod.io Built-in Picker)"}
+                        Auto-Install Mods (mod.io Built-in Picker)
                       </span>
                       <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                         <input
@@ -1611,36 +1434,20 @@ export function ServerFormModal({
                       </label>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      {isTh ? (
-                        <>
-                          ระบบจำ API Key &amp; URL ในเบราว์เซอร์ให้อัตโนมัติ (localStorage) — ขอได้ที่{" "}
-                          <a
-                            href="https://mod.io/me/access"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-semibold text-emerald-700 underline dark:text-emerald-300"
-                          >
-                            mod.io/me/access
-                          </a>
-                        </>
-                      ) : (
-                        <>
-                          Your mod.io API Key &amp; URL persist locally in your browser. Get them at{" "}
-                          <a
-                            href="https://mod.io/me/access"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-semibold text-emerald-700 underline dark:text-emerald-300"
-                          >
-                            mod.io/me/access
-                          </a>
-                          .
-                        </>
-                      )}
+                      Your mod.io API Key &amp; URL persist locally in your browser. Get them at{" "}
+                      <a
+                        href="https://mod.io/me/access"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-emerald-700 underline dark:text-emerald-300"
+                      >
+                        mod.io/me/access
+                      </a>
+                      .
                     </p>
 
                     <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                      <div>
+                      <div className="min-w-0">
                         <label className={LABEL_CLS}>MODIO_API_KEY</label>
                         <input
                           type="password"
@@ -1650,7 +1457,7 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className={LABEL_CLS}>MODIO_API_URL</label>
                         <input
                           type="text"
@@ -1660,11 +1467,9 @@ export function ServerFormModal({
                           className={cn(INPUT_CLS, "font-mono")}
                         />
                       </div>
-                      <div className="sm:col-span-2">
+                      <div className="min-w-0 sm:col-span-2">
                         <label className={LABEL_CLS}>
-                          {isTh
-                            ? `รายชื่อม็อดที่เลือก (${selectedModioSlugs.length}) — คั่นด้วยลูกน้ำ`
-                            : `Selected Mod IDs (${selectedModioSlugs.length}) — comma-separated`}
+                          Selected Mod IDs ({selectedModioSlugs.length}) — comma-separated
                         </label>
                         <input
                           type="text"
@@ -1676,9 +1481,9 @@ export function ServerFormModal({
                       </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <div className="relative min-w-[160px] flex-1">
-                        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
                           value={modioQuery}
@@ -1689,42 +1494,33 @@ export function ServerFormModal({
                               if (getEnvKey("MODIO_API_KEY")) void handleFetchModio(1, modioSort);
                             }
                           }}
-                          placeholder={
-                            isTh ? "ค้นหาม็อดบน mod.io..." : "Search mods on mod.io..."
-                          }
+                          placeholder="Search mods on mod.io..."
                           className={cn(INPUT_CLS, "pl-9")}
                         />
                       </div>
-                      <select
+                      <CustomSelect
                         value={modioSort}
-                        onChange={(e) => {
-                          const next = e.target.value as
-                            | "downloads"
-                            | "rating"
-                            | "updated"
-                            | "newest";
+                        onChange={(v) => {
+                          const next = v as "downloads" | "rating" | "updated" | "newest";
                           setModioSort(next);
                           if (getEnvKey("MODIO_API_KEY")) void handleFetchModio(1, next);
                         }}
-                        className={cn(INPUT_CLS, "w-40")}
-                      >
-                        <option value="downloads">{isTh ? "โหลดเยอะสุด" : "Most Downloaded"}</option>
-                        <option value="rating">{isTh ? "เรตติ้งสูงสุด" : "Highest Rated"}</option>
-                        <option value="updated">{isTh ? "อัปเดตล่าสุด" : "Recently Updated"}</option>
-                        <option value="newest">{isTh ? "มาใหม่" : "Newest"}</option>
-                      </select>
+                        options={MODIO_SORT_OPTIONS}
+                        ariaLabel="Sort mods"
+                        className="w-44 shrink-0"
+                      />
                       <button
                         type="button"
                         disabled={modioBusy || !getEnvKey("MODIO_API_KEY")}
                         onClick={() => void handleFetchModio(1, modioSort)}
-                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold leading-none text-white transition hover:bg-emerald-500 disabled:opacity-50"
                       >
                         {modioBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Search className="h-3.5 w-3.5" />
                         )}
-                        <span>{isTh ? "ดึงม็อด" : "Fetch"}</span>
+                        <span>Fetch</span>
                       </button>
                     </div>
 
@@ -1738,26 +1534,24 @@ export function ServerFormModal({
                       <>
                         <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
                           <span className="font-mono">
-                            {isTh
-                              ? `หน้า ${modioPage}/${modioTotalPages} · ทั้งหมด ${modioTotal} ม็อด`
-                              : `Page ${modioPage}/${modioTotalPages} · ${modioTotal} total`}
+                            Page {modioPage}/{modioTotalPages} · {modioTotal} total
                           </span>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               disabled={modioBusy || modioPage <= 1}
                               onClick={() => void handleFetchModio(modioPage - 1, modioSort)}
-                              className="rounded-lg border border-slate-300 px-2.5 py-1 text-[10px] font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                              className="inline-flex h-7 items-center rounded-lg border border-slate-300 px-2.5 text-[10px] font-semibold leading-none hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                             >
-                              {isTh ? "ก่อนหน้า" : "Prev"}
+                              Prev
                             </button>
                             <button
                               type="button"
                               disabled={modioBusy || modioPage >= modioTotalPages}
                               onClick={() => void handleFetchModio(modioPage + 1, modioSort)}
-                              className="rounded-lg border border-slate-300 px-2.5 py-1 text-[10px] font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                              className="inline-flex h-7 items-center rounded-lg border border-slate-300 px-2.5 text-[10px] font-semibold leading-none hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                             >
-                              {isTh ? "ถัดไป" : "Next"}
+                              Next
                             </button>
                           </div>
                         </div>
@@ -1774,13 +1568,13 @@ export function ServerFormModal({
                               <div
                                 key={m.id}
                                 className={cn(
-                                  "flex flex-col overflow-hidden rounded-xl border transition",
+                                  "flex min-w-0 flex-col overflow-hidden rounded-xl border transition",
                                   selected
                                     ? "border-emerald-500 bg-emerald-500/10"
                                     : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950"
                                 )}
                               >
-                                <div className="flex gap-2.5 p-2.5">
+                                <div className="flex min-w-0 gap-2.5 p-2.5">
                                   {m.image ? (
                                     <img
                                       src={m.image}
@@ -1797,7 +1591,7 @@ export function ServerFormModal({
                                         href={m.url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="truncate text-xs font-bold text-slate-900 hover:underline dark:text-white"
+                                        className="min-w-0 truncate text-xs font-bold text-slate-900 hover:underline dark:text-white"
                                       >
                                         {m.name}
                                       </a>
@@ -1805,13 +1599,13 @@ export function ServerFormModal({
                                         type="button"
                                         onClick={() => toggleModioSlug(m.slug)}
                                         className={cn(
-                                          "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition",
+                                          "inline-flex h-6 shrink-0 items-center rounded-md px-2 font-mono text-[10px] font-bold leading-none transition",
                                           selected
                                             ? "bg-emerald-500 text-slate-950"
                                             : "bg-slate-900 text-white hover:bg-emerald-600 dark:bg-white dark:text-slate-950"
                                         )}
                                       >
-                                        {selected ? (isTh ? "เพิ่มแล้ว" : "Added") : "+ Add"}
+                                        {selected ? "Added" : "+ Add"}
                                       </button>
                                     </div>
                                     <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">
@@ -1832,20 +1626,16 @@ export function ServerFormModal({
                                         onClick={() => toggleModioSlug("core-lib")}
                                         className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
                                       >
-                                        {isTh
-                                          ? "⚠ ต้องลง core-lib ก่อน (+คลิกเพิ่ม)"
-                                          : "⚠ Needs core-lib (+Add)"}
+                                        Needs core-lib (+Add)
                                       </button>
                                     ) : m.hasDependencies ? (
                                       <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
-                                        {isTh ? "⚠ มีม็อดที่ต้องลงคู่กัน" : "⚠ Has dependencies"}
+                                        Has dependencies
                                       </span>
                                     ) : null}
                                     {m.maybeClientOnly ? (
                                       <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
-                                        {isTh
-                                          ? "อาจเป็น Client-Only (ระวัง crash)"
-                                          : "May be Client-Only"}
+                                        May be Client-Only
                                       </span>
                                     ) : null}
                                   </div>
@@ -1858,10 +1648,8 @@ export function ServerFormModal({
                     ) : null}
                   </div>
                 ) : currentCatalog.supportsMods ? (
-                  <div>
-                    <label className={LABEL_CLS}>
-                      {isTh ? "รายการม็อด (คั่นด้วยลูกน้ำ)" : "Mods (comma-separated)"}
-                    </label>
+                  <div className="min-w-0">
+                    <label className={LABEL_CLS}>Mods (comma-separated)</label>
                     <input
                       type="text"
                       value={modsText}
@@ -1877,23 +1665,21 @@ export function ServerFormModal({
                   <button
                     type="button"
                     onClick={() => setShowAdvancedEnv((v) => !v)}
-                    className="flex w-full items-center justify-between bg-slate-50/80 px-4 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
+                    className="flex h-11 w-full items-center justify-between bg-slate-50/80 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-900"
                   >
-                    <span>
-                      {isTh
-                        ? "ตั้งค่าขั้นสูง (Custom Env, ที่อยู่ Public / LAN, Mod Pack URL)"
-                        : "Advanced (Custom Env, Public / LAN Display, Mod Pack URL)"}
+                    <span className="truncate">
+                      Advanced (Custom Env, Public / LAN Display, Mod Pack URL)
                     </span>
                     <ChevronDown
-                      className={cn("h-4 w-4 transition", showAdvancedEnv && "rotate-180")}
+                      className={cn("h-4 w-4 shrink-0 transition", showAdvancedEnv && "rotate-180")}
                     />
                   </button>
                   {showAdvancedEnv ? (
                     <div className="space-y-4 border-t border-slate-200/80 p-4 dark:border-slate-800">
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
+                        <div className="min-w-0">
                           <label className={LABEL_CLS}>
-                            Public / playit.gg Address ({isTh ? "สำหรับแสดงใน /status" : "optional"})
+                            Public / playit.gg Address (optional)
                           </label>
                           <input
                             type="text"
@@ -1903,7 +1689,7 @@ export function ServerFormModal({
                             className={cn(INPUT_CLS, "font-mono")}
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className={LABEL_CLS}>LAN IP</label>
                           <input
                             type="text"
@@ -1913,10 +1699,8 @@ export function ServerFormModal({
                             className={cn(INPUT_CLS, "font-mono")}
                           />
                         </div>
-                        <div className="sm:col-span-2">
-                          <label className={LABEL_CLS}>
-                            {isTh ? "ลิงก์ Mod Pack สำหรับเพื่อน (ถ้ามี)" : "Join Mod Pack URL (optional)"}
-                          </label>
+                        <div className="min-w-0 sm:col-span-2">
+                          <label className={LABEL_CLS}>Join Mod Pack URL (optional)</label>
                           <input
                             type="url"
                             value={joinPackUrl}
@@ -1926,7 +1710,7 @@ export function ServerFormModal({
                           />
                         </div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className={LABEL_CLS}>
                           Custom Environment Variables (KEY=VALUE)
                         </label>
@@ -1944,102 +1728,87 @@ export function ServerFormModal({
               </div>
             ) : null}
 
-            {/* STEP 4: REVIEW & DEPLOY */}
-            {step === 4 ? (
+            {/* STEP 3: REVIEW & DEPLOY */}
+            {step === 3 ? (
               <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {isEdit
-                      ? isTh
-                        ? "4. ตรวจสอบการเปลี่ยนแปลง"
-                        : "4. Review Changes"
-                      : isTh
-                        ? "4. ตรวจสอบและเริ่มสร้างเซิร์ฟเวอร์"
-                        : "4. Review & Deploy"}
+                    {isEdit ? "3. Review Changes" : "3. Review & Deploy"}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     {isEdit
-                      ? isTh
-                        ? "กดบันทึกการตั้งค่าเพื่ออัปเดตเซิร์ฟเวอร์"
-                        : "Confirm your configuration and save changes."
-                      : isTh
-                        ? "ตรวจสอบสเปกและผลกระทบ RAM ก่อนกดสร้างคอนเทนเนอร์"
-                        : "Verify your configuration and host RAM impact before deploying."}
+                      ? "Confirm your configuration and save changes."
+                      : "Verify your configuration and host RAM impact before deploying."}
                   </p>
                 </div>
 
                 {/* Spec Summary Card */}
-                <div className="rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 dark:border-slate-800 dark:bg-slate-900/60">
                   <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {isTh ? "ชื่อเซิร์ฟเวอร์" : "Server Name"}
+                        Server Name
                       </div>
-                      <div className="mt-0.5 font-display text-sm font-bold text-slate-900 dark:text-white">
+                      <div className="mt-0.5 truncate font-display text-sm font-bold text-slate-900 dark:text-white">
                         {name || "—"}
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {isTh ? "เกม / Flavor" : "Game / Flavor"}
+                        Game / Flavor
                       </div>
-                      <div className="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-semibold text-slate-800 dark:text-slate-100">
                         {currentCatalog.name} ({flavor})
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Docker Tag
                       </div>
-                      <div className="mt-0.5 font-mono font-bold text-indigo-600 dark:text-indigo-300">
+                      <div className="mt-0.5 truncate font-mono font-bold text-indigo-600 dark:text-indigo-300">
                         {version || "latest"}
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         RAM / vCPU
                       </div>
-                      <div className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">
+                      <div className="mt-0.5 truncate font-mono font-bold text-slate-900 dark:text-white">
                         {formatGb(ramLimitMb)} GB · {cpuLimit} vCPU
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {isTh ? "พอร์ต / ผู้เล่นสูงสุด" : "Port / Max Players"}
+                        Port / Max Players
                       </div>
-                      <div className="mt-0.5 font-mono font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
                         :{hostPort || currentCatalog.defaultPort} ({currentCatalog.protocol}) ·{" "}
                         {maxPlayers}p
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        {isTh ? "Auto-Sleep & Backup" : "Auto-Sleep & Backup"}
+                        Auto-Sleep &amp; Backup
                       </div>
-                      <div className="mt-0.5 font-mono font-semibold text-slate-800 dark:text-slate-100">
-                        {idleTimeout}m ·{" "}
-                        {autoBackup
-                          ? isTh
-                            ? `เก็บ ${backupKeep} ไฟล์`
-                            : `Keep ${backupKeep}`
-                          : "Off"}
+                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
+                        {idleTimeout}m · {autoBackup ? `Keep ${backupKeep}` : "Off"}
                       </div>
                     </div>
                     {isCoreKeeper && getEnvKey("WORLD_NAME") ? (
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                           World Name
                         </div>
-                        <div className="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
+                        <div className="mt-0.5 truncate font-semibold text-slate-800 dark:text-slate-100">
                           {getEnvKey("WORLD_NAME")}
                         </div>
                       </div>
                     ) : null}
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Mods
                       </div>
-                      <div className="mt-0.5 font-mono font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="mt-0.5 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">
                         {isCoreKeeper
                           ? `${selectedModioSlugs.length} mod.io`
                           : `${modsText.split(/[,\n]/).filter((x) => x.trim()).length} mods`}
@@ -2051,7 +1820,7 @@ export function ServerFormModal({
                 {/* RAM Impact Bar */}
                 <div
                   className={cn(
-                    "rounded-2xl border p-4",
+                    "overflow-hidden rounded-2xl border p-4",
                     ramZone === "danger"
                       ? "border-rose-500/45 bg-rose-500/[0.07]"
                       : ramZone === "warn"
@@ -2061,8 +1830,8 @@ export function ServerFormModal({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                     <span className="inline-flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
-                      <Info className="h-4 w-4 text-indigo-500" />
-                      {isTh ? "ผลกระทบต่อ RAM เครื่องโฮสต์" : "Host RAM Impact Preview"}
+                      <Info className="h-4 w-4 shrink-0 text-indigo-500" />
+                      Host RAM Impact Preview
                     </span>
                     <span
                       className={cn(
@@ -2095,34 +1864,26 @@ export function ServerFormModal({
                   </div>
                   <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
                     {ramZone === "danger"
-                      ? isTh
-                        ? "⚠ ใกล้เต็มความจุ RAM เครื่องแล้ว แนะนำลด RAM limit หรือปิดเซิร์ฟเวอร์อื่นก่อนเปิด"
-                        : "⚠ Near host RAM capacity — consider lowering RAM limit or stopping an idle server."
+                      ? "Near host RAM capacity — consider lowering RAM limit or stopping an idle server."
                       : ramZone === "warn"
-                        ? isTh
-                          ? "โควตาที่จองรวมเกิน usable RAM แต่ยังเปิดเล่นได้หากไม่เปิดทุกเซิร์ฟเวอร์พร้อมกัน"
-                          : "Reserved limits exceed usable RAM, though fine if not all servers run simultaneously."
-                        : isTh
-                          ? "✓ ปลอดภัย มี RAM เหลือเพียงพอสำหรับ OS และบริการอื่น ๆ"
-                          : "✓ Healthy headroom remaining for OS and other services."}
+                        ? "Reserved limits exceed usable RAM, though fine if not all servers run simultaneously."
+                        : "Healthy headroom remaining for OS and other services."}
                   </p>
                 </div>
 
                 {/* Start Immediately Toggle */}
                 {!isEdit && !deployResult?.ok ? (
                   <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] px-4 py-3.5 transition hover:bg-indigo-500/10">
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-300">
                         <Play className="h-4 w-4" />
                       </span>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-white">
-                          {isTh ? "เปิดเซิร์ฟเวอร์ทันทีหลังสร้าง" : "Start server immediately"}
+                          Start server immediately
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {isTh
-                            ? "ระบบจะสร้างคอนเทนเนอร์และสั่งบูตให้พร้อมจอยทันที"
-                            : "Create the container and start booting it right away."}
+                          Create the container and start booting it right away.
                         </div>
                       </div>
                     </div>
@@ -2130,33 +1891,31 @@ export function ServerFormModal({
                       type="checkbox"
                       checked={autoStart}
                       onChange={(e) => setAutoStart(e.target.checked)}
-                      className="h-5 w-5 rounded border-slate-300 accent-indigo-600"
+                      className="h-5 w-5 shrink-0 rounded border-slate-300 accent-indigo-600"
                     />
                   </label>
                 ) : null}
 
                 {/* Live Provisioning Checklist */}
                 {!isEdit && (deploying || deployResult) ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950/70">
-                    <div className="mb-3 flex items-center justify-between">
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950/70">
+                    <div className="mb-3 flex items-center justify-between gap-2">
                       <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-500">
-                        {isTh ? "สถานะการสร้างเซิร์ฟเวอร์" : "Live Provisioning Checklist"}
+                        Live Provisioning Checklist
                       </span>
                       {deployResult?.ok ? (
                         <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                          {isTh ? "เสร็จสมบูรณ์" : "Complete"}
+                          Complete
                         </span>
                       ) : deploying ? (
-                        <span className="font-mono text-[10px] text-indigo-500">
-                          {isTh ? "กำลังดำเนินการ..." : "Running..."}
-                        </span>
+                        <span className="font-mono text-[10px] text-indigo-500">Running...</span>
                       ) : null}
                     </div>
                     <div className="space-y-2.5">
                       {checklist.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900/70"
+                          className="flex min-w-0 items-center gap-3 overflow-hidden rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900/70"
                         >
                           {item.status === "done" ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
@@ -2169,7 +1928,7 @@ export function ServerFormModal({
                           )}
                           <span
                             className={cn(
-                              "font-semibold",
+                              "shrink-0 font-semibold",
                               item.status === "done"
                                 ? "text-emerald-700 dark:text-emerald-300"
                                 : item.status === "error"
@@ -2179,10 +1938,10 @@ export function ServerFormModal({
                                     : "text-slate-700 dark:text-slate-200"
                             )}
                           >
-                            {isTh ? checklistLabels[item.id].th : checklistLabels[item.id].en}
+                            {checklistLabels[item.id]}
                           </span>
                           {item.detail ? (
-                            <span className="ml-auto truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            <span className="ml-auto min-w-0 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                               {item.detail}
                             </span>
                           ) : null}
@@ -2202,14 +1961,14 @@ export function ServerFormModal({
             type="button"
             disabled={deploying}
             onClick={step === 1 || isEdit || deployResult?.ok ? onClose : goToPrev}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold leading-none text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {step === 1 || isEdit || deployResult?.ok ? (
-              <span>{deployResult?.ok ? (isTh ? "ปิดหน้าต่าง" : "Close") : isTh ? "ยกเลิก" : "Cancel"}</span>
+              <span>{deployResult?.ok ? "Close" : "Cancel"}</span>
             ) : (
               <>
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>{isTh ? "ย้อนกลับ" : "Back"}</span>
+                <span>Back</span>
               </>
             )}
           </button>
@@ -2219,46 +1978,38 @@ export function ServerFormModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400"
               >
                 <Check className="h-4 w-4" />
-                <span>{isTh ? "เสร็จสิ้น & ดูแดชบอร์ด" : "Done & View Dashboard"}</span>
+                <span>Done &amp; View Dashboard</span>
               </button>
             ) : isEdit ? (
               <button
                 type="submit"
                 disabled={submitting || !name.trim()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500 disabled:opacity-50"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Save className="h-3.5 w-3.5" />
                 )}
-                <span>
-                  {submitting
-                    ? isTh
-                      ? "กำลังบันทึก..."
-                      : "Saving..."
-                    : isTh
-                      ? "บันทึกการตั้งค่า"
-                      : "Save Changes"}
-                </span>
+                <span>{submitting ? "Saving..." : "Save Changes"}</span>
               </button>
-            ) : step < 4 ? (
+            ) : step < 3 ? (
               <button
                 type="button"
                 onClick={goToNext}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500"
               >
-                <span>{isTh ? "ถัดไป" : "Next Step"}</span>
+                <span>Next Step</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={deploying || submitting || !name.trim()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
               >
                 {deploying || submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -2267,16 +2018,10 @@ export function ServerFormModal({
                 )}
                 <span>
                   {deploying || submitting
-                    ? isTh
-                      ? "กำลังสร้าง..."
-                      : "Deploying..."
+                    ? "Deploying..."
                     : deployResult?.error
-                      ? isTh
-                        ? "ลองสร้างอีกครั้ง"
-                        : "Retry Deploy"
-                      : isTh
-                        ? "สร้าง & เปิดใช้งาน"
-                        : "Deploy Server"}
+                      ? "Retry Deploy"
+                      : "Deploy Server"}
                 </span>
               </button>
             )}

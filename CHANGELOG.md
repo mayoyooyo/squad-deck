@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.1.0 (2026-12-29)
+
+- **English-Only UI & Navigation Polish:**
+  - Standardized the entire app to English-only (zero Thai text strings across `src/`; removed the `TH/EN` navbar toggle and simplified `i18n.tsx`).
+  - Renamed `Sync` to **`Settings`** in `Navbar` and hid `/settings` when logged out.
+  - Standardized `CustomSelect.tsx` (`h-10`, `pl-3.5 pr-10`, vertically centered chevron) and replaced **all** raw `<select>` tags across the app (`ServerFormModal`, `/free`) with `<CustomSelect>`, aligning inputs/buttons to `h-10` with `min-w-0 overflow-hidden truncate` safety.
+- **Simplified Auth, Family Roster & Auto-Synced Steam Linking:**
+  - Simplified registration (`/login` & `POST /api/auth/register`) to **`username` + `password`** only (`displayName` defaults to `username`, auto-logs in; removed invite code & family selector from signup).
+  - Steam OpenID 2.0 callback now updates `users.display_name` to the Steam persona name and immediately **auto-syncs owned games** (`syncSingleSteamAccount()`, merging ownership across family members).
+  - Added `POST /api/steam/sync-me` and a **Sync My Games** button on `/profile`.
+  - Simplified Family management so Host adds registered friends by **`@username`** (removed invite code UI and manual SteamID64 form).
+  - **Login-Gated & Family-Scoped Library (`/`, `GET /api/games`):** unauthenticated visitors see a clean **Sign In to View Your Family Library** card with zero leaked games; logged-in users see only games owned by themselves or their Family members.
+  - Clean slate DB reset (preserving `hosted_servers` & Core Keeper save `yland`).
+- **Redesigned `/status` & Simplified Server Creation:**
+  - Full `/status` redesign with live `X / Y ONLINE` badge, `Public | LAN` toggle, 3-card KPI strip, elevated server cards with **Session Game ID** & **Address** copy cards, live Players / Memory / CPU telemetry bars from `GET /api/status` (removed Friend PIN clutter).
+  - Removed Custom Templates (`CustomTemplateModal`, `/api/servers/templates/*`, legacy `FamilyUsersPanel.tsx`).
+  - Streamlined `ServerFormModal` into a **3-step wizard** (`1. Name & Resources` → `2. World & Mods` → `3. Review & Deploy`) and cleaned `CatalogSection` to `Ready (Core Keeper)` and `Not Tuned Yet`.
+  - Bumped `APP_VERSION`, `package.json`, and `README.md` badge to **`2.1.0`**.
+
 ## v2.0.0 (2026-12-29)
 
 - **Infrastructure & `game-dock` v2.0.0:**

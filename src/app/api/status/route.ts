@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { customTemplates, hostedServers } from "@/db/schema";
+import { hostedServers } from "@/db/schema";
 import {
   buildSteamConnectUrl,
-  customTemplateToCatalogEntry,
   getCatalogById,
   type ServerConfigData,
 } from "@/lib/servers/catalog";
 import {
-  isFriendPinConfigured,
   isRequestAdminAuthenticated,
   isRequestFriendWakeAllowed,
 } from "@/lib/auth";
@@ -27,9 +25,9 @@ const g = globalThis as typeof globalThis & {
 };
 
 /**
- * Friend-safe status feed: reads a single cached overview snapshot from game-dock
- * (5s TTL, zero per-server A2S probe loops!) and NEVER exposes passwords, RCON secrets,
- * or Compose YAML.
+ * Public read-only status feed: reads a single cached overview snapshot from game-dock
+ * (5s TTL) including live container telemetry (cpuPct, memUsageMb, memLimitMb, uptime),
+ * and NEVER exposes passwords, RCON secrets, or Compose YAML.
  */
 export async function GET(req: Request) {
   try {
@@ -74,23 +72,14 @@ export async function GET(req: Request) {
             if (changed) invalidateLibraryCache();
           }
         } catch {
-          // Gracefully fall back to cached overview or DB status
           overview = g.__squadDeckStatusOverview?.data ?? null;
         }
       }
     }
 
-    const customMap = new Map(
-      db
-        .select()
-        .from(customTemplates)
-        .all()
-        .map((c) => [c.id, customTemplateToCatalogEntry(c)])
-    );
-
     const servers = rows.map((row) => {
       const snap = overview?.servers?.[row.id];
-      const catalog = getCatalogById(row.catalogId) ?? customMap.get(row.catalogId);
+      const catalog = getCatalogById(row.catalogId);
       const cfg = safeJsonParse<ServerConfigData>(row.configJson, {});
       const mods = safeJsonParse<string[]>(row.modsJson, []);
 
@@ -112,6 +101,15 @@ export async function GET(req: Request) {
           typeof snap?.autoSleepRemainingSec === "number"
             ? snap.autoSleepRemainingSec
             : null,
+        ramLimitMb: row.ramLimitMb,
+        stats: snap?.stats
+          ? {
+              cpuPct: snap.stats.cpuPct,
+              memUsageMb: snap.stats.memUsageMb,
+              memLimitMb: snap.stats.memLimitMb,
+              uptime: snap.stats.uptime,
+            }
+          : null,
         hostPort: row.hostPort,
         protocol: row.protocol,
         lanIp: row.lanIp,
@@ -132,7 +130,6 @@ export async function GET(req: Request) {
     return NextResponse.json({
       servers,
       agentMode: liveAgent ? "live_agent" : "local_preview",
-      friendPinConfigured: isFriendPinConfigured(),
       canWake: isRequestFriendWakeAllowed(req),
       isAdmin: isRequestAdminAuthenticated(req),
     });

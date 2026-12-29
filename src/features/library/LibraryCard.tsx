@@ -10,21 +10,12 @@ import {
   RemotePlayBadge,
   SelfHostableBadge,
 } from "@/components/ui/RemotePlayBadge";
-import { useI18n, type Lang } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { cn, formatPlaytime } from "@/lib/utils";
 import type { LibraryGameItem } from "./types";
 
 interface LibraryCardProps {
   game: LibraryGameItem;
   onTagClick: (name: string) => void;
-}
-
-function formatLocalizedPlaytime(minutes: number | null | undefined, lang: Lang): string {
-  if (!minutes || minutes <= 0) return lang === "th" ? "ยังไม่เคยเล่น" : "Unplayed";
-  if (minutes < 60) return lang === "th" ? `${minutes} นาที` : `${minutes}m`;
-  const hours = minutes / 60;
-  const value = hours >= 100 ? String(Math.round(hours)) : hours.toFixed(1);
-  return lang === "th" ? `${value} ชม.` : `${value}h`;
 }
 
 function reviewTextClass(reviewPct: number): string {
@@ -34,14 +25,12 @@ function reviewTextClass(reviewPct: number): string {
 }
 
 export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
-  const { lang } = useI18n();
-  const isTh = lang === "th";
   const headOwns = Boolean(
     game.owners?.some((o) => o.isPrimary || o.userRole === "host")
   );
 
   return (
-    <article className="bento-game-card bento-card animate-fade-up group flex flex-col overflow-hidden rounded-2xl shadow-xs hover:-translate-y-0.5 hover:shadow-md">
+    <article className="bento-game-card bento-card animate-fade-up group flex min-w-0 flex-col overflow-hidden rounded-2xl shadow-xs hover:-translate-y-0.5 hover:shadow-md">
       <Link
         href={`/games/${game.appid}`}
         className="relative block aspect-[460/215] w-full overflow-hidden bg-slate-900"
@@ -54,26 +43,18 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-transparent" />
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-          <span className="rounded-full bg-slate-950/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white backdrop-blur-md">
-            {isTh
-              ? `${game.copyCount} สำเนา`
-              : `${game.copyCount} ${game.copyCount === 1 ? "copy" : "copies"}`}
+          <span className="rounded-full bg-slate-950/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold leading-tight text-white backdrop-blur-md">
+            {game.copyCount} {game.copyCount === 1 ? "copy" : "copies"}
           </span>
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase backdrop-blur-md",
+              "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase leading-tight backdrop-blur-md",
               game.source === "own"
                 ? "bg-indigo-500/85 text-white"
                 : "bg-amber-500/85 text-slate-950"
             )}
           >
-            {game.source === "own"
-              ? isTh
-                ? "ของฉัน"
-                : "OWN"
-              : isTh
-                ? "ครอบครัว"
-                : "FAMILY"}
+            {game.source === "own" ? "OWN" : "FAMILY"}
           </span>
         </div>
 
@@ -84,30 +65,25 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
               reviewTextClass(game.reviewPct)
             )}
           >
-            {isTh
-              ? `รีวิวบวก ${game.reviewPct}%`
-              : `${game.reviewPct}% positive`}
+            {game.reviewPct}% positive
           </div>
         ) : null}
       </Link>
 
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-1 flex-col p-4">
+        <div className="flex min-w-0 items-start justify-between gap-2">
           <Link
             href={`/games/${game.appid}`}
-            className="font-display text-base font-bold text-slate-900 transition hover:text-indigo-500 dark:text-white dark:hover:text-indigo-300"
+            title={game.name}
+            className="min-w-0 truncate font-display text-base font-bold text-slate-900 transition hover:text-indigo-500 dark:text-white dark:hover:text-indigo-300"
           >
             {game.name}
           </Link>
           <a
             href={`steam://run/${game.appid}`}
-            title={isTh ? "เปิดเล่นผ่าน Steam ทันที" : "Launch directly in Steam"}
-            aria-label={
-              isTh
-                ? `เปิด ${game.name} ผ่าน Steam`
-                : `Launch ${game.name} in Steam`
-            }
-            className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-400"
+            title="Launch directly in Steam"
+            aria-label={`Launch ${game.name} in Steam`}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-400"
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -125,32 +101,32 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
           ) : null}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1">
+        <div className="mt-3 mb-3 flex flex-wrap gap-1">
           {game.tags.slice(0, 4).map((t) => (
             <button
               key={t.name}
               type="button"
               onClick={() => onTagClick(t.name)}
-              className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition hover:bg-indigo-500/15 hover:text-indigo-600 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:text-indigo-300"
+              className="max-w-[160px] truncate rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-tight text-slate-600 transition hover:bg-indigo-500/15 hover:text-indigo-600 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:text-indigo-300"
             >
               {t.name}
             </button>
           ))}
         </div>
 
-        <div className="mt-auto flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1 font-mono">
-            <Clock className="h-3.5 w-3.5" />
-            {formatLocalizedPlaytime(game.playtimeMinutes, lang)}
+        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>{formatPlaytime(game.playtimeMinutes)}</span>
           </span>
           <span
-            className="inline-flex min-w-0 items-center gap-1 truncate"
+            className="inline-flex min-w-0 items-center gap-1"
             title={game.ownerNames.join(", ")}
           >
             {headOwns ? (
               <Crown
-                className="h-3 w-3 shrink-0 text-amber-500"
-                aria-label={isTh ? "หัวหน้าครอบครัวมีเกมนี้" : "Owned by Family Head"}
+                className="h-3.5 w-3.5 shrink-0 text-amber-500"
+                aria-label="Owned by Family Head"
               />
             ) : (
               <Users className="h-3.5 w-3.5 shrink-0" />
@@ -160,12 +136,8 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
                 ? game.ownerNames.slice(0, 2).join(", ") +
                   (game.ownerNames.length > 2 ? ` +${game.ownerNames.length - 2}` : "")
                 : game.source === "own"
-                  ? isTh
-                    ? "ของฉัน"
-                    : "OWN"
-                  : isTh
-                    ? "ครอบครัว"
-                    : "FAMILY"}
+                  ? "OWN"
+                  : "FAMILY"}
             </span>
           </span>
         </div>

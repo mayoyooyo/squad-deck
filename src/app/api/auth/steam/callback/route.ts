@@ -7,6 +7,7 @@ import {
   fetchSteamPlayerSummary,
   resolvePublicOrigin,
   STEAM_LINK_STATE_COOKIE,
+  syncSingleSteamAccount,
   verifySteamLinkState,
   verifySteamOpenIdCallback,
 } from "@/lib/steam/openid";
@@ -77,7 +78,7 @@ export async function GET(req: Request) {
     .get();
 
   const existingUserWithSteam = db
-    .select({ id: users.id, username: users.username })
+    .select({ id: users.id })
     .from(users)
     .where(eq(users.steamId, steamId))
     .get();
@@ -91,7 +92,6 @@ export async function GET(req: Request) {
       clearStateCookie(res, req, origin);
       return res;
     }
-    // Reclaim an unverified manually-attached SteamID64 once the real owner verifies via OpenID
     db.update(users)
       .set({ steamId: null, updatedAt: now })
       .where(eq(users.id, existingUserWithSteam.id))
@@ -108,7 +108,6 @@ export async function GET(req: Request) {
   const visibilityState =
     summary?.visibilityState ?? existingAcc?.visibilityState ?? null;
 
-  // If this user previously pointed to another Steam account, clear its linkedUserId
   if (user.steamId && user.steamId !== steamId) {
     db.update(accounts)
       .set({ linkedUserId: null, isVerified: 0 })
@@ -145,12 +144,34 @@ export async function GET(req: Request) {
       .run();
   }
 
+  // Update user steamId and sync displayName with Steam persona name
   db.update(users)
-    .set({ steamId, updatedAt: now })
+    .set({
+      steamId,
+      displayName: summary?.displayName || user.displayName,
+      updatedAt: now,
+    })
     .where(eq(users.id, user.id))
     .run();
 
-  const res = NextResponse.redirect(`${origin}/profile?steam=linked`, 302);
+  // Auto-sync user's Steam games immediately (fail gracefully so linking always succeeds)
+  let syncedParam = "";
+  try {
+    const syncRes = await syncSingleSteamAccount(steamId, {
+      userId: user.id,
+      familyId: user.familyId,
+      isPrimary: user.familyRole === "head",
+    });
+    if (syncRes.ok) {
+      syncedParam = `&synced=${syncRes.syncedCount}`;
+    } else {
+      syncedParam = "&synced=0";
+    }
+  } catch {
+    syncedParam = "&synced=0";
+  }
+
+  const res = NextResponse.redirect(`${origin}/profile?steam=linked${syncedParam}`, 302);
   clearStateCookie(res, req, origin);
   return res;
 }

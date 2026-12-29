@@ -11,7 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { useI18n } from "@/lib/i18n";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 
 interface FreeGameItem {
@@ -29,34 +29,29 @@ interface FreeGameItem {
   claimedBy: string[];
 }
 
+const STORE_OPTIONS = [
+  { value: "all", label: "All Stores" },
+  { value: "epic", label: "Epic" },
+  { value: "steam", label: "Steam" },
+  { value: "gog", label: "GOG" },
+  { value: "other", label: "Other" },
+];
+
 function formatExpiry(
   expiresAt: number | null,
   isUpcoming: boolean,
-  startsAt: number | null,
-  th: boolean
+  startsAt: number | null
 ): string {
   const target = isUpcoming ? startsAt : expiresAt;
-  if (!target) return th ? "เวลาจำกัด" : "Limited time";
+  if (!target) return "Limited time";
   const diffHours = Math.round((target - Date.now()) / (60 * 60 * 1000));
-  if (diffHours <= 0) {
-    return isUpcoming
-      ? th ? "กำลังจะเริ่ม" : "Starting soon"
-      : th ? "ใกล้หมดเวลา" : "Ending soon";
-  }
-  if (diffHours < 24) {
-    return isUpcoming
-      ? th ? `แจกในอีก ${diffHours} ชม.` : `Free in ${diffHours}h`
-      : th ? `เหลืออีก ${diffHours} ชม.` : `${diffHours}h left`;
-  }
+  if (diffHours <= 0) return isUpcoming ? "Starting soon" : "Ending soon";
+  if (diffHours < 24) return isUpcoming ? `Free in ${diffHours}h` : `${diffHours}h left`;
   const days = Math.round(diffHours / 24);
-  return isUpcoming
-    ? th ? `แจกในอีก ${days} วัน` : `Free in ${days}d`
-    : th ? `เหลืออีก ${days} วัน` : `${days}d left`;
+  return isUpcoming ? `Free in ${days}d` : `${days}d left`;
 }
 
 export default function FreeGamesPage() {
-  const { lang } = useI18n();
-  const th = lang === "th";
   const [items, setItems] = useState<FreeGameItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,16 +77,12 @@ export default function FreeGamesPage() {
       if (!res.ok) throw new Error(data.error || "Failed to load free games");
       setItems(data.items || []);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : th ? "โหลดรายการเกมฟรีไม่สำเร็จ" : "Failed to load free games"
-      );
+      setError(err instanceof Error ? err.message : "Failed to load free games");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [th]);
+  }, []);
 
   useEffect(() => {
     loadFree(false);
@@ -100,11 +91,7 @@ export default function FreeGamesPage() {
   const toggleClaim = async (id: string) => {
     const clean = nickname.trim();
     if (!clean) {
-      setError(
-        th
-          ? "กรุณาใส่ชื่อเล่นก่อน เพื่อให้แก๊งรู้ว่าใครรับเกมนี้ไปแล้ว"
-          : "Enter your nickname first so the squad knows who claimed it."
-      );
+      setError("Enter your nickname first so the squad knows who claimed it.");
       return;
     }
     window.localStorage.setItem("squad-deck-nickname", clean);
@@ -118,11 +105,11 @@ export default function FreeGamesPage() {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || (th ? "บันทึกไม่สำเร็จ" : "Could not update claim status"));
+        throw new Error(d.error || "Could not update claim status");
       }
       await loadFree(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : th ? "บันทึกไม่สำเร็จ" : "Failed to update claim");
+      setError(err instanceof Error ? err.message : "Failed to update claim");
     } finally {
       setClaimingId(null);
     }
@@ -142,22 +129,17 @@ export default function FreeGamesPage() {
 
       <div className="relative z-10 mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Gift className="h-3.5 w-3.5" />
-              <span>
-                {th
-                  ? "ดึงเกมแจกฟรีอัตโนมัติ · Epic TH & CheapShark"
-                  : "Auto-Fetched Giveaways · Epic TH & CheapShark"}
-              </span>
+              <span>Auto-Fetched Giveaways · Epic &amp; CheapShark</span>
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-              {th ? "เรดาร์เกมฟรี" : "Free Games List"}
+              Free Games Radar
             </h1>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-              {th
-                ? "รวมเกมแจกฟรี 100% ประจำสัปดาห์จาก Epic (ไทย), Steam และ GOG พร้อมเช็กว่าใครในแก๊งกดรับไปแล้วบ้าง"
-                : "Weekly 100%-off games from Epic Games Store (Thailand), Steam, and GOG. Track who in the squad already claimed each giveaway."}
+              Weekly 100%-off games from Epic Games Store, Steam, and GOG.
+              Track who in the squad already claimed each giveaway.
             </p>
           </div>
 
@@ -165,62 +147,51 @@ export default function FreeGamesPage() {
             type="button"
             disabled={refreshing}
             onClick={() => loadFree(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white/85 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white/85 px-4 text-xs font-semibold leading-none text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-            <span>
-              {refreshing
-                ? th ? "กำลังรีเฟรช..." : "Refreshing..."
-                : th ? "รีเฟรชรายการ" : "Refresh Feed"}
-            </span>
+            <span>{refreshing ? "Refreshing..." : "Refresh Feed"}</span>
           </button>
         </div>
 
         {/* Nickname + Filters */}
         <div className="bento-card mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {(["active", "upcoming"] as const).map((tKey) => (
               <button
                 key={tKey}
                 type="button"
                 onClick={() => setTab(tKey)}
                 className={cn(
-                  "rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+                  "inline-flex h-10 items-center rounded-xl px-3.5 text-xs font-semibold leading-none transition",
                   tab === tKey
                     ? "bg-indigo-600 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300"
                 )}
               >
-                {tKey === "active"
-                  ? th ? "แจกอยู่ตอนนี้" : "Free Now"
-                  : th ? "กำลังจะแจก" : "Upcoming"}
+                {tKey === "active" ? "Free Now" : "Upcoming"}
               </button>
             ))}
 
-            <select
-              aria-label={th ? "กรองตามร้านค้า" : "Filter by store"}
+            <CustomSelect
+              ariaLabel="Filter by store"
               value={storeFilter}
-              onChange={(e) => setStoreFilter(e.target.value as typeof storeFilter)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
-            >
-              <option value="all">{th ? "ทุกร้านค้า" : "All Stores"}</option>
-              <option value="epic">Epic</option>
-              <option value="steam">Steam</option>
-              <option value="gog">GOG</option>
-              <option value="other">{th ? "อื่นๆ" : "Other"}</option>
-            </select>
+              onChange={(v) => setStoreFilter(v as typeof storeFilter)}
+              options={STORE_OPTIONS}
+              className="w-36"
+            />
 
             <button
               type="button"
               onClick={() => setCoopOnly((v) => !v)}
               className={cn(
-                "rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                "inline-flex h-10 items-center rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
                 coopOnly
                   ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "border-slate-200 bg-white/70 text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                  : "border-slate-200 bg-white/70 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
               )}
             >
-              {th ? "เฉพาะ Co-op" : "Co-op Hints"}
+              Co-op Hints
             </button>
           </div>
 
@@ -228,10 +199,8 @@ export default function FreeGamesPage() {
             type="text"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder={
-              th ? "ชื่อเล่นของคุณเพื่อติ๊กรับแล้ว..." : "Your nickname to mark claimed..."
-            }
-            className="w-60 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+            placeholder="Your nickname to mark claimed..."
+            className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm leading-none focus:border-indigo-500 focus:outline-none sm:w-64 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
           />
         </div>
 
@@ -251,10 +220,8 @@ export default function FreeGamesPage() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="bento-card mt-6 rounded-3xl p-10 text-center text-sm text-slate-500">
-            {th
-              ? "ไม่พบเกมฟรีที่ตรงตัวกรองตอนนี้ ลองเปลี่ยนตัวกรองหรือกดรีเฟรช"
-              : "No matching free games found right now. Try switching filter or refreshing."}
+          <div className="bento-card mt-6 rounded-3xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            No matching free games found right now. Try switching filter or refreshing.
           </div>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -269,7 +236,7 @@ export default function FreeGamesPage() {
               return (
                 <article
                   key={item.id}
-                  className="bento-card flex flex-col overflow-hidden rounded-2xl"
+                  className="bento-card flex min-w-0 flex-col overflow-hidden rounded-2xl"
                 >
                   <div className="relative aspect-[16/9] w-full bg-slate-900">
                     {item.imageUrl ? (
@@ -287,7 +254,7 @@ export default function FreeGamesPage() {
                       </span>
                       {item.ownedOnSteam ? (
                         <span className="rounded-full bg-indigo-500/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                          {th ? "มีแล้วบน Steam" : "Owned on Steam"}
+                          Owned on Steam
                         </span>
                       ) : null}
                     </div>
@@ -298,14 +265,14 @@ export default function FreeGamesPage() {
                     ) : null}
                   </div>
 
-                  <div className="flex flex-1 flex-col p-4">
-                    <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                  <div className="flex min-w-0 flex-1 flex-col p-4">
+                    <h2 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
                       {item.title}
                     </h2>
                     <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3" />
-                        {formatExpiry(item.expiresAt, item.isUpcoming, item.startsAt, th)}
+                        {formatExpiry(item.expiresAt, item.isUpcoming, item.startsAt)}
                       </span>
                       {item.isCoop ? (
                         <span className="text-emerald-600 dark:text-emerald-400">
@@ -315,10 +282,10 @@ export default function FreeGamesPage() {
                     </div>
 
                     {item.claimedBy.length > 0 ? (
-                      <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="mt-2.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
                         <Users className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                         <span className="truncate">
-                          {th ? "รับแล้ว:" : "Claimed:"} {item.claimedBy.join(", ")}
+                          Claimed: {item.claimedBy.join(", ")}
                         </span>
                       </div>
                     ) : null}
@@ -328,21 +295,17 @@ export default function FreeGamesPage() {
                         href={item.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold leading-none text-slate-950 hover:bg-emerald-400"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
-                        <span>
-                          {item.isUpcoming
-                            ? th ? "ดูรายละเอียด" : "Preview"
-                            : th ? "รับเกมเลย" : "Claim Now"}
-                        </span>
+                        <span>{item.isUpcoming ? "Preview" : "Claim Now"}</span>
                       </a>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => toggleClaim(item.id)}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60",
+                          "inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border px-3 text-xs font-semibold leading-none transition disabled:opacity-60",
                           iClaimed
                             ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                             : "border-slate-200 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
@@ -353,11 +316,7 @@ export default function FreeGamesPage() {
                         ) : (
                           <Check className="h-3.5 w-3.5" />
                         )}
-                        <span>
-                          {iClaimed
-                            ? th ? "รับแล้ว" : "Claimed"
-                            : th ? "ติ๊กรับ" : "Mark"}
-                        </span>
+                        <span>{iClaimed ? "Claimed" : "Mark"}</span>
                       </button>
                     </div>
                   </div>

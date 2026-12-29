@@ -1,4 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { accounts, enrichQueue, games, users } from "@/db/schema";
+import { invalidateLibraryCache } from "@/lib/cache";
+import { APP_CONFIG } from "@/lib/config";
+import { safeJsonParse, steamHeaderUrl } from "@/lib/utils";
+import { fetchPublicOwnedGames } from "./public";
 
 export const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 export const STEAM_LINK_STATE_COOKIE = "sd_steam_link_state";
@@ -225,5 +232,222 @@ export async function fetchSteamPlayerSummary(
     };
   } catch {
     return null;
+  }
+}
+
+export interface SingleSyncResult {
+  ok: boolean;
+  steamId: string;
+  syncedCount: number;
+  queuedForEnrichment: number;
+  displayName: string | null;
+  avatarUrl: string | null;
+  visibilityState: number | null;
+  warning: string | null;
+}
+
+/**
+ * Syncs a single Steam user's profile summary and owned games without overwriting
+ * other family members' ownership inside `games.owner_steamids_json`.
+ */
+export async function syncSingleSteamAccount(
+  steamId: string,
+  opts?: { userId?: string | null; familyId?: string | null; isPrimary?: boolean }
+): Promise<SingleSyncResult> {
+  const apiKey = (process.env.STEAM_WEB_API_KEY || "").trim();
+  const now = Date.now();
+  const summary = await fetchSteamPlayerSummary(steamId);
+
+  const existingAcc = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.steamId, steamId))
+    .get();
+
+  const resolvedName =
+    summary?.displayName || existingAcc?.displayName || `Steam ${steamId.slice(-6)}`;
+  const resolvedAvatar = summary?.avatarUrl ?? existingAcc?.avatarUrl ?? null;
+  const resolvedVis = summary?.visibilityState ?? existingAcc?.visibilityState ?? null;
+
+  if (existingAcc) {
+    db.update(accounts)
+      .set({
+        displayName: resolvedName,
+        avatarUrl: resolvedAvatar,
+        visibilityState: resolvedVis,
+        linkedUserId: opts?.userId ?? existingAcc.linkedUserId,
+        familyGroupId:
+          opts?.familyId !== undefined ? opts.familyId : existingAcc.familyGroupId,
+        isPrimary:
+          opts?.isPrimary !== undefined
+            ? opts.isPrimary
+              ? 1
+              : existingAcc.isPrimary
+            : existingAcc.isPrimary,
+      })
+      .where(eq(accounts.steamId, steamId))
+      .run();
+  }
+
+  if (opts?.userId && summary?.displayName) {
+    db.update(users)
+      .set({ displayName: summary.displayName, updatedAt: now })
+      .where(eq(users.id, opts.userId))
+      .run();
+  }
+
+  if (!apiKey) {
+    invalidateLibraryCache();
+    return {
+      ok: false,
+      steamId,
+      syncedCount: 0,
+      queuedForEnrichment: 0,
+      displayName: resolvedName,
+      avatarUrl: resolvedAvatar,
+      visibilityState: resolvedVis,
+      warning: "STEAM_WEB_API_KEY is not configured on the server.",
+    };
+  }
+
+  if (resolvedVis !== null && resolvedVis !== 3) {
+    invalidateLibraryCache();
+    return {
+      ok: false,
+      steamId,
+      syncedCount: 0,
+      queuedForEnrichment: 0,
+      displayName: resolvedName,
+      avatarUrl: resolvedAvatar,
+      visibilityState: resolvedVis,
+      warning:
+        "Steam profile is not public. Set Profile & Game Details to Public on Steam, then click Sync My Games.",
+    };
+  }
+
+  try {
+    const owned = await fetchPublicOwnedGames(steamId, apiKey);
+    let syncedCount = 0;
+    let queued = 0;
+
+    db.transaction(() => {
+      for (const g of owned) {
+        if (!g || typeof g.appid !== "number" || g.appid <= 0) continue;
+        const appid = g.appid;
+        const playtime = Math.max(0, g.playtime_forever ?? 0);
+        const lastPlayed = g.rtime_last_played ? g.rtime_last_played * 1000 : null;
+        const name = g.name?.trim() || `Steam App ${appid}`;
+
+        const existing = db
+          .select({
+            name: games.name,
+            ownerSteamidsJson: games.ownerSteamidsJson,
+            playtimeMinutes: games.playtimeMinutes,
+            lastPlayedAt: games.lastPlayedAt,
+            enrichedAt: games.enrichedAt,
+            source: games.source,
+          })
+          .from(games)
+          .where(eq(games.appid, appid))
+          .get();
+
+        if (!existing) {
+          db.insert(games)
+            .values({
+              appid,
+              name,
+              headerImage: steamHeaderUrl(appid),
+              source: opts?.isPrimary ? "own" : "family",
+              ownerSteamidsJson: JSON.stringify([steamId]),
+              copyCount: 1,
+              playable: 1,
+              playtimeMinutes: playtime,
+              lastPlayedAt: lastPlayed,
+            })
+            .run();
+        } else {
+          const currentOwners = safeJsonParse<string[]>(existing.ownerSteamidsJson, []);
+          const ownerSet = new Set(currentOwners);
+          ownerSet.add(steamId);
+          const mergedOwners = Array.from(ownerSet);
+          const nextPlaytime = Math.max(existing.playtimeMinutes ?? 0, playtime);
+          const nextLastPlayed =
+            lastPlayed && (!existing.lastPlayedAt || lastPlayed > existing.lastPlayedAt)
+              ? lastPlayed
+              : existing.lastPlayedAt;
+          const nextName =
+            existing.name.startsWith("Steam App ") && g.name ? name : existing.name;
+
+          db.update(games)
+            .set({
+              name: nextName,
+              ownerSteamidsJson: JSON.stringify(mergedOwners),
+              copyCount: mergedOwners.length,
+              playtimeMinutes: nextPlaytime,
+              lastPlayedAt: nextLastPlayed,
+              source: opts?.isPrimary ? "own" : existing.source,
+            })
+            .where(eq(games.appid, appid))
+            .run();
+        }
+
+        const needsEnrich =
+          !existing?.enrichedAt || now - existing.enrichedAt > APP_CONFIG.ENRICH_TTL_MS;
+        if (needsEnrich) {
+          db.insert(enrichQueue)
+            .values({
+              appid,
+              status: "pending",
+              attempts: 0,
+              lastError: null,
+              nextRetryAt: null,
+            })
+            .onConflictDoUpdate({
+              target: enrichQueue.appid,
+              set: {
+                status: "pending",
+                lastError: null,
+                nextRetryAt: null,
+              },
+            })
+            .run();
+          queued++;
+        }
+        syncedCount++;
+      }
+
+      db.update(accounts)
+        .set({ lastSyncedAt: now })
+        .where(eq(accounts.steamId, steamId))
+        .run();
+    });
+
+    invalidateLibraryCache();
+    return {
+      ok: true,
+      steamId,
+      syncedCount,
+      queuedForEnrichment: queued,
+      displayName: resolvedName,
+      avatarUrl: resolvedAvatar,
+      visibilityState: resolvedVis,
+      warning:
+        syncedCount === 0
+          ? "No games returned. Ensure Game Details are set to Public in Steam Privacy Settings."
+          : null,
+    };
+  } catch (err) {
+    invalidateLibraryCache();
+    return {
+      ok: false,
+      steamId,
+      syncedCount: 0,
+      queuedForEnrichment: 0,
+      displayName: resolvedName,
+      avatarUrl: resolvedAvatar,
+      visibilityState: resolvedVis,
+      warning:
+        err instanceof Error ? err.message : "Failed to sync owned games from Steam.",
+    };
   }
 }

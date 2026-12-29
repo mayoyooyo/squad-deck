@@ -2,7 +2,6 @@
 
 import React from "react";
 import { Ban, Plus, Tag as TagIcon } from "lucide-react";
-import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TagCloudItem } from "./types";
 
@@ -25,54 +24,49 @@ export function TagFinderBar({
   onToggleInclude,
   onToggleExclude,
 }: TagFinderBarProps) {
-  const { lang } = useI18n();
-  const isTh = lang === "th";
-
   if (tagCloud.length === 0) return null;
 
   return (
-    <div className="mt-3.5 border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
+    <div className="mt-3.5 min-w-0 overflow-hidden border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-          <TagIcon className="h-3.5 w-3.5 text-indigo-500" />
-          <span>{isTh ? "ค้นหาตามแท็ก" : "Tag Finder"}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <TagIcon className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+          <span>Tag Finder</span>
           <span className="font-normal text-slate-400">
-            {isTh
-              ? "(คลิกเพื่อรวม · Shift+คลิก หรือกดไอคอนห้ามเพื่อยกเว้น)"
-              : "(Click to include · Shift+Click or Ban icon to exclude)"}
+            (Click to include · Shift+Click or Ban icon to exclude)
           </span>
         </div>
         {includeTags.length > 1 ? (
-          <div className="inline-flex items-center rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold dark:border-slate-700">
+          <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold dark:border-slate-700">
             <button
               type="button"
               onClick={() => onSetTagMode("and")}
               className={cn(
-                "rounded-md px-2 py-0.5 transition",
+                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition",
                 tagMode === "and"
                   ? "bg-indigo-600 text-white"
                   : "text-slate-500 dark:text-slate-400"
               )}
             >
-              {isTh ? "ตรงทุกแท็ก (AND)" : "Match ALL (AND)"}
+              Match ALL (AND)
             </button>
             <button
               type="button"
               onClick={() => onSetTagMode("or")}
               className={cn(
-                "rounded-md px-2 py-0.5 transition",
+                "inline-flex h-full items-center rounded-md px-2.5 leading-none transition",
                 tagMode === "or"
                   ? "bg-indigo-600 text-white"
                   : "text-slate-500 dark:text-slate-400"
               )}
             >
-              {isTh ? "ตรงบางแท็ก (OR)" : "Match ANY (OR)"}
+              Match ANY (OR)
             </button>
           </div>
         ) : null}
       </div>
 
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <div className="mt-2.5 flex min-w-0 flex-wrap gap-1.5">
         {tagCloud.slice(0, 18).map((tag) => {
           const isInc = includeTags.includes(tag.name);
           const isExc = excludeTags.includes(tag.name);
@@ -80,7 +74,7 @@ export function TagFinderBar({
             <div
               key={tag.id}
               className={cn(
-                "inline-flex items-center overflow-hidden rounded-full border text-xs font-medium transition",
+                "inline-flex h-7 max-w-full items-center overflow-hidden rounded-full border text-xs font-medium leading-none transition",
                 isInc
                   ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200"
                   : isExc
@@ -94,19 +88,21 @@ export function TagFinderBar({
                 onClick={(e) =>
                   e.shiftKey ? onToggleExclude(tag.name) : onToggleInclude(tag.name)
                 }
-                className="inline-flex items-center gap-1.5 py-1 pr-1.5 pl-2.5"
+                className="inline-flex h-full min-w-0 items-center gap-1.5 pr-2 pl-2.5 leading-none"
               >
-                {isInc ? <Plus className="h-3 w-3" /> : null}
-                <span>{tag.name}</span>
-                <span className="font-mono text-[10px] opacity-60">{tag.gameCount}</span>
+                {isInc ? <Plus className="h-3 w-3 shrink-0" /> : null}
+                <span className="truncate">{tag.name}</span>
+                <span className="shrink-0 font-mono text-[10px] opacity-60">
+                  {tag.gameCount}
+                </span>
               </button>
               <button
                 type="button"
                 aria-pressed={isExc}
-                title={isTh ? `ยกเว้นแท็ก ${tag.name}` : `Exclude ${tag.name}`}
-                aria-label={isTh ? `ยกเว้นแท็ก ${tag.name}` : `Exclude ${tag.name}`}
+                title={`Exclude ${tag.name}`}
+                aria-label={`Exclude ${tag.name}`}
                 onClick={() => onToggleExclude(tag.name)}
-                className="border-l border-current/15 px-1.5 py-1 opacity-55 transition hover:opacity-100"
+                className="inline-flex h-full shrink-0 items-center justify-center border-l border-current/15 px-1.5 opacity-55 transition hover:opacity-100"
               >
                 <Ban className="h-3 w-3" />
               </button>

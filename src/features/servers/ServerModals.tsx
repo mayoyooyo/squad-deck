@@ -12,7 +12,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { cn } from "@/lib/utils";
 import type { BackupEntry, HostedServerItem } from "./types";
 
@@ -72,19 +71,19 @@ export function DeleteConfirmModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-md rounded-3xl p-6 shadow-2xl"
+        className="bento-card w-full max-w-md min-w-0 overflow-hidden rounded-3xl p-6 shadow-2xl"
       >
-        <h2 className="font-display text-lg font-bold">
+        <h2 className="truncate font-display text-lg font-bold">
           Delete &quot;{target.name}&quot;?
         </h2>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           World saves on disk are preserved by default.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700"
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-xs font-semibold leading-none transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Cancel
           </button>
@@ -92,10 +91,10 @@ export function DeleteConfirmModal({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold leading-none text-white transition hover:bg-rose-500 disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            <span>Confirm Delete</span>
+            <span>{busy ? "Deleting..." : "Confirm Delete"}</span>
           </button>
         </div>
       </div>
@@ -125,14 +124,21 @@ export function ComposeYamlModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-2xl rounded-3xl p-6 shadow-2xl"
+        className="bento-card w-full max-w-2xl min-w-0 overflow-hidden rounded-3xl p-6 shadow-2xl"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-lg font-bold">{modal.title}</h2>
-            <p className="text-xs text-slate-500">{modal.subtitle}</p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-display text-lg font-bold">{modal.title}</h2>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+              {modal.subtitle}
+            </p>
           </div>
-          <button type="button" onClick={onClose}>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -143,7 +149,7 @@ export function ComposeYamlModal({
           <button
             type="button"
             onClick={onDownload}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold dark:border-slate-700"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold leading-none transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Download .yml</span>
@@ -151,7 +157,7 @@ export function ComposeYamlModal({
           <button
             type="button"
             onClick={onCopy}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500"
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? "Copied" : "Copy YAML"}</span>
@@ -198,21 +204,21 @@ export function ConsoleModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-3xl rounded-3xl p-6 shadow-2xl"
+        className="bento-card w-full max-w-3xl min-w-0 overflow-hidden rounded-3xl p-6 shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold">
+          <h2 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
             Console &amp; Logs — {modal.server.name}
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={onToggleAutoTail}
               className={cn(
-                "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold",
+                "inline-flex h-9 items-center rounded-xl border px-3 font-mono text-[11px] font-semibold leading-none transition",
                 modal.autoTail
                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                  : "border-slate-200 text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
               )}
             >
               Auto-tail: {modal.autoTail ? "ON (3s)" : "OFF"}
@@ -220,32 +226,41 @@ export function ConsoleModal({
             <button
               type="button"
               onClick={onCopyLogs}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
               title="Copy logs"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
             </button>
             <button
               type="button"
               onClick={onDownloadLogs}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
               title="Download log file"
             >
               <Download className="h-3.5 w-3.5" />
             </button>
-            <button type="button" onClick={onClose}>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
-        <div className="relative mt-3">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+        <div className="relative mt-3 min-w-0">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={modal.filter}
             onChange={(e) => onFilterChange(e.target.value)}
             placeholder="Filter logs (e.g. error, warn, joined)..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-9 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-3.5 pl-9 font-mono text-xs leading-none focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
         <pre className="mt-3 max-h-72 overflow-auto rounded-2xl bg-slate-950 p-4 font-mono text-xs text-slate-200">
@@ -259,7 +274,7 @@ export function ConsoleModal({
                 type="button"
                 disabled={modal.sending}
                 onClick={() => onSendCommand(qc.command)}
-                className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300"
+                className="inline-flex h-8 items-center rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 font-mono text-[11px] font-semibold leading-none text-indigo-700 transition hover:bg-indigo-500/20 disabled:opacity-50 dark:text-indigo-300"
               >
                 {qc.label}
               </button>
@@ -278,12 +293,12 @@ export function ConsoleModal({
             value={modal.commandInput}
             onChange={(e) => onCommandInputChange(e.target.value)}
             placeholder="Send RCON command..."
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-xs leading-none focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
           />
           <button
             type="submit"
             disabled={modal.sending || !modal.commandInput.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold leading-none text-white transition hover:bg-indigo-500 disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
             <span>Send</span>
@@ -316,25 +331,30 @@ export function BackupsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-xl rounded-3xl p-6 shadow-2xl"
+        className="bento-card w-full max-w-xl min-w-0 overflow-hidden rounded-3xl p-6 shadow-2xl"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
             Backups — {modal.server.name}
           </h2>
-          <button type="button" onClick={onClose}>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
             {modal.detail || "Daily auto-backup + manual snapshots."}
           </span>
           <button
             type="button"
             disabled={modal.creating}
             onClick={onCreate}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold leading-none text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
           >
             <Archive className="h-3.5 w-3.5" />
             <span>{modal.creating ? "Backing up..." : "Create Backup"}</span>
@@ -351,9 +371,9 @@ export function BackupsModal({
             modal.backups.map((b) => (
               <div
                 key={b.filename}
-                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3.5 py-2 font-mono text-xs dark:bg-slate-900/70"
+                className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50/90 px-3.5 py-2 font-mono text-xs dark:bg-slate-900/70"
               >
-                <span className="truncate">{b.filename}</span>
+                <span className="min-w-0 flex-1 truncate">{b.filename}</span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[11px] text-slate-500">
                     {Math.round(b.sizeBytes / 1024)} KB
@@ -361,15 +381,15 @@ export function BackupsModal({
                   <a
                     href={`/api/servers/${encodeURIComponent(modal.server.id)}/backup/${encodeURIComponent(b.filename)}`}
                     title="Download backup"
-                    className="inline-flex items-center rounded-lg border border-slate-200 p-1 text-slate-600 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700 dark:text-slate-300"
                   >
-                    <Download className="h-3 w-3" />
+                    <Download className="h-3.5 w-3.5" />
                   </a>
                   <button
                     type="button"
                     disabled={modal.restoring === b.filename}
                     onClick={() => onRestore(b.filename)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2.5 text-[11px] font-semibold leading-none text-amber-700 transition hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>Restore</span>
@@ -379,9 +399,9 @@ export function BackupsModal({
                     disabled={modal.deleting === b.filename}
                     onClick={() => onDelete(b.filename)}
                     title="Delete backup"
-                    className="inline-flex items-center rounded-lg border border-rose-500/35 p-1 text-rose-500 hover:bg-rose-500/10"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/35 text-rose-500 transition hover:bg-rose-500/10 disabled:opacity-50"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -413,7 +433,7 @@ export function ConfirmDialogModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-md rounded-3xl p-6 shadow-2xl"
+        className="bento-card w-full max-w-md min-w-0 overflow-hidden rounded-3xl p-6 shadow-2xl"
       >
         <h2 className="font-display text-lg font-bold">{dialog.title}</h2>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-300">
@@ -424,7 +444,7 @@ export function ConfirmDialogModal({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700"
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-xs font-semibold leading-none transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Cancel
           </button>
@@ -433,7 +453,7 @@ export function ConfirmDialogModal({
             disabled={busy}
             onClick={onConfirm}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-50",
+              "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold leading-none text-white transition disabled:opacity-50",
               dialog.variant === "danger"
                 ? "bg-rose-600 hover:bg-rose-500"
                 : "bg-amber-600 hover:bg-amber-500"
@@ -447,181 +467,6 @@ export function ConfirmDialogModal({
             <span>{busy ? "Working..." : dialog.confirmLabel}</span>
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-export function CustomTemplateModal({
-  tplName,
-  tplAppId,
-  tplImage,
-  tplPort,
-  tplProtocol,
-  tplRam,
-  tplCpu,
-  tplVersions,
-  tplMods,
-  tplSaving,
-  tplError,
-  onChangeName,
-  onChangeAppId,
-  onChangeImage,
-  onChangePort,
-  onChangeProtocol,
-  onChangeRam,
-  onChangeCpu,
-  onChangeVersions,
-  onChangeMods,
-  onClose,
-  onSubmit,
-}: {
-  tplName: string;
-  tplAppId: string;
-  tplImage: string;
-  tplPort: string;
-  tplProtocol: "tcp" | "udp" | "both";
-  tplRam: string;
-  tplCpu: string;
-  tplVersions: string;
-  tplMods: boolean;
-  tplSaving: boolean;
-  tplError: string | null;
-  onChangeName: (v: string) => void;
-  onChangeAppId: (v: string) => void;
-  onChangeImage: (v: string) => void;
-  onChangePort: (v: string) => void;
-  onChangeProtocol: (v: "tcp" | "udp" | "both") => void;
-  onChangeRam: (v: string) => void;
-  onChangeCpu: (v: string) => void;
-  onChangeVersions: (v: string) => void;
-  onChangeMods: (v: boolean) => void;
-  onClose: () => void;
-  onSubmit: (e: React.FormEvent) => void;
-}) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bento-card w-full max-w-lg rounded-3xl p-6 shadow-2xl"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold">
-            Add Custom Game Template
-          </h2>
-          <button type="button" onClick={onClose}>
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <form onSubmit={onSubmit} className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              required
-              type="text"
-              value={tplName}
-              onChange={(e) => onChangeName(e.target.value)}
-              placeholder="Game Name"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-            />
-            <input
-              type="number"
-              value={tplAppId}
-              onChange={(e) => onChangeAppId(e.target.value)}
-              placeholder="Steam AppID (optional)"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-900"
-            />
-          </div>
-          <input
-            required
-            type="text"
-            value={tplImage}
-            onChange={(e) => onChangeImage(e.target.value)}
-            placeholder="Docker Image (e.g. owner/game-server:latest)"
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-          />
-          <div className="grid gap-3 sm:grid-cols-4">
-            <input
-              required
-              type="number"
-              min={1024}
-              max={65535}
-              value={tplPort}
-              onChange={(e) => onChangePort(e.target.value)}
-              placeholder="Port"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-            <CustomSelect
-              value={tplProtocol}
-              onChange={(v) => onChangeProtocol(v as "tcp" | "udp" | "both")}
-              options={[
-                { value: "udp", label: "UDP" },
-                { value: "tcp", label: "TCP" },
-                { value: "both", label: "Both" },
-              ]}
-            />
-            <input
-              type="number"
-              step={512}
-              min={512}
-              max={32768}
-              value={tplRam}
-              onChange={(e) => onChangeRam(e.target.value)}
-              placeholder="RAM MB"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-            <input
-              type="number"
-              step={0.5}
-              min={0.5}
-              max={16}
-              value={tplCpu}
-              onChange={(e) => onChangeCpu(e.target.value)}
-              placeholder="vCPU"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-          </div>
-          <input
-            type="text"
-            value={tplVersions}
-            onChange={(e) => onChangeVersions(e.target.value)}
-            placeholder="Version presets (comma-separated)"
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-          />
-          <label className="inline-flex items-center gap-2 text-xs font-semibold">
-            <input
-              type="checkbox"
-              checked={tplMods}
-              onChange={(e) => onChangeMods(e.target.checked)}
-            />
-            <span>Supports Mods</span>
-          </label>
-          {tplError ? (
-            <div className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
-              {tplError}
-            </div>
-          ) : null}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={tplSaving}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
-            >
-              {tplSaving ? "Saving..." : "Save Template"}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );

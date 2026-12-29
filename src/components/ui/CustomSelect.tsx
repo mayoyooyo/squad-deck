@@ -15,10 +15,12 @@ interface CustomSelectProps {
   label?: string;
   className?: string;
   ariaLabel?: string;
+  disabled?: boolean;
+  id?: string;
 }
 
 /**
- * Clean dropdown with custom SVG chevron and generous right padding (never cramped).
+ * Standardized h-10 dropdown with custom SVG chevron and generous right padding.
  */
 export function CustomSelect({
   value,
@@ -27,20 +29,27 @@ export function CustomSelect({
   label,
   className,
   ariaLabel,
+  disabled,
+  id,
 }: CustomSelectProps) {
   return (
-    <div className={cn("relative inline-flex flex-col gap-1", className)}>
+    <div className={cn("relative inline-flex min-w-0 flex-col gap-1", className)}>
       {label ? (
-        <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <label
+          htmlFor={id}
+          className="truncate text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        >
           {label}
-        </span>
+        </label>
       ) : null}
-      <div className="relative">
+      <div className="relative min-w-0">
         <select
+          id={id}
           aria-label={ariaLabel || label}
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full appearance-none rounded-xl border border-slate-200/90 bg-white/90 py-2.5 pl-3.5 pr-10 text-sm font-medium text-slate-900 shadow-xs transition hover:border-indigo-400/60 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:border-indigo-400/50"
+          className="h-10 w-full min-w-0 appearance-none truncate rounded-xl border border-slate-200/90 bg-white/90 pl-3.5 pr-10 text-sm font-medium leading-none text-slate-900 shadow-xs transition hover:border-indigo-400/60 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:border-indigo-400/50"
         >
           {options.map((opt) => (
             <option key={opt.value} value={opt.value}>

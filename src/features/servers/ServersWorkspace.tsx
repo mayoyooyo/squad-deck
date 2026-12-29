@@ -22,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
@@ -32,7 +31,6 @@ import {
   ComposeYamlModal,
   ConfirmDialogModal,
   ConsoleModal,
-  CustomTemplateModal,
   DeleteConfirmModal,
   type BackupModalState,
   type ComposeModalState,
@@ -97,8 +95,6 @@ function formatGb(mb: number, decimals = 1): string {
 }
 
 export function ServersWorkspace() {
-  const { lang } = useI18n();
-  const isTh = lang === "th";
   const searchParams = useSearchParams();
   const initialCreateId = searchParams.get("create") || "";
 
@@ -151,18 +147,6 @@ export function ServersWorkspace() {
   const [importingConfig, setImportingConfig] = useState(false);
   const [consoleModal, setConsoleModal] = useState<ConsoleModalState | null>(null);
   const [backupModal, setBackupModal] = useState<BackupModalState | null>(null);
-  const [showCustomTemplate, setShowCustomTemplate] = useState(false);
-  const [tplName, setTplName] = useState("");
-  const [tplAppId, setTplAppId] = useState("");
-  const [tplImage, setTplImage] = useState("");
-  const [tplPort, setTplPort] = useState("27015");
-  const [tplProtocol, setTplProtocol] = useState<"tcp" | "udp" | "both">("udp");
-  const [tplRam, setTplRam] = useState("4096");
-  const [tplCpu, setTplCpu] = useState("2");
-  const [tplVersions, setTplVersions] = useState("latest");
-  const [tplMods, setTplMods] = useState(false);
-  const [tplSaving, setTplSaving] = useState(false);
-  const [tplError, setTplError] = useState<string | null>(null);
 
   const applyOverview = useCallback((data: OverviewResponse) => {
     const list = data.servers || [];
@@ -247,10 +231,6 @@ export function ServersWorkspace() {
           setStackCompose("");
           return;
         }
-        if (res.status === 404) {
-          await loadLegacyFallback();
-          return;
-        }
         if (!res.ok) {
           await loadLegacyFallback();
           return;
@@ -267,7 +247,7 @@ export function ServersWorkspace() {
     [applyOverview, loadLegacyFallback]
   );
 
-  // Initial load + single visibility-aware 20s poller (no duplicate intervals!)
+  // Initial load + single visibility-aware 20s poller
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
@@ -304,7 +284,6 @@ export function ServersWorkspace() {
       setConfirmDialog(null);
       setConsoleModal(null);
       setBackupModal(null);
-      setShowCustomTemplate(false);
       setShowForm(false);
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -339,11 +318,11 @@ export function ServersWorkspace() {
   const copyFriendGuide = (srv: HostedServerItem) => {
     const host = networkMode === "lan" ? srv.lanIp : srv.publicAddr || srv.lanIp;
     const lines = [
-      `🎮 ${srv.name} (${srv.catalogName})`,
+      `${srv.name} (${srv.catalogName})`,
       srv.catalogId === "core-keeper" && srv.gameId ? `Game ID: ${srv.gameId}` : null,
       host ? `Address: ${host.includes(":") ? host : `${host}:${srv.hostPort}`}` : null,
       `Version: ${srv.flavor} ${srv.version}`,
-      srv.hasPassword ? (isTh ? "Password: ถามเจ้าของเซิร์ฟ" : "Password: Ask host") : null,
+      srv.hasPassword ? "Password: Ask host" : null,
       srv.config.joinPackUrl ? `Mod Pack: ${srv.config.joinPackUrl}` : null,
       srv.mods.length > 0 ? `Mods: ${srv.mods.join(", ")}` : null,
     ].filter(Boolean);
@@ -362,7 +341,7 @@ export function ServersWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setPinError(data.error || (isTh ? "รหัส PIN ไม่ถูกต้อง" : "Invalid PIN"));
+        setPinError(data.error || "Invalid PIN");
         return;
       }
       setPinInput("");
@@ -401,7 +380,7 @@ export function ServersWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const msg = data.error || (isTh ? "บันทึกเซิร์ฟเวอร์ไม่สำเร็จ" : "Failed to save server");
+        const msg = data.error || "Failed to save server";
         setFormError(msg);
         return { ok: false, error: msg };
       }
@@ -414,12 +393,8 @@ export function ServersWorkspace() {
         text:
           data.warning ||
           (editingServer
-            ? isTh
-              ? `อัปเดต "${values.name}" เรียบร้อยแล้ว`
-              : `Updated "${values.name}".`
-            : isTh
-              ? `สร้าง "${values.name}" บนพอร์ต ${data.hostPort} เรียบร้อยแล้ว`
-              : `Created "${values.name}" on port ${data.hostPort}.`),
+            ? `Updated "${values.name}".`
+            : `Created "${values.name}" on port ${data.hostPort}.`),
       });
       await loadAll(true);
       return {
@@ -429,8 +404,7 @@ export function ServersWorkspace() {
         serverId: data.id || data.server?.id,
       };
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : isTh ? "เชื่อมต่อไม่สำเร็จ" : "Network error";
+      const msg = err instanceof Error ? err.message : "Network error";
       setFormError(msg);
       return { ok: false, error: msg };
     } finally {
@@ -452,17 +426,11 @@ export function ServersWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setBanner({
-          type: "error",
-          text: data.error || (isTh ? `สั่ง ${action} ไม่สำเร็จ` : `Failed to run ${action}`),
-        });
+        setBanner({ type: "error", text: data.error || `Failed to run ${action}` });
         return;
       }
       setDeleteTarget(null);
-      setBanner({
-        type: "success",
-        text: data.detail || (isTh ? `ดำเนินการ ${action} สำเร็จ` : `Executed ${action}.`),
-      });
+      setBanner({ type: "success", text: data.detail || `Executed ${action}.` });
       await loadAll(true);
     } finally {
       setBusyState(null);
@@ -471,13 +439,10 @@ export function ServersWorkspace() {
 
   const promptUpdateImage = (srv: HostedServerItem) => {
     setConfirmDialog({
-      title: isTh
-        ? `อัปเดต Docker image ของ "${srv.name}"?`
-        : `Update Docker image for "${srv.name}"?`,
-      description: isTh
-        ? "ระบบจะสำรองข้อมูลก่อนอัปเดต (ถ้าเปิดไว้) ดึง image ล่าสุด และสร้าง container ใหม่อัตโนมัติหากกำลังทำงานอยู่"
-        : "Runs a pre-update backup (if enabled), pulls the latest image, and recreates the container if currently running.",
-      confirmLabel: isTh ? "ดึง & อัปเดต" : "Pull & Update",
+      title: `Update Docker image for "${srv.name}"?`,
+      description:
+        "Runs a pre-update backup (if enabled), pulls the latest image, and recreates the container if currently running.",
+      confirmLabel: "Pull & Update",
       variant: "warning",
       onConfirm: () => handleAction(srv.id, "update"),
     });
@@ -577,17 +542,12 @@ export function ServersWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setBanner({
-          type: "error",
-          text: data.error || (isTh ? "โคลนเซิร์ฟเวอร์ไม่สำเร็จ" : "Failed to clone server"),
-        });
+        setBanner({ type: "error", text: data.error || "Failed to clone server" });
         return;
       }
       setBanner({
         type: "success",
-        text: isTh
-          ? `โคลน "${srv.name}" ไปที่พอร์ต ${data.hostPort} แล้ว`
-          : `Cloned "${srv.name}" onto port ${data.hostPort}.`,
+        text: `Cloned "${srv.name}" onto port ${data.hostPort}.`,
       });
       await loadAll(true);
     } finally {
@@ -610,24 +570,16 @@ export function ServersWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setBanner({
-          type: "error",
-          text: data.error || (isTh ? "ไฟล์ JSON ไม่ถูกต้อง" : "Invalid server config JSON"),
-        });
+        setBanner({ type: "error", text: data.error || "Invalid server config JSON" });
         return;
       }
       setBanner({
         type: "success",
-        text: isTh
-          ? `นำเข้าเซิร์ฟเวอร์บนพอร์ต ${data.hostPort} เรียบร้อยแล้ว`
-          : `Imported server onto port ${data.hostPort}.`,
+        text: `Imported server onto port ${data.hostPort}.`,
       });
       await loadAll(true);
     } catch {
-      setBanner({
-        type: "error",
-        text: isTh ? "อ่านไฟล์ JSON ไม่สำเร็จ" : "Failed to read JSON file.",
-      });
+      setBanner({ type: "error", text: "Failed to read JSON file." });
     } finally {
       setImportingConfig(false);
     }
@@ -691,11 +643,9 @@ export function ServersWorkspace() {
     if (!backupModal) return;
     const targetServer = backupModal.server;
     setConfirmDialog({
-      title: isTh ? "ลบไฟล์สำรองข้อมูล?" : "Delete backup archive?",
-      description: isTh
-        ? `ลบไฟล์ ${filename} ของ "${targetServer.name}" อย่างถาวรหรือไม่?`
-        : `Permanently delete ${filename} for "${targetServer.name}"?`,
-      confirmLabel: isTh ? "ลบ Backup" : "Delete Backup",
+      title: "Delete backup archive?",
+      description: `Permanently delete ${filename} for "${targetServer.name}"?`,
+      confirmLabel: "Delete Backup",
       variant: "danger",
       onConfirm: async () => {
         setBackupModal((prev) => (prev ? { ...prev, deleting: filename } : null));
@@ -742,11 +692,9 @@ export function ServersWorkspace() {
     if (!backupModal) return;
     const targetServer = backupModal.server;
     setConfirmDialog({
-      title: isTh ? `กู้คืน "${targetServer.name}"?` : `Restore "${targetServer.name}"?`,
-      description: isTh
-        ? `ระบบจะสร้าง backup สำรองก่อนกู้คืนไฟล์ ${filename}`
-        : `A pre-restore safety snapshot will be created before extracting ${filename}.`,
-      confirmLabel: isTh ? "ยืนยันกู้คืน" : "Confirm Restore",
+      title: `Restore "${targetServer.name}"?`,
+      description: `A pre-restore safety snapshot will be created before extracting ${filename}.`,
+      confirmLabel: "Confirm Restore",
       variant: "warning",
       onConfirm: async () => {
         setBackupModal((prev) => (prev ? { ...prev, restoring: filename } : null));
@@ -767,65 +715,6 @@ export function ServersWorkspace() {
     });
   };
 
-  const createCustomTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setTplSaving(true);
-    setTplError(null);
-    try {
-      const res = await fetch("/api/servers/templates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: tplName.trim(),
-          appid: tplAppId.trim() ? Number(tplAppId) : null,
-          image: tplImage.trim(),
-          defaultPort: Number(tplPort),
-          protocol: tplProtocol,
-          recommendedRamMb: Number(tplRam),
-          defaultCpu: Number(tplCpu),
-          versionPresets: tplVersions
-            .split(/[\n,]+/)
-            .map((v) => v.trim())
-            .filter(Boolean),
-          supportsMods: tplMods,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setTplError(data.error || (isTh ? "เพิ่มเทมเพลตไม่สำเร็จ" : "Failed to add template"));
-        return;
-      }
-      setShowCustomTemplate(false);
-      setTplName("");
-      setTplAppId("");
-      setTplImage("");
-      setBanner({
-        type: "success",
-        text: isTh ? `เพิ่มเทมเพลต "${tplName.trim()}" เรียบร้อยแล้ว` : `Added "${tplName.trim()}".`,
-      });
-      await loadAll(true);
-    } finally {
-      setTplSaving(false);
-    }
-  };
-
-  const deleteCustomTemplate = (id: string, name: string) => {
-    setConfirmDialog({
-      title: isTh ? `ลบเทมเพลต "${name}"?` : `Remove "${name}"?`,
-      description: isTh
-        ? "ลบเทมเพลต Docker นี้ออกจากรายการ (container ที่มีอยู่แล้วจะไม่ถูกลบ)"
-        : "This removes the custom Docker template from the catalog. Existing containers are not deleted.",
-      confirmLabel: isTh ? "ลบเทมเพลต" : "Remove Template",
-      variant: "danger",
-      onConfirm: async () => {
-        const res = await fetch(`/api/servers/templates/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-        });
-        if (res.ok) await loadAll(true);
-      },
-    });
-  };
-
   const isLocked = auth.authRequired && !auth.authenticated;
 
   // Split servers into 2 zones: Active (online/booting) vs Sleeping/Stopped
@@ -841,7 +730,10 @@ export function ServersWorkspace() {
 
   // Accurate Host Resource Guard math
   const hostRamMb = Math.max(1, hostBudget.hostRamMb);
-  const serverActualMb = Math.min(hostBudget.hostUsedRamMb, Math.max(0, hostBudget.runningActualRamMb));
+  const serverActualMb = Math.min(
+    hostBudget.hostUsedRamMb,
+    Math.max(0, hostBudget.runningActualRamMb)
+  );
   const osOtherMb = Math.max(0, hostBudget.hostUsedRamMb - serverActualMb);
   const serverActualPct = Math.min(100, (serverActualMb / hostRamMb) * 100);
   const osOtherPct = Math.min(100 - serverActualPct, (osOtherMb / hostRamMb) * 100);
@@ -851,7 +743,8 @@ export function ServersWorkspace() {
   const reservedPct = Math.min(100, Math.round((hostBudget.allocatedRamMb / usableRamMb) * 100));
 
   const swapTotalMb = hostBudget.swapTotalMb;
-  const swapPct = swapTotalMb > 0 ? Math.min(100, Math.round((hostBudget.swapUsedMb / swapTotalMb) * 100)) : 0;
+  const swapPct =
+    swapTotalMb > 0 ? Math.min(100, Math.round((hostBudget.swapUsedMb / swapTotalMb) * 100)) : 0;
   const swapDanger = swapTotalMb > 0 && swapPct > 80;
 
   const freeDiskGb = hostBudget.freeDiskMb !== null ? hostBudget.freeDiskMb / 1024 : null;
@@ -881,9 +774,7 @@ export function ServersWorkspace() {
       onCompose={(s) =>
         setComposeModal({
           title: `Docker Compose — ${s.name}`,
-          subtitle: isTh
-            ? "ไฟล์ Compose ที่พร้อมใช้กับ Debian / game-dock"
-            : "YAML-safe Compose file for Debian / game-dock.",
+          subtitle: "YAML-safe Compose file for Debian / game-dock.",
           filename: `${s.id}.compose.yml`,
           yaml: s.composeSnippet,
         })
@@ -901,17 +792,13 @@ export function ServersWorkspace() {
       <div className="relative z-10 mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
         {/* Crisp Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
-              <Server className="h-3.5 w-3.5" />
-              <span>
-                {isTh
-                  ? "แผงควบคุมเซิร์ฟเวอร์เกม · v2.0.0"
-                  : "Dedicated Server Control Plane · v2.0.0"}
-              </span>
+          <div className="min-w-0">
+            <div className="inline-flex h-7 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 font-mono text-xs font-semibold leading-none text-amber-700 dark:text-amber-300">
+              <Server className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Dedicated Server Control Plane · v2.1.0</span>
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-              {isTh ? "จัดการเซิร์ฟเวอร์เกม" : "Home Server Deck"}
+              Home Server Deck
             </h1>
           </div>
 
@@ -921,11 +808,11 @@ export function ServersWorkspace() {
                 type="button"
                 disabled={refreshing || loading}
                 onClick={() => void loadAll(true)}
-                title={isTh ? "รีเฟรชข้อมูลล่าสุด" : "Refresh snapshot"}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
+                title="Refresh snapshot"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
               >
-                <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-                <span className="hidden sm:inline">{isTh ? "รีเฟรช" : "Refresh"}</span>
+                <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", refreshing && "animate-spin")} />
+                <span className="hidden sm:inline">Refresh</span>
               </button>
 
               {/* More Tools Dropdown */}
@@ -933,11 +820,13 @@ export function ServersWorkspace() {
                 <button
                   type="button"
                   onClick={() => setToolsOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 py-2.5 text-xs font-semibold text-slate-800 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-800 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100"
                 >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                  <span>{isTh ? "เครื่องมือเพิ่มเติม" : "More Tools"}</span>
-                  <ChevronDown className={cn("h-3.5 w-3.5 transition", toolsOpen && "rotate-180")} />
+                  <MoreVertical className="h-3.5 w-3.5 shrink-0" />
+                  <span>More Tools</span>
+                  <ChevronDown
+                    className={cn("h-3.5 w-3.5 shrink-0 transition", toolsOpen && "rotate-180")}
+                  />
                 </button>
 
                 {toolsOpen ? (
@@ -945,25 +834,19 @@ export function ServersWorkspace() {
                     <a
                       href="/api/db/backup"
                       onClick={() => setToolsOpen(false)}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
-                      <Database className="h-4 w-4 text-indigo-500" />
-                      <span>{isTh ? "สำรองฐานข้อมูล (DB)" : "Backup DB"}</span>
+                      <Database className="h-4 w-4 shrink-0 text-indigo-500" />
+                      <span className="truncate">Backup DB</span>
                     </a>
-                    <label className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                    <label className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                       {importingConfig ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-500" />
                       ) : (
-                        <Download className="h-4 w-4 rotate-180 text-emerald-500" />
+                        <Download className="h-4 w-4 shrink-0 rotate-180 text-emerald-500" />
                       )}
-                      <span>
-                        {importingConfig
-                          ? isTh
-                            ? "กำลังนำเข้า..."
-                            : "Importing..."
-                          : isTh
-                            ? "นำเข้า JSON"
-                            : "Import JSON"}
+                      <span className="truncate">
+                        {importingConfig ? "Importing..." : "Import JSON"}
                       </span>
                       <input
                         type="file"
@@ -978,30 +861,26 @@ export function ServersWorkspace() {
                         onClick={() => {
                           setToolsOpen(false);
                           setComposeModal({
-                            title: isTh
-                              ? "Docker Compose ทั้งหมด"
-                              : "Full Stack Docker Compose",
-                            subtitle: isTh
-                              ? `${servers.length} เซิร์ฟเวอร์ที่สร้างไว้`
-                              : `${servers.length} provisioned server(s).`,
+                            title: "Full Stack Docker Compose",
+                            subtitle: `${servers.length} provisioned server(s).`,
                             filename: "squad-deck-servers.compose.yml",
                             yaml: stackCompose,
                           });
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
-                        <Code2 className="h-4 w-4 text-sky-500" />
-                        <span>{isTh ? "ส่งออก Compose Stack" : "Export Stack"}</span>
+                        <Code2 className="h-4 w-4 shrink-0 text-sky-500" />
+                        <span className="truncate">Export Stack</span>
                       </button>
                     ) : null}
                     {auth.pinConfigured ? (
                       <button
                         type="button"
                         onClick={() => void handleLock()}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
                       >
-                        <Lock className="h-4 w-4" />
-                        <span>{isTh ? "ล็อกแผงควบคุม" : "Lock"}</span>
+                        <Lock className="h-4 w-4 shrink-0" />
+                        <span className="truncate">Lock</span>
                       </button>
                     ) : null}
                   </div>
@@ -1021,10 +900,10 @@ export function ServersWorkspace() {
                   }
                 }}
                 disabled={catalog.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold leading-none text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
               >
-                <Plus className="h-4 w-4" />
-                <span>{isTh ? "สร้างเซิร์ฟเวอร์" : "Create Server"}</span>
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Create Server</span>
               </button>
             </div>
           ) : null}
@@ -1034,26 +913,31 @@ export function ServersWorkspace() {
         {banner ? (
           <div
             className={cn(
-              "mt-5 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-medium",
+              "mt-5 flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3 text-xs font-medium",
               banner.type === "error"
                 ? "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300"
                 : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
             )}
           >
-            <span>{banner.text}</span>
-            <button type="button" onClick={() => setBanner(null)} aria-label="Dismiss">
+            <span className="min-w-0 flex-1 truncate">{banner.text}</span>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              aria-label="Dismiss"
+              className="shrink-0"
+            >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         ) : null}
 
         {isLocked ? (
-          <div className="bento-card mx-auto mt-10 max-w-md rounded-3xl p-8 text-center shadow-lg">
+          <div className="bento-card mx-auto mt-10 max-w-md overflow-hidden rounded-3xl p-8 text-center shadow-lg">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600">
               <Lock className="h-6 w-6" />
             </div>
             <h2 className="mt-4 font-display text-2xl font-bold">
-              {isTh ? "ต้องยืนยันตัวตนก่อนใช้งาน" : "Sign In or Admin PIN Required"}
+              Sign In or Admin PIN Required
             </h2>
             {auth.pinConfigured ? (
               <form onSubmit={handleUnlockPin} className="mt-5 space-y-3">
@@ -1063,8 +947,8 @@ export function ServersWorkspace() {
                   inputMode="numeric"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
-                  placeholder={isTh ? "กรอก Admin PIN..." : "Enter PIN..."}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono text-lg tracking-[0.25em] dark:border-slate-700 dark:bg-slate-900"
+                  placeholder="Enter PIN..."
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-4 text-center font-mono text-base tracking-[0.25em] focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                 />
                 {pinError ? (
                   <div className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
@@ -1074,43 +958,35 @@ export function ServersWorkspace() {
                 <button
                   type="submit"
                   disabled={pinBusy || !pinInput.trim()}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold leading-none text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   {pinBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <ShieldCheck className="h-4 w-4" />
                   )}
-                  <span>
-                    {pinBusy
-                      ? isTh
-                        ? "กำลังตรวจสอบ..."
-                        : "Verifying..."
-                      : isTh
-                        ? "ปลดล็อกแผงควบคุม"
-                        : "Unlock Server Deck"}
-                  </span>
+                  <span>{pinBusy ? "Verifying..." : "Unlock Server Deck"}</span>
                 </button>
               </form>
             ) : (
               <p className="mt-3 rounded-2xl bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
-                {isTh ? (
-                  <>กรุณาเข้าสู่ระบบผ่านหน้า <a href="/login" className="font-semibold underline">/login</a> หรือตั้งค่า <code className="font-mono">SQUAD_DECK_ADMIN_PIN</code></>
-                ) : (
-                  <>Please sign in at <a href="/login" className="font-semibold underline">/login</a> or configure <code className="font-mono">SQUAD_DECK_ADMIN_PIN</code>.</>
-                )}
+                Please sign in at{" "}
+                <a href="/login" className="font-semibold underline">
+                  /login
+                </a>{" "}
+                or configure <code className="font-mono">SQUAD_DECK_ADMIN_PIN</code>.
               </p>
             )}
           </div>
         ) : (
           <>
             {/* Accurate Host Resource Guard */}
-            <div className="bento-card mt-6 space-y-4 rounded-3xl p-5">
+            <div className="bento-card mt-6 min-w-0 space-y-4 overflow-hidden rounded-3xl p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono font-semibold",
+                      "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-3 font-mono font-semibold leading-none",
                       agentMode === "live_agent" && agentHealth.reachable
                         ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                         : "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
@@ -1118,48 +994,47 @@ export function ServersWorkspace() {
                   >
                     <span
                       className={cn(
-                        "h-2 w-2 rounded-full",
+                        "h-2 w-2 shrink-0 rounded-full",
                         agentMode === "live_agent" && agentHealth.reachable
                           ? "bg-emerald-500"
                           : "bg-indigo-500"
                       )}
                     />
-                    {agentMode === "live_agent" && agentHealth.reachable
-                      ? `Live game-dock${agentHealth.dockerVersion ? ` · Docker ${agentHealth.dockerVersion}` : ""}${agentHealth.cpuCores ? ` · ${agentHealth.cpuCores} vCPU` : ""}`
-                      : isTh
-                        ? "โหมดพรีวิว (Local Preview)"
+                    <span className="truncate">
+                      {agentMode === "live_agent" && agentHealth.reachable
+                        ? `Live game-dock${agentHealth.dockerVersion ? ` · Docker ${agentHealth.dockerVersion}` : ""}${agentHealth.cpuCores ? ` · ${agentHealth.cpuCores} vCPU` : ""}`
                         : "Local Preview & Compose Mode"}
+                    </span>
                   </span>
 
                   {lastUpdatedAt ? (
                     <span className="font-mono text-[11px] text-slate-400">
-                      {isTh ? "อัปเดตล่าสุด " : "Updated "}
-                      {new Date(lastUpdatedAt).toLocaleTimeString()}
+                      Updated {new Date(lastUpdatedAt).toLocaleTimeString()}
                     </span>
                   ) : null}
                 </div>
 
                 {/* Network Mode Toggle (Public / LAN) */}
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <Wifi className="h-3.5 w-3.5 text-slate-400" />
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
+                  <div className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
                     <button
                       type="button"
                       onClick={() => setNetworkMode("public")}
                       className={cn(
-                        "rounded-lg px-3 py-1 transition",
+                        "inline-flex h-8 items-center rounded-lg px-3 leading-none transition",
                         networkMode === "public"
                           ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
                           : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                       )}
                     >
-                      {isTh ? "Public (playit.gg / Domain)" : "Public (playit.gg / Domain)"}
+                      Public (playit.gg / Domain)
                     </button>
                     <button
                       type="button"
                       onClick={() => setNetworkMode("lan")}
                       className={cn(
-                        "rounded-lg px-3 py-1 transition",
+                        "inline-flex h-8 items-center rounded-lg px-3 leading-none transition",
                         networkMode === "lan"
                           ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
                           : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
@@ -1174,44 +1049,36 @@ export function ServersWorkspace() {
               {/* 4 Accurate Meters */}
               <div className="grid grid-cols-1 gap-3 border-t border-slate-200/70 pt-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800/70">
                 {/* 1. Real Host RAM (2-segment bar) */}
-                <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                    <span>{isTh ? "RAM จริงของเครื่อง" : "Real Host RAM"}</span>
-                    <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                      {formatGb(hostBudget.availableRamMb)} GB {isTh ? "ว่าง" : "free"}
+                    <span className="truncate">Real Host RAM</span>
+                    <span className="shrink-0 font-mono text-emerald-600 dark:text-emerald-400">
+                      {formatGb(hostBudget.availableRamMb)} GB free
                     </span>
                   </div>
-                  <div className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
                     {formatGb(hostBudget.hostUsedRamMb)} / {formatGb(hostBudget.hostRamMb)} GB
                   </div>
                   <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
                     <div
                       className="h-full bg-emerald-500 transition-all"
                       style={{ width: `${serverActualPct}%` }}
-                      title={
-                        isTh
-                          ? `เซิร์ฟเวอร์เกมใช้จริง: ${formatGb(serverActualMb, 2)} GB`
-                          : `Active servers actual RAM: ${formatGb(serverActualMb, 2)} GB`
-                      }
+                      title={`Active servers actual RAM: ${formatGb(serverActualMb, 2)} GB`}
                     />
                     <div
                       className="h-full bg-sky-500/80 transition-all"
                       style={{ width: `${osOtherPct}%` }}
-                      title={
-                        isTh
-                          ? `OS & แอปอื่น: ${formatGb(osOtherMb, 2)} GB`
-                          : `OS & other apps: ${formatGb(osOtherMb, 2)} GB`
-                      }
+                      title={`OS & other apps: ${formatGb(osOtherMb, 2)} GB`}
                     />
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
                     <span className="inline-flex items-center gap-1">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      {isTh ? "เกม" : "Servers"} {formatGb(serverActualMb)}G
+                      Servers {formatGb(serverActualMb)}G
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="h-2 w-2 rounded-full bg-sky-500/80" />
-                      {isTh ? "OS/อื่น" : "OS/Apps"} {formatGb(osOtherMb)}G
+                      OS/Apps {formatGb(osOtherMb)}G
                     </span>
                   </div>
                 </div>
@@ -1219,24 +1086,24 @@ export function ServersWorkspace() {
                 {/* 2. Reserved Container Limits */}
                 <div
                   className={cn(
-                    "rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
                     reservedOverUsable
                       ? "border-amber-500/45 bg-amber-500/[0.08]"
                       : "border-slate-200/70 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                    <span>{isTh ? "โควตา RAM ที่จองไว้" : "Reserved Limits"}</span>
+                    <span className="truncate">Reserved Limits</span>
                     {reservedOverUsable ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
                         <AlertTriangle className="h-2.5 w-2.5" />
-                        {isTh ? "เกินงบ" : "Over"}
+                        Over
                       </span>
                     ) : (
-                      <span className="font-mono text-slate-500">{reservedPct}%</span>
+                      <span className="shrink-0 font-mono text-slate-500">{reservedPct}%</span>
                     )}
                   </div>
-                  <div className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
                     {formatGb(hostBudget.allocatedRamMb)} / {formatGb(hostBudget.usableRamMb)} GB
                   </div>
                   <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
@@ -1248,44 +1115,41 @@ export function ServersWorkspace() {
                       style={{ width: `${reservedPct}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                    {isTh
-                      ? `เปิดใช้อยู่ ${formatGb(hostBudget.runningReservedRamMb)}G · กัน OS ${formatGb(hostBudget.hostRamReserveMb)}G`
-                      : `Active limits ${formatGb(hostBudget.runningReservedRamMb)}G · OS reserve ${formatGb(hostBudget.hostRamReserveMb)}G`}
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    Active limits {formatGb(hostBudget.runningReservedRamMb)}G · OS reserve{" "}
+                    {formatGb(hostBudget.hostRamReserveMb)}G
                   </div>
                 </div>
 
                 {/* 3. Swap Meter */}
                 <div
                   className={cn(
-                    "rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
                     swapDanger
                       ? "border-rose-500/50 bg-rose-500/[0.08]"
                       : "border-slate-200/70 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50"
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                    <span className="inline-flex items-center gap-1">
-                      <Cpu className="h-3.5 w-3.5 text-slate-400" />
-                      {isTh ? "Swap" : "Swap Memory"}
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <Cpu className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">Swap Memory</span>
                     </span>
                     {swapDanger ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         {swapPct}%
                       </span>
                     ) : (
-                      <span className="font-mono text-slate-500">
+                      <span className="shrink-0 font-mono text-slate-500">
                         {swapTotalMb > 0 ? `${swapPct}%` : "—"}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
                     {swapTotalMb > 0
                       ? `${formatGb(hostBudget.swapUsedMb, 2)} / ${formatGb(swapTotalMb)} GB`
-                      : isTh
-                        ? "ไม่มีข้อมูล"
-                        : "N/A"}
+                      : "N/A"}
                   </div>
                   <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
                     <div
@@ -1296,21 +1160,17 @@ export function ServersWorkspace() {
                       style={{ width: `${swapPct}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                     {swapDanger
-                      ? isTh
-                        ? "⚠ Swap เกิน 80% ควรปิดเซิร์ฟเวอร์ที่ไม่ใช้"
-                        : "⚠ Swap > 80% — stop an idle server"
-                      : isTh
-                        ? "แจ้งเตือนสีแดงเมื่อ Swap > 80%"
-                        : "Red alert triggers above 80%"}
+                      ? "Swap > 80% — stop an idle server"
+                      : "Red alert triggers above 80%"}
                   </div>
                 </div>
 
                 {/* 4. Disk Meter */}
                 <div
                   className={cn(
-                    "rounded-2xl border p-3.5",
+                    "min-w-0 overflow-hidden rounded-2xl border p-3.5",
                     diskCritical
                       ? "border-rose-500/50 bg-rose-500/[0.08]"
                       : diskLow
@@ -1319,41 +1179,35 @@ export function ServersWorkspace() {
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                    <span className="inline-flex items-center gap-1">
-                      <HardDrive className="h-3.5 w-3.5 text-slate-400" />
-                      {isTh ? "พื้นที่ดิสก์คงเหลือ" : "Free Disk"}
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <HardDrive className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">Free Disk</span>
                     </span>
                     {diskCritical || diskLow ? (
                       <span
                         className={cn(
-                          "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                          "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold",
                           diskCritical
                             ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
                             : "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                         )}
                       >
-                        {isTh ? "ใกล้เต็ม" : "Low"}
+                        Low
                       </span>
                     ) : (
-                      <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                        {isTh ? "ปกติ" : "Healthy"}
+                      <span className="shrink-0 font-mono text-emerald-600 dark:text-emerald-400">
+                        Healthy
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
-                    {freeDiskGb !== null
-                      ? `${freeDiskGb.toFixed(1)} GB ${isTh ? "ว่าง" : "free"}`
-                      : "—"}
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                    {freeDiskGb !== null ? `${freeDiskGb.toFixed(1)} GB free` : "—"}
                   </div>
                   <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
-                        diskCritical
-                          ? "bg-rose-500"
-                          : diskLow
-                            ? "bg-amber-500"
-                            : "bg-emerald-500"
+                        diskCritical ? "bg-rose-500" : diskLow ? "bg-amber-500" : "bg-emerald-500"
                       )}
                       style={{
                         width:
@@ -1363,10 +1217,8 @@ export function ServersWorkspace() {
                       }}
                     />
                   </div>
-                  <div className="mt-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                    {isTh
-                      ? "สำหรับเซฟโลก, Docker images และ backup"
-                      : "For world saves, images & backups"}
+                  <div className="mt-1.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    For world saves, images &amp; backups
                   </div>
                 </div>
               </div>
@@ -1384,12 +1236,10 @@ export function ServersWorkspace() {
                   <Server className="h-6 w-6" />
                 </div>
                 <h3 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {isTh ? "ยังไม่มีเซิร์ฟเวอร์ที่สร้างไว้" : "No servers provisioned yet"}
+                  No servers provisioned yet
                 </h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {isTh
-                    ? "กดปุ่มสร้างเซิร์ฟเวอร์ด้านบน หรือเลือกเทมเพลตด้านล่างเพื่อเริ่มใช้งาน"
-                    : "Click Create Server above or pick a template below to deploy your first server."}
+                  Click Create Server above or launch Core Keeper below to deploy your first server.
                 </p>
               </div>
             ) : (
@@ -1397,21 +1247,17 @@ export function ServersWorkspace() {
                 {/* Zone 1: Active / Online / Booting Servers */}
                 <section>
                   <div className="mb-3 flex items-center gap-2.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                      {isTh
-                        ? "เซิร์ฟเวอร์ที่กำลังทำงาน (Online / Booting)"
-                        : "Active / Online / Booting Servers"}
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
+                    <h2 className="truncate font-display text-lg font-bold text-slate-900 dark:text-white">
+                      Active / Online / Booting Servers
                     </h2>
-                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-500/15 px-2.5 font-mono text-[11px] font-bold leading-none text-emerald-700 dark:text-emerald-300">
                       {activeServers.length}
                     </span>
                   </div>
                   {activeServers.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 px-5 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-400">
-                      {isTh
-                        ? "ไม่มีเซิร์ฟเวอร์ที่ออนไลน์อยู่ในตอนนี้ — กดเปิดเซิร์ฟจากโซนด้านล่างได้ทันที"
-                        : "No servers are currently online — wake or start one from the Sleeping / Stopped zone below."}
+                      No servers are currently online — start one from the Sleeping / Stopped zone below.
                     </div>
                   ) : (
                     <div className="grid gap-4 lg:grid-cols-2">
@@ -1423,21 +1269,17 @@ export function ServersWorkspace() {
                 {/* Zone 2: Sleeping / Stopped Servers */}
                 <section>
                   <div className="mb-3 flex items-center gap-2.5">
-                    <Moon className="h-4 w-4 text-indigo-400" />
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                      {isTh
-                        ? "เซิร์ฟเวอร์ที่พักอยู่ / ปิดอยู่ (Sleeping / Stopped)"
-                        : "Sleeping / Stopped Servers"}
+                    <Moon className="h-4 w-4 shrink-0 text-indigo-400" />
+                    <h2 className="truncate font-display text-lg font-bold text-slate-900 dark:text-white">
+                      Sleeping / Stopped Servers
                     </h2>
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-2.5 font-mono text-[11px] font-bold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       {inactiveServers.length}
                     </span>
                   </div>
                   {inactiveServers.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-slate-300/80 bg-white/40 px-5 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-400">
-                      {isTh
-                        ? "เซิร์ฟเวอร์ทั้งหมดกำลังทำงานอยู่"
-                        : "All provisioned servers are currently active."}
+                      All provisioned servers are currently active.
                     </div>
                   ) : (
                     <div className="grid gap-4 lg:grid-cols-2">
@@ -1457,32 +1299,27 @@ export function ServersWorkspace() {
                 setFormError(null);
                 setShowForm(true);
               }}
-              onAddCustom={() => {
-                setTplError(null);
-                setShowCustomTemplate(true);
-              }}
-              onDeleteCustom={deleteCustomTemplate}
             />
 
             {activity.length > 0 ? (
-              <div className="bento-card mt-10 rounded-3xl p-5">
+              <div className="bento-card mt-10 min-w-0 overflow-hidden rounded-3xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    {isTh ? "ประวัติการทำงานล่าสุด (Audit Log)" : "Recent Activity & Audit Log"}
+                    Recent Activity &amp; Audit Log
                   </h2>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       value={activityFilter}
                       onChange={(e) => setActivityFilter(e.target.value)}
-                      placeholder={isTh ? "กรองชื่อ/คำสั่ง..." : "Filter server/action..."}
-                      className="w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                      placeholder="Filter server/action..."
+                      className="h-10 w-48 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs leading-none focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                     />
                     <a
                       href={`/api/servers/activity?format=csv${activityFilter.trim() ? `&q=${encodeURIComponent(activityFilter.trim())}` : ""}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold leading-none text-slate-600 transition hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300"
                     >
-                      <Download className="h-3 w-3" />
+                      <Download className="h-3.5 w-3.5" />
                       <span>CSV</span>
                     </a>
                   </div>
@@ -1501,16 +1338,18 @@ export function ServersWorkspace() {
                     .map((act) => (
                       <div
                         key={act.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/80 px-3.5 py-2 text-xs dark:bg-slate-900/60"
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl bg-slate-50/80 px-3.5 py-2 text-xs dark:bg-slate-900/60"
                       >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                          <span className="shrink-0 rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">
                             {act.action}
                           </span>
-                          <span className="font-mono font-semibold">{act.serverId}</span>
-                          <span className="text-slate-500 dark:text-slate-400">{act.detail}</span>
+                          <span className="truncate font-mono font-semibold">{act.serverId}</span>
+                          <span className="min-w-0 truncate text-slate-500 dark:text-slate-400">
+                            {act.detail}
+                          </span>
                         </div>
-                        <span className="font-mono text-[10px] text-slate-400">
+                        <span className="shrink-0 font-mono text-[10px] text-slate-400">
                           {new Date(act.createdAt).toLocaleTimeString()}
                         </span>
                       </div>
@@ -1601,33 +1440,6 @@ export function ServersWorkspace() {
               setConfirmBusy(false);
             }
           }}
-        />
-      ) : null}
-
-      {showCustomTemplate ? (
-        <CustomTemplateModal
-          tplName={tplName}
-          tplAppId={tplAppId}
-          tplImage={tplImage}
-          tplPort={tplPort}
-          tplProtocol={tplProtocol}
-          tplRam={tplRam}
-          tplCpu={tplCpu}
-          tplVersions={tplVersions}
-          tplMods={tplMods}
-          tplSaving={tplSaving}
-          tplError={tplError}
-          onChangeName={setTplName}
-          onChangeAppId={setTplAppId}
-          onChangeImage={setTplImage}
-          onChangePort={setTplPort}
-          onChangeProtocol={setTplProtocol}
-          onChangeRam={setTplRam}
-          onChangeCpu={setTplCpu}
-          onChangeVersions={setTplVersions}
-          onChangeMods={setTplMods}
-          onClose={() => setShowCustomTemplate(false)}
-          onSubmit={createCustomTemplate}
         />
       ) : null}
     </div>

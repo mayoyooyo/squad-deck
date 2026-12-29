@@ -22,7 +22,6 @@ import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
 import { MouseParallaxLayer } from "@/components/visuals/MouseParallaxLayer";
 import { GameHeaderImg } from "@/components/ui/GameHeaderImg";
 import { RemotePlayBadge, OnlineCoopBadge } from "@/components/ui/RemotePlayBadge";
-import { useI18n } from "@/lib/i18n";
 import { cn, formatPlaytime, formatThb } from "@/lib/utils";
 
 interface DiscoverItem {
@@ -84,9 +83,15 @@ interface DealState {
   url?: string;
 }
 
+function formatCacheAge(ts: number | null): string {
+  if (!ts) return "";
+  const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (mins < 60) return `Cached ${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  return `Cached ${hrs}h ago`;
+}
+
 export default function DiscoverPage() {
-  const { lang } = useI18n();
-  const th = lang === "th";
   const abortRef = useRef<AbortController | null>(null);
   const [tab, setTab] = useState<"discover" | "advisor" | "wishlist">("discover");
 
@@ -252,69 +257,40 @@ export default function DiscoverPage() {
     );
   };
 
-  const formatCacheAge = (ts: number | null) => {
-    if (!ts) return "";
-    const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
-    if (mins < 60) return th ? `อัปเดตเมื่อ ${mins} นาทีที่แล้ว` : `Cached ${mins}m ago`;
-    const hrs = Math.round(mins / 60);
-    return th ? `อัปเดตเมื่อ ${hrs} ชม.ที่แล้ว` : `Cached ${hrs}h ago`;
-  };
-
   return (
     <div className="min-h-screen pb-24">
       <section className="relative overflow-hidden border-b border-slate-200/60 pt-10 pb-20 dark:border-slate-800/60">
         <MeshGradientBackdrop intensity="subtle" />
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
+            <div className="min-w-0">
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
                 <Compass className="h-3.5 w-3.5" />
-                <span>
-                  {th
-                    ? "แนะนำเกมที่ยังไม่มี · ราคา THB"
-                    : "Unowned Steam Recommender · THB Pricing"}
-                </span>
+                <span>Unowned Steam Recommender · THB Pricing</span>
               </div>
               <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
-                {th ? "เกมที่แก๊งยังไม่มีในคลัง" : "Games your squad doesn't own yet"}
+                Games your squad doesn&apos;t own yet
               </h1>
               <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-                {th
-                  ? "คัดจากแท็กยอดฮิตในคลังครอบครัวโดยตัดเกมที่มีแล้วออกอัตโนมัติ พร้อมราคาไทย (THB) และตัวช่วยเช็กเกม Co-op ที่มีแค่ 1 ชุด"
-                  : "Taste-matched from your family library's top tags with every already-owned AppID strictly excluded, plus live Thailand (THB) sale tracking and a Single-Copy Co-op Advisor."}
+                Taste-matched from your family library&apos;s top tags with every already-owned
+                AppID strictly excluded, plus live Thailand (THB) sale tracking and a Single-Copy
+                Co-op Advisor.
               </p>
             </div>
 
             <MouseParallaxLayer depth={10}>
-              <div className="inline-flex flex-wrap rounded-2xl border border-slate-200/90 bg-white/80 p-1 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/80 p-1 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
                 {[
-                  {
-                    id: "discover",
-                    label: th
-                      ? `ค้นหาเกม (${recommendations.length})`
-                      : `Discover (${recommendations.length})`,
-                  },
-                  {
-                    id: "advisor",
-                    label: th
-                      ? `เกมมีชุดเดียว (${singleCopyAdvisor.length})`
-                      : `1-Copy Advisor (${singleCopyAdvisor.length})`,
-                  },
-                  {
-                    id: "wishlist",
-                    label: th
-                      ? `อยากได้ (${friendsWishlist.length || wishlistItems.length})`
-                      : `Wishlist (${friendsWishlist.length || wishlistItems.length})`,
-                  },
+                  { id: "discover", label: `Discover (${recommendations.length})` },
+                  { id: "advisor", label: `1-Copy Advisor (${singleCopyAdvisor.length})` },
+                  { id: "wishlist", label: `Wishlist (${friendsWishlist.length || wishlistItems.length})` },
                 ].map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
-                      setTab(item.id as "discover" | "advisor" | "wishlist")
-                    }
+                    onClick={() => setTab(item.id as "discover" | "advisor" | "wishlist")}
                     className={cn(
-                      "rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm",
+                      "inline-flex h-10 items-center rounded-xl px-3.5 text-xs font-semibold leading-none transition sm:text-sm",
                       tab === item.id
                         ? "bg-indigo-600 text-white shadow-xs"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
@@ -336,24 +312,20 @@ export default function DiscoverPage() {
             {/* Filter Controls */}
             <div className="bento-card mb-6 rounded-3xl p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[240px] flex-1">
+                <div className="relative min-w-[220px] flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder={
-                      th
-                        ? "ค้นหาเกมจาก Steam Store (เช่น Valheim, Core Keeper, Palworld)..."
-                        : "Search Steam Store for any unowned game (e.g. Valheim, Core Keeper, Palworld)..."
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-white/90 py-2.5 pr-9 pl-10 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+                    placeholder="Search Steam Store for any unowned game (e.g. Valheim, Palworld)..."
+                    className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white/90 pr-9 pl-10 text-sm leading-none text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
                   />
                   {query ? (
                     <button
                       type="button"
                       onClick={() => setQuery("")}
-                      aria-label={th ? "ล้างคำค้นหา" : "Clear search"}
+                      aria-label="Clear search"
                       className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     >
                       <X className="h-4 w-4" />
@@ -365,10 +337,10 @@ export default function DiscoverPage() {
                   type="button"
                   disabled={refreshing}
                   onClick={() => fetchDiscover(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3.5 text-xs font-semibold leading-none text-slate-700 transition hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-                  <span>{refreshing ? (th ? "กำลังดึงดีล..." : "Refreshing...") : th ? "รีเฟรชดีล" : "Refresh Deals"}</span>
+                  <span>{refreshing ? "Refreshing..." : "Refresh Deals"}</span>
                 </button>
               </div>
 
@@ -377,54 +349,54 @@ export default function DiscoverPage() {
                   type="button"
                   onClick={() => setOnSaleOnly((v) => !v)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition",
+                    "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
                     onSaleOnly
                       ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                       : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                   )}
                 >
                   <Flame className="h-3.5 w-3.5" />
-                  <span>{th ? "กำลังลดราคา" : "On Sale Now"}</span>
+                  <span>On Sale Now</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setUnder300((v) => !v)}
                   className={cn(
-                    "rounded-xl border px-3.5 py-2 font-mono text-xs font-semibold transition",
+                    "inline-flex h-10 items-center rounded-xl border px-3.5 font-mono text-xs font-semibold leading-none transition",
                     under300
                       ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                       : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                   )}
                 >
-                  {th ? "ต่ำกว่า ฿300" : "Under ฿300"}
+                  Under THB 300
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setRemotePlayOnly((v) => !v)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition",
+                    "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
                     remotePlayOnly
                       ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                       : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                   )}
                 >
                   <Radio className="h-3.5 w-3.5" />
-                  <span>{th ? "เฉพาะ Remote Play" : "Remote Play Together Only"}</span>
+                  <span>Remote Play Together Only</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setHighReview((v) => !v)}
                   className={cn(
-                    "rounded-xl border px-3.5 py-2 text-xs font-semibold transition",
+                    "inline-flex h-10 items-center rounded-xl border px-3.5 text-xs font-semibold leading-none transition",
                     highReview
                       ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
                       : "border-slate-200 bg-white/80 text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                   )}
                 >
-                  {th ? "รีวิวดีมาก (85%+)" : "High Review (85%+)"}
+                  High Review (85%+)
                 </button>
 
                 {dealsCachedAt ? (
@@ -438,7 +410,7 @@ export default function DiscoverPage() {
                 <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-3.5 dark:border-slate-800/70">
                   <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
                     <Tag className="h-3.5 w-3.5" />
-                    {th ? "แนวเกมที่แก๊งชอบ:" : "Taste Profile:"}
+                    Taste Profile:
                   </span>
                   {topLibraryTags.map((tag) => {
                     const active = selectedTags.includes(tag);
@@ -475,12 +447,10 @@ export default function DiscoverPage() {
             ) : recommendations.length === 0 ? (
               <div className="bento-card rounded-3xl p-10 text-center">
                 <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {th ? "ไม่พบเกมที่ตรงเงื่อนไข" : "No matching recommendations"}
+                  No matching recommendations
                 </p>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {th
-                    ? "ลองปิดตัวกรองบางตัวหรือกดรีเฟรชดีลด้านบน"
-                    : "Try clearing some filters or clicking Refresh Deals above."}
+                  Try clearing some filters or clicking Refresh Deals above.
                 </p>
               </div>
             ) : (
@@ -491,7 +461,7 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={item.appid}
-                      className="discover-card bento-card animate-fade-up flex flex-col overflow-hidden rounded-2xl shadow-xs"
+                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl shadow-xs"
                     >
                       <div className="relative aspect-[460/215] w-full overflow-hidden bg-slate-900">
                         <GameHeaderImg src={item.headerImage} alt={item.name} />
@@ -508,30 +478,30 @@ export default function DiscoverPage() {
                         </div>
                         {item.reviewPct !== null ? (
                           <div className="absolute bottom-2.5 left-3 font-mono text-xs font-semibold text-emerald-300">
-                            {item.reviewPct}% {th ? "รีวิวบวก" : "positive"}
+                            {item.reviewPct}% positive
                           </div>
                         ) : null}
                       </div>
 
-                      <div className="flex flex-1 flex-col p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      <div className="flex min-w-0 flex-1 flex-col p-4">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
                             {item.name}
                           </h3>
                           <a
                             href={`https://store.steampowered.com/app/${item.appid}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700"
-                            title={th ? "เปิดใน Steam Store" : "Open on Steam Store"}
+                            className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-700"
+                            title="Open on Steam Store"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         </div>
 
-                        <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+                        <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-300">
                           <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                          <span>{item.reason}</span>
+                          <span className="truncate">{item.reason}</span>
                         </p>
 
                         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -553,49 +523,45 @@ export default function DiscoverPage() {
                         <div className="mt-auto space-y-2 pt-4">
                           {dealState ? (
                             dealState.loading ? (
-                              <div className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 px-3 py-1.5 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
+                              <div className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 px-3 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
                                 <Loader2 className="h-3 w-3 animate-spin" />
-                                <span>{th ? "กำลังเช็ก CheapShark..." : "Checking CheapShark..."}</span>
+                                <span>Checking CheapShark...</span>
                               </div>
                             ) : dealState.found && dealState.url ? (
                               <a
                                 href={dealState.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                                className="flex h-9 items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
                               >
-                                <span>
-                                  {th ? "ถูกสุด:" : "Cheapest:"} {dealState.storeName}
-                                </span>
-                                <span>
+                                <span className="truncate">Cheapest: {dealState.storeName}</span>
+                                <span className="shrink-0">
                                   ${dealState.salePriceUsd?.toFixed(2)}
                                   {dealState.savingsPct ? ` (-${dealState.savingsPct}%)` : ""}
                                 </span>
                               </a>
                             ) : (
-                              <div className="rounded-xl border border-slate-200/80 px-3 py-1.5 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
-                                {th ? "ไม่พบดีลลดราคาข้ามร้าน" : "No cross-store deal found"}
+                              <div className="inline-flex h-9 w-full items-center justify-center rounded-xl border border-slate-200/80 px-3 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700">
+                                No cross-store deal found
                               </div>
                             )
                           ) : (
                             <button
                               type="button"
                               onClick={() => checkCheapestDeal(item.appid)}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/70 px-3 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
+                              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/70 px-3 text-[11px] font-semibold leading-none text-slate-600 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                             >
                               <Tag className="h-3.5 w-3.5" />
-                              <span>{th ? "เช็กราคาถูกสุดข้ามร้าน" : "Check Cheapest Deal"}</span>
+                              <span>Check Cheapest Deal</span>
                             </button>
                           )}
 
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() =>
-                              toggleWishlist(item.appid, item.inWishlist, "new_game")
-                            }
+                            onClick={() => toggleWishlist(item.appid, item.inWishlist, "new_game")}
                             className={cn(
-                              "inline-flex w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60",
+                              "inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold leading-none transition disabled:opacity-60",
                               item.inWishlist
                                 ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                 : "bg-slate-900 text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950 dark:hover:bg-indigo-400"
@@ -609,13 +575,7 @@ export default function DiscoverPage() {
                               <Bookmark className="h-4 w-4" />
                             )}
                             <span>
-                              {item.inWishlist
-                                ? th
-                                  ? "บันทึกในลิสต์แล้ว"
-                                  : "Saved to Squad Wishlist"
-                                : th
-                                  ? "เก็บเข้าลิสต์อยากได้"
-                                  : "Save to Squad Wishlist"}
+                              {item.inWishlist ? "Saved to Squad Wishlist" : "Save to Squad Wishlist"}
                             </span>
                           </button>
                         </div>
@@ -631,33 +591,19 @@ export default function DiscoverPage() {
             <div className="bento-card rounded-2xl p-5">
               <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
                 <CopyPlus className="h-5 w-5 text-amber-500" />
-                <span>
-                  {th ? "ตัวช่วยเช็กเกม Co-op ที่มีชุดเดียว" : "Single-Copy Co-op Advisor"}
-                </span>
+                <span>Single-Copy Co-op Advisor</span>
               </div>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                {th ? (
-                  <>
-                    เกม Online Co-op เหล่านี้ในครอบครัวมีแค่{" "}
-                    <strong className="font-mono">1 ชุด</strong> และ{" "}
-                    <strong>ไม่รองรับ</strong> Remote Play Together กดเก็บเข้าลิสต์เพื่อรอซื้อเพิ่มตอนลดราคาได้เลย
-                  </>
-                ) : (
-                  <>
-                    These Online Co-op games in your Steam Family currently have only{" "}
-                    <strong className="font-mono">1 copy</strong> and do{" "}
-                    <strong>not</strong> support Remote Play Together. Bookmark them to grab extra
-                    copies during the next Steam Sale!
-                  </>
-                )}
+                These Online Co-op games in your Steam Family currently have only{" "}
+                <strong className="font-mono">1 copy</strong> and do{" "}
+                <strong>not</strong> support Remote Play Together. Bookmark them to grab extra
+                copies during the next Steam Sale!
               </p>
             </div>
 
             {singleCopyAdvisor.length === 0 ? (
               <div className="bento-card rounded-2xl p-8 text-center text-sm text-slate-500">
-                {th
-                  ? "ไม่พบเกม Online Co-op ที่มีเพียงชุดเดียวในคลัง"
-                  : "No single-copy Online Co-op bottlenecks found in your library."}
+                No single-copy Online Co-op bottlenecks found in your library.
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -666,28 +612,24 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={g.appid}
-                      className="discover-card bento-card animate-fade-up flex flex-col overflow-hidden rounded-2xl"
+                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl"
                     >
                       <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
                         <GameHeaderImg src={g.headerImage} alt={g.name} />
                       </div>
-                      <div className="flex flex-1 flex-col p-4">
-                        <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      <div className="flex min-w-0 flex-1 flex-col p-4">
+                        <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
                           {g.name}
                         </h3>
                         <p className="mt-1 font-mono text-xs text-amber-600 dark:text-amber-300">
-                          {th
-                            ? `มี 1 ชุดในครอบครัว · เล่นแล้ว ${formatPlaytime(g.playtimeMinutes)}`
-                            : `1 copy in family · Playtime ${formatPlaytime(g.playtimeMinutes)}`}
+                          1 copy in family · Playtime {formatPlaytime(g.playtimeMinutes)}
                         </p>
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() =>
-                            toggleWishlist(g.appid, g.inWishlist, "need_extra_copy")
-                          }
+                          onClick={() => toggleWishlist(g.appid, g.inWishlist, "need_extra_copy")}
                           className={cn(
-                            "mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60",
+                            "mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold leading-none transition disabled:opacity-60",
                             g.inWishlist
                               ? "border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                               : "bg-indigo-600 text-white hover:bg-indigo-500"
@@ -701,13 +643,7 @@ export default function DiscoverPage() {
                             <CopyPlus className="h-4 w-4" />
                           )}
                           <span>
-                            {g.inWishlist
-                              ? th
-                                ? "รอซื้อเพิ่มตอนลดแล้ว"
-                                : "On Squad Sale Watch"
-                              : th
-                                ? "ติดตามเพื่อซื้อเพิ่ม"
-                                : "Track for Extra Copy"}
+                            {g.inWishlist ? "On Squad Sale Watch" : "Track for Extra Copy"}
                           </span>
                         </button>
                       </div>
@@ -721,26 +657,22 @@ export default function DiscoverPage() {
           <div className="space-y-6">
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                    {th
-                      ? `Wishlist Steam ของเพื่อน (${friendsWishlist.length})`
-                      : `Friends' Steam Wishlists (${friendsWishlist.length})`}
+                    Friends&apos; Steam Wishlists ({friendsWishlist.length})
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {th
-                      ? "ดึงข้อมูลจาก Wishlist สาธารณะของบัญชี Steam ที่ซิงก์ไว้ (แคช 30 นาที)"
-                      : "Public Steam wishlists across synced accounts (30-min cache) via IWishlistService."}
+                    Public Steam wishlists across synced accounts (30-min cache) via IWishlistService.
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={friendsWishlistLoading}
                   onClick={() => loadFriendsWishlist(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3.5 text-xs font-semibold leading-none text-slate-700 hover:border-indigo-400 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5", friendsWishlistLoading && "animate-spin")} />
-                  <span>{th ? "อัปเดต" : "Refresh"}</span>
+                  <span>Refresh</span>
                 </button>
               </div>
               {friendsWishlistLoading ? (
@@ -754,9 +686,7 @@ export default function DiscoverPage() {
                 </div>
               ) : friendsWishlist.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
-                  {th
-                    ? "ไม่พบ Wishlist Steam สาธารณะจากบัญชีที่ซิงก์ไว้"
-                    : "No public Steam wishlists found on synced accounts."}
+                  No public Steam wishlists found on synced accounts.
                 </div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -766,18 +696,18 @@ export default function DiscoverPage() {
                       href={`https://store.steampowered.com/app/${fw.appid}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="bento-card overflow-hidden rounded-2xl transition hover:border-indigo-400"
+                      className="bento-card min-w-0 overflow-hidden rounded-2xl transition hover:border-indigo-400"
                     >
                       <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
                         <GameHeaderImg src={fw.headerImage} alt={fw.name} />
                       </div>
-                      <div className="p-4">
-                        <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 p-4">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
                           <h3 className="truncate font-display text-sm font-bold text-slate-900 dark:text-white">
                             {fw.name}
                           </h3>
                           <span className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
-                            {fw.friendCount} {th ? "คน" : fw.friendCount > 1 ? "friends" : "friend"}
+                            {fw.friendCount} {fw.friendCount > 1 ? "friends" : "friend"}
                           </span>
                         </div>
                         <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
@@ -793,12 +723,10 @@ export default function DiscoverPage() {
             {wishlistItems.length === 0 ? (
               <div className="bento-card rounded-3xl p-10 text-center">
                 <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {th ? "ลิสต์เกมอยากได้ยังว่างอยู่" : "Your Squad Wishlist is empty"}
+                  Your Squad Wishlist is empty
                 </p>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {th
-                    ? "กดบันทึกเกมที่แนะนำหรือเกมที่มีชุดเดียวเพื่อเฝ้าราคาตอนลดบน Steam"
-                    : "Bookmark unowned recommendations or single-copy co-op titles to watch for Steam sales."}
+                  Bookmark unowned recommendations or single-copy co-op titles to watch for Steam sales.
                 </p>
               </div>
             ) : (
@@ -808,32 +736,24 @@ export default function DiscoverPage() {
                   return (
                     <article
                       key={item.appid}
-                      className="discover-card bento-card animate-fade-up flex flex-col overflow-hidden rounded-2xl"
+                      className="discover-card bento-card animate-fade-up flex min-w-0 flex-col overflow-hidden rounded-2xl"
                     >
                       <div className="aspect-[460/215] w-full overflow-hidden bg-slate-900">
                         <GameHeaderImg src={item.headerImage} alt={item.name} />
                       </div>
-                      <div className="flex flex-1 flex-col p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      <div className="flex min-w-0 flex-1 flex-col p-4">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white">
                             {item.name}
                           </h3>
-                          <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">
-                            {item.reason === "need_extra_copy"
-                              ? th
-                                ? "ซื้อเพิ่ม"
-                                : "2nd Copy"
-                              : th
-                                ? "เกมใหม่"
-                                : "New Game"}
+                          <span className="shrink-0 rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">
+                            {item.reason === "need_extra_copy" ? "2nd Copy" : "New Game"}
                           </span>
                         </div>
                         <div className="mt-2 flex items-center gap-2 font-mono text-xs text-slate-600 dark:text-slate-300">
                           <span>{formatThb(item.priceThb)}</span>
                           {item.discountPct > 0 ? (
-                            <span className="text-emerald-500">
-                              (-{item.discountPct}%)
-                            </span>
+                            <span className="text-emerald-500">(-{item.discountPct}%)</span>
                           ) : null}
                         </div>
                         <div className="mt-4 flex items-center gap-2">
@@ -841,7 +761,7 @@ export default function DiscoverPage() {
                             href={`https://store.steampowered.com/app/${item.appid}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950"
+                            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold leading-none text-white hover:bg-indigo-600 dark:bg-white dark:text-slate-950"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             <span>Steam Store</span>
@@ -849,11 +769,9 @@ export default function DiscoverPage() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() =>
-                              toggleWishlist(item.appid, true, "new_game")
-                            }
-                            className="rounded-xl border border-rose-500/30 p-2 text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
-                            title={th ? "ลบออกจากลิสต์" : "Remove from wishlist"}
+                            onClick={() => toggleWishlist(item.appid, true, "new_game")}
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                            title="Remove from wishlist"
                           >
                             {busy ? (
                               <Loader2 className="h-4 w-4 animate-spin" />

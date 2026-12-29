@@ -3,17 +3,15 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { families, familyMembers, users } from "@/db/schema";
+import { users } from "@/db/schema";
 import {
   assertSameOrigin,
   checkPinRateLimit,
   createUserSession,
-  generateUniqueInviteCode,
   getClientKey,
   getSessionUser,
   hashPassword,
   normalizeUsername,
-  recordPinFailure,
   setUserSessionCookie,
   USER_COOKIE_NAME,
 } from "@/lib/auth";
@@ -25,10 +23,7 @@ const RegisterSchema = z.object({
     .min(3, "Username must be at least 3 characters")
     .max(32, "Username must be at most 32 characters")
     .regex(/^[a-zA-Z0-9_.-]+$/, "Username may only contain letters, numbers, _, ., -"),
-  displayName: z.string().trim().min(1, "Display name is required").max(60),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
-  inviteCode: z.string().trim().max(16).optional().nullable(),
-  familyName: z.string().trim().max(60).optional().nullable(),
 });
 
 export async function POST(req: Request) {
@@ -63,9 +58,6 @@ export async function POST(req: Request) {
   }
 
   const username = normalizeUsername(parsed.data.username);
-  const inviteCode = parsed.data.inviteCode?.trim().toUpperCase() || "";
-  const familyName = parsed.data.familyName?.trim() || "";
-
   const existing = db
     .select({ id: users.id })
     .from(users)
@@ -78,83 +70,23 @@ export async function POST(req: Request) {
     );
   }
 
-  let joinFamily: { id: string; name: string } | null = null;
-  if (inviteCode) {
-    const fam = db
-      .select({ id: families.id, name: families.name })
-      .from(families)
-      .where(eq(families.inviteCode, inviteCode))
-      .get();
-    if (!fam) {
-      recordPinFailure(clientKey);
-      return NextResponse.json(
-        { error: "Invalid family invite code." },
-        { status: 404 }
-      );
-    }
-    joinFamily = fam;
-  }
-
   try {
     const now = Date.now();
     const userId = randomUUID();
-    let assignedFamilyId: string | null = null;
-    let assignedRole: "host" | "member" = "member";
-    let createdInviteCode: string | null = null;
-
-    if (joinFamily) {
-      assignedFamilyId = joinFamily.id;
-      assignedRole = "member";
-    } else if (familyName) {
-      assignedFamilyId = randomUUID();
-      assignedRole = "host";
-      createdInviteCode = generateUniqueInviteCode();
-    }
 
     db.insert(users)
       .values({
         id: userId,
         username,
-        displayName: parsed.data.displayName,
+        displayName: parsed.data.username.trim(),
         passwordHash: hashPassword(parsed.data.password),
-        role: assignedRole,
-        familyGroupId: assignedFamilyId,
+        role: "member",
+        familyGroupId: null,
         steamId: null,
         createdAt: now,
         updatedAt: now,
       })
       .run();
-
-    if (joinFamily) {
-      db.insert(familyMembers)
-        .values({
-          familyId: joinFamily.id,
-          userId,
-          role: "member",
-          joinedAt: now,
-        })
-        .run();
-    } else if (familyName && assignedFamilyId && createdInviteCode) {
-      db.insert(families)
-        .values({
-          id: assignedFamilyId,
-          name: familyName,
-          inviteCode: createdInviteCode,
-          ownerUserId: userId,
-          steamFamilyGroupId: null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      db.insert(familyMembers)
-        .values({
-          familyId: assignedFamilyId,
-          userId,
-          role: "head",
-          joinedAt: now,
-        })
-        .run();
-    }
 
     const { token } = createUserSession(userId, now);
     const fakeReq = new Request(req.url, {
@@ -167,7 +99,6 @@ export async function POST(req: Request) {
         ok: true,
         authenticated: true,
         user: sessionUser,
-        inviteCode: createdInviteCode,
       },
       { status: 201 }
     );
