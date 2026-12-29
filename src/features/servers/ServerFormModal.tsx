@@ -167,6 +167,44 @@ export function ServerFormModal({
   const [ckModQuery, setCkModQuery] = useState("");
   const [ckMods, setCkMods] = useState<CkModHit[]>([]);
   const [ckModsLoading, setCkModsLoading] = useState(false);
+  const [modioQuery, setModioQuery] = useState("");
+  const [modioMods, setModioMods] = useState<Array<{ id: number; slug: string; name: string; summary: string; version: string; downloads: number; url: string }>>([]);
+  const [modioBusy, setModioBusy] = useState(false);
+  const [modioError, setModioError] = useState<string | null>(null);
+
+  const handleFetchModio = async () => {
+    setModioBusy(true);
+    setModioError(null);
+    try {
+      const r = await fetch("/api/servers/mods/modio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: getEnvKey("MODIO_API_KEY"),
+          apiUrl: getEnvKey("MODIO_API_URL") || undefined,
+          query: modioQuery.trim() || undefined,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Failed to fetch mod.io");
+      setModioMods(Array.isArray(d.mods) ? d.mods : []);
+    } catch (err) {
+      setModioError(err instanceof Error ? err.message : "Failed to fetch mod.io");
+    } finally {
+      setModioBusy(false);
+    }
+  };
+
+  const toggleModioSlug = (slug: string) => {
+    const cur = getEnvKey("MODS")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const exists = cur.some((x) => x.split(":")[0] === slug);
+    const next = exists ? cur.filter((x) => x.split(":")[0] !== slug) : [...cur, slug];
+    setEnvKey("MODS", next.join(","));
+    if (!exists) setEnvKey("MODS_ENABLED", "true");
+  };
 
   useEffect(() => {
     let active = true;
@@ -367,15 +405,20 @@ export function ServerFormModal({
                         {currentCatalog.name}
                       </div>
                     ) : (
-                      <CustomSelect
-                        className="w-full"
+                      <select
                         value={selectedCatalogId}
-                        onChange={(val) => {
-                          const found = catalog.find((c) => c.id === val);
+                        onChange={(e) => {
+                          const found = catalog.find((c) => c.id === e.target.value);
                           if (found) applyCatalog(found);
                         }}
-                        options={catalog.map((c) => ({ value: c.id, label: c.name }))}
-                      />
+                        className={INPUT_CLS}
+                      >
+                        {catalog.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </div>
                   <div>
@@ -774,6 +817,61 @@ export function ServerFormModal({
                         />
                       </div>
                     </div>
+                    <div className="mt-2.5 flex gap-2">
+                      <input
+                        type="text"
+                        value={modioQuery}
+                        onChange={(e) => setModioQuery(e.target.value)}
+                        placeholder={isTh ? "ค้นหาม็อดบน mod.io..." : "Search mods on mod.io..."}
+                        className={cn(INPUT_CLS, "flex-1")}
+                      />
+                      <button
+                        type="button"
+                        disabled={modioBusy || !getEnvKey("MODIO_API_KEY")}
+                        onClick={() => void handleFetchModio()}
+                        className="h-9 shrink-0 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      >
+                        {modioBusy ? "..." : isTh ? "ดึงม็อดจาก mod.io" : "Fetch mod.io"}
+                      </button>
+                    </div>
+                    {modioError ? (
+                      <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">{modioError}</p>
+                    ) : null}
+                    {modioMods.length > 0 ? (
+                      <div className="mt-2.5 grid max-h-40 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
+                        {modioMods.map((m) => {
+                          const selected = getEnvKey("MODS")
+                            .split(",")
+                            .map((x) => x.trim().split(":")[0])
+                            .includes(m.slug);
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => toggleModioSlug(m.slug)}
+                              className={cn(
+                                "rounded-lg border p-2 text-left transition",
+                                selected
+                                  ? "border-emerald-500 bg-emerald-500/15"
+                                  : "border-slate-200 bg-white hover:border-emerald-400 dark:border-slate-700 dark:bg-slate-950"
+                              )}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="truncate text-[11px] font-semibold text-slate-900 dark:text-white">
+                                  {m.name}
+                                </span>
+                                <span className="shrink-0 font-mono text-[10px] text-emerald-600 dark:text-emerald-300">
+                                  {selected ? "Added" : "+ Add"}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                                {m.slug} · {m.downloads.toLocaleString()} dl
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
                                 {isCoreKeeper ? (
