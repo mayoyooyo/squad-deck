@@ -3,8 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Check,
   CheckCircle2,
-  FileUp,
+  Copy,
+  Database,
+  ExternalLink,
+  Info,
   KeyRound,
   Server,
   ShieldCheck,
@@ -13,38 +17,70 @@ import {
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
+import { APP_CONFIG } from "@/lib/config";
+
+type SyncTab = "squad" | "family";
+
+const CONSOLE_SNIPPET =
+  "copy(JSON.parse(document.getElementById(\x27application_config\x27).dataset.loyalty_webapi_token))";
+
+const SQUAD_IDS_STORAGE_KEY = "squad-deck-squad-ids";
 
 export default function SettingsPage() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<SyncTab>("squad");
+  const [copiedSnippet, setCopiedSnippet] = useState(false);
 
-  // Family Mode
-  const [webapiToken, setWebapiToken] = useState("");
-  const [familyBusy, setFamilyBusy] = useState(false);
-
-  // Squad Mode
+  // Squad Mode (non-secret Steam IDs remembered in localStorage)
   const [squadIdsText, setSquadIdsText] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [squadBusy, setSquadBusy] = useState(false);
 
-  // Import Mode
-  const [importText, setImportText] = useState("");
-  const [importBusy, setImportBusy] = useState(false);
+  // Family Mode (strictly memory-only)
+  const [webapiToken, setWebapiToken] = useState("");
+  const [familyBusy, setFamilyBusy] = useState(false);
 
-  // Demo Mode
+  // Hidden Demo Mode
   const [demoBusy, setDemoBusy] = useState(false);
 
   // Runtime Home Server Defaults (Admin PIN gated)
   const [srvDefaults, setSrvDefaults] = useState({
-    defaultLanIp: "192.168.1.50",
+    defaultLanIp: "192.168.1.55",
     defaultTailscaleIp: "100.64.0.10",
     defaultPublicAddr: "",
-    hostRamMb: 16384,
-    hostRamReserveMb: 2048,
+    hostRamMb: 4096,
+    hostRamReserveMb: 768,
     defaultIdleTimeoutMinutes: 15,
   });
   const [srvSettingsLoaded, setSrvSettingsLoaded] = useState(false);
   const [srvSettingsLocked, setSrvSettingsLocked] = useState(false);
   const [srvSettingsBusy, setSrvSettingsBusy] = useState(false);
+
+  const [message, setMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedIds = localStorage.getItem(SQUAD_IDS_STORAGE_KEY);
+      if (savedIds) setSquadIdsText(savedIds);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (squadIdsText.trim()) {
+        localStorage.setItem(SQUAD_IDS_STORAGE_KEY, squadIdsText);
+      } else {
+        localStorage.removeItem(SQUAD_IDS_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [squadIdsText]);
 
   useEffect(() => {
     fetch("/api/app-settings")
@@ -63,6 +99,16 @@ export default function SettingsPage() {
       .catch(() => {});
   }, []);
 
+  const handleCopySnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(CONSOLE_SNIPPET);
+      setCopiedSnippet(true);
+      setTimeout(() => setCopiedSnippet(false), 1800);
+    } catch {
+      setMessage({ type: "error", text: "ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาก๊อปปี้คำสั่งเอง" });
+    }
+  };
+
   const handleSaveServerDefaults = async (e: React.FormEvent) => {
     e.preventDefault();
     setSrvSettingsBusy(true);
@@ -76,7 +122,7 @@ export default function SettingsPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save defaults");
       setSrvDefaults(data.settings);
-      setMessage({ type: "success", text: "Saved Home Server default settings to SQLite." });
+      setMessage({ type: "success", text: "บันทึกค่าเริ่มต้น Home Server ลง SQLite เรียบร้อยแล้ว" });
     } catch (err) {
       setMessage({
         type: "error",
@@ -84,38 +130,6 @@ export default function SettingsPage() {
       });
     } finally {
       setSrvSettingsBusy(false);
-    }
-  };
-
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  const handleFamilySync = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFamilyBusy(true);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/steam/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "family", webapiToken }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Family sync failed");
-      setWebapiToken(""); // Immediately clear token from client memory
-      setMessage({
-        type: "success",
-        text: `Synced ${data.syncedCount} Steam Family games (${data.memberCount} members). ${data.queuedForEnrichment} queued for enrichment.`,
-      });
-    } catch (err) {
-      setMessage({
-        type: "error",
-        text: err instanceof Error ? err.message : "Family sync failed",
-      });
-    } finally {
-      setFamilyBusy(false);
     }
   };
 
@@ -137,7 +151,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(data.error || "Squad sync failed");
       setMessage({
         type: "success",
-        text: `Merged ${data.syncedCount} games across ${data.memberCount} squad accounts!`,
+        text: `ซิงก์สำเร็จ ${data.syncedCount} เกม จาก ${data.memberCount} บัญชี (บันทึกลง SQLite ถาวรแล้ว)`,
       });
     } catch (err) {
       setMessage({
@@ -149,29 +163,30 @@ export default function SettingsPage() {
     }
   };
 
-  const handleImport = async (e: React.FormEvent) => {
+  const handleFamilySync = async (e: React.FormEvent) => {
     e.preventDefault();
-    setImportBusy(true);
+    setFamilyBusy(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/steam/import", {
+      const res = await fetch("/api/steam/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: importText, format: "auto" }),
+        body: JSON.stringify({ mode: "family", webapiToken }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Import failed");
+      if (!res.ok) throw new Error(data.error || "Family sync failed");
+      setWebapiToken(""); // Immediately clear token from client memory
       setMessage({
         type: "success",
-        text: `Imported ${data.syncedCount} games cleanly into SQLite!`,
+        text: `ซิงก์ Steam Family สำเร็จ ${data.syncedCount} เกม (${data.memberCount} สมาชิก) · บันทึกลง SQLite ถาวรแล้ว`,
       });
     } catch (err) {
       setMessage({
         type: "error",
-        text: err instanceof Error ? err.message : "Import failed",
+        text: err instanceof Error ? err.message : "Family sync failed",
       });
     } finally {
-      setImportBusy(false);
+      setFamilyBusy(false);
     }
   };
 
@@ -188,7 +203,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(data.error || "Demo seed failed");
       setMessage({
         type: "success",
-        text: `Loaded ${data.gamesSeeded} curated Steam Family demo games with Remote Play & SteamSpy tags!`,
+        text: `โหลดข้อมูลเกมตัวอย่าง ${data.gamesSeeded} เกมเรียบร้อยแล้ว`,
       });
       setTimeout(() => router.push("/"), 900);
     } catch (err) {
@@ -205,23 +220,23 @@ export default function SettingsPage() {
     <div className="min-h-screen pb-24">
       <section className="relative overflow-hidden border-b border-slate-200/60 pt-10 pb-20 dark:border-slate-800/60">
         <MeshGradientBackdrop intensity="subtle" />
-        <div className="relative z-10 mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Memory-Only Token Handling · Local SQLite Storage</span>
+            <span>v{APP_CONFIG.APP_VERSION} · Local SQLite · Memory-Only Tokens</span>
           </div>
           <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
             Steam Connect &amp; Library Sync
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-            Sync your real Steam Family library, merge friends&apos; public SteamID64s, import
-            JSON/CSV exports, or load the demo library to explore right away.
+            เลือกวิธีเชื่อมต่อคลังเกม Steam ได้ทีละแบบ — เกมที่ซิงก์เสร็จแล้วจะถูกเก็บถาวรใน SQLite
+            รีเฟรชหน้าเว็บไม่หายครับ
           </p>
         </div>
         <AnimatedSvgWave className="absolute right-0 bottom-0 left-0 z-20" />
       </section>
 
-      <section className="mx-auto mt-6 max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8">
+      <section className="mx-auto mt-6 max-w-4xl space-y-6 px-4 sm:px-6 lg:px-8">
         {message ? (
           <div
             className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium ${
@@ -235,138 +250,238 @@ export default function SettingsPage() {
           </div>
         ) : null}
 
-        {/* Demo Quick Seed */}
-        <div className="bento-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border-indigo-500/30 p-6">
+        {/* Persistence Notice */}
+        <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-white/70 px-4 py-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
+          <Database className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
           <div>
-            <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-              <Sparkles className="h-5 w-5 text-indigo-500" />
-              <span>Instant Demo Steam Family Library</span>
-            </div>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-              Populates 13 realistic owned + family-shared co-op titles with Remote Play Together
-              flags, copy counts, weighted tags, and sample server/mod notes.
-            </p>
+            <strong className="text-slate-900 dark:text-white">ข้อมูลอะไรอยู่ถาวรบ้าง?</strong>{" "}
+            รายการเกมที่ซิงก์แล้วอยู่ใน SQLite ถาวร (รีเฟรชไม่หาย) · รายชื่อ URL / SteamID64 ในโหมด Squad
+            จำไว้ในเบราว์เซอร์ให้อัตโนมัติ · ส่วน <strong>API Key</strong> และ{" "}
+            <strong>webapi_token</strong> จะไม่ถูกบันทึกในเบราว์เซอร์เพื่อความปลอดภัย (หากไม่อยากกรอก API Key ซ้ำ
+            สามารถตั้งใน <code className="font-mono">.env</code> ชื่อ <code className="font-mono">STEAM_WEB_API_KEY</code> ได้)
           </div>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
-            disabled={demoBusy}
-            onClick={handleDemoSeed}
-            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+            onClick={() => setActiveTab("squad")}
+            className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
+              activeTab === "squad"
+                ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
+                : "border-slate-200 bg-white/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700"
+            }`}
           >
-            {demoBusy ? "Loading Demo..." : "Load Demo Library"}
+            <div className="mt-0.5 rounded-xl bg-indigo-500/15 p-2 text-indigo-600 dark:text-indigo-400">
+              <Users className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Squad Mode (API Key)
+                </span>
+                <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  แนะนำ
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                ใช้ง่ายสุด API Key ขอครั้งเดียวไม่หมดอายุ ดึงเกมจากโปรไฟล์ Public ของคุณและเพื่อน
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("family")}
+            className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
+              activeTab === "family"
+                ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40"
+                : "border-slate-200 bg-white/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700"
+            }`}
+          >
+            <div className="mt-0.5 rounded-xl bg-emerald-500/15 p-2 text-emerald-600 dark:text-emerald-400">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Steam Family (token)
+                </span>
+                <span className="rounded-full border border-slate-300 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                  ขั้นสูง
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                ดึงเกมที่แชร์ใน Steam Family ทั้งหมดได้ แม้โปรไฟล์ Private (ต้องหยิบ token ใหม่เวลาหมดอายุ)
+              </p>
+            </div>
           </button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Family Mode */}
-          <form
-            onSubmit={handleFamilySync}
-            className="bento-card flex flex-col rounded-3xl p-6"
-          >
-            <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-              <KeyRound className="h-5 w-5 text-emerald-500" />
-              <span>Steam Family Mode (webapi_token)</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              Pulls both owned and family-shared apps via{" "}
-              <code className="font-mono">IFamilyGroupsService</code>. While logged into Steam in
-              your browser, open{" "}
-              <a
-                href="https://store.steampowered.com/pointssummary/ajaxgetasyncconfig"
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-indigo-500 underline"
-              >
-                ajaxgetasyncconfig
-              </a>{" "}
-              and copy the <code className="font-mono">webapi_token</code> value. Never stored on
-              disk or logged.
-            </p>
-
-            <textarea
-              rows={3}
-              value={webapiToken}
-              onChange={(e) => setWebapiToken(e.target.value)}
-              placeholder="Paste short-lived webapi_token JWT here..."
-              className="mt-4 w-full rounded-2xl border border-slate-200 bg-white/90 p-3 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
-            />
-
-            <button
-              type="submit"
-              disabled={familyBusy || webapiToken.trim().length < 20}
-              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
-            >
-              {familyBusy ? "Syncing Steam Family..." : "Sync Steam Family Library"}
-            </button>
-          </form>
-
-          {/* Squad Mode */}
-          <form
-            onSubmit={handleSquadSync}
-            className="bento-card flex flex-col rounded-3xl p-6"
-          >
-            <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+        {/* Active Sync Panel (Single View) */}
+        {activeTab === "squad" ? (
+          <form onSubmit={handleSquadSync} className="bento-card rounded-3xl p-6 sm:p-7">
+            <div className="flex items-center gap-2 font-display text-xl font-bold text-slate-900 dark:text-white">
               <Users className="h-5 w-5 text-indigo-500" />
-              <span>Squad Mode (Public SteamID64s)</span>
+              <span>Squad Mode — เชื่อมด้วย SteamID64 / URL โปรไฟล์</span>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              Fallback when a Family token isn&apos;t available. Paste one SteamID64 or vanity URL
-              per line to merge public libraries and compute exact copy counts.
-            </p>
 
-            <textarea
-              rows={3}
-              value={squadIdsText}
-              onChange={(e) => setSquadIdsText(e.target.value)}
-              placeholder={"76561198000000001\n76561198000000002"}
-              className="mt-4 w-full rounded-2xl border border-slate-200 bg-white/90 p-3 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
-            />
+            <div className="mt-4 rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <div className="mb-2 flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                <Info className="h-3.5 w-3.5" />
+                <span>วิธีใช้งานทีละขั้น</span>
+              </div>
+              <ol className="list-decimal space-y-1.5 pl-5">
+                <li>
+                  ขอ <strong>Steam Web API Key</strong> (ทำครั้งเดียว) ที่{" "}
+                  <a
+                    href="https://steamcommunity.com/dev/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 underline dark:text-indigo-400"
+                  >
+                    steamcommunity.com/dev/apikey
+                    <ExternalLink className="h-3 w-3" />
+                  </a>{" "}
+                  → ใส่ชื่อโดเมน (เช่น <code className="font-mono">squad.3513100.xyz</code>) → ติ๊กยอมรับเงื่อนไข → กด{" "}
+                  <strong>Register</strong> (ยืนยัน Steam Guard หากระบบถาม)
+                </li>
+                <li>
+                  ให้คุณและเพื่อนตั้งค่า Steam → <strong>Privacy Settings</strong> →{" "}
+                  <strong>Game details = Public</strong> (ไม่งั้น Steam API จะไม่ส่งรายการเกมกลับมา)
+                </li>
+                <li>
+                  คัดลอก <strong>URL หน้าโปรไฟล์ Steam</strong> ของทุกคน (รองรับทั้ง{" "}
+                  <code className="font-mono">/profiles/7656...</code> และ{" "}
+                  <code className="font-mono">/id/ชื่อโปรไฟล์</code>)
+                </li>
+                <li>
+                  วางด้านล่างคั่นด้วย <strong>ลูกน้ำ <code className="font-mono">,</code></strong> หรือกด{" "}
+                  <strong><code className="font-mono">Shift + Enter</code></strong> เพื่อขึ้นบรรทัดใหม่ แล้วกด{" "}
+                  <strong>Merge Squad Libraries</strong>
+                </li>
+              </ol>
+            </div>
 
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Steam Web API Key (optional if STEAM_WEB_API_KEY env is set)"
-              className="mt-2.5 w-full rounded-xl border border-slate-200 bg-white/90 px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
-            />
+            <div className="mt-5 space-y-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  SteamID64 หรือ URL โปรไฟล์ (คั่นด้วยลูกน้ำ <code className="font-mono">,</code> หรือขึ้นบรรทัดใหม่)
+                </label>
+                <textarea
+                  rows={4}
+                  value={squadIdsText}
+                  onChange={(e) => setSquadIdsText(e.target.value)}
+                  placeholder={"https://steamcommunity.com/id/qunnxi,\n76561198000000002"}
+                  className="w-full rounded-2xl border border-slate-200 bg-white/90 p-3 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Steam Web API Key{" "}
+                  <span className="font-normal text-slate-500">
+                    (เว้นว่างได้หากตั้ง <code className="font-mono">STEAM_WEB_API_KEY</code> ใน <code className="font-mono">.env</code> แล้ว)
+                  </span>
+                </label>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="32-character Steam Web API Key"
+                  className="w-full rounded-xl border border-slate-200 bg-white/90 px-3 py-2.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+                />
+              </div>
+            </div>
 
             <button
               type="submit"
               disabled={squadBusy || !squadIdsText.trim()}
-              className="mt-4 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+              className="mt-5 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:px-6"
             >
-              {squadBusy ? "Merging Squad Libraries..." : "Merge Squad Libraries"}
+              {squadBusy ? "กำลังซิงก์คลังเกม..." : "Merge Squad Libraries"}
             </button>
           </form>
-        </div>
+        ) : (
+          <form onSubmit={handleFamilySync} className="bento-card rounded-3xl p-6 sm:p-7">
+            <div className="flex items-center gap-2 font-display text-xl font-bold text-slate-900 dark:text-white">
+              <KeyRound className="h-5 w-5 text-emerald-500" />
+              <span>Steam Family Mode — เชื่อมด้วย webapi_token</span>
+            </div>
 
-        {/* JSON / CSV Import Fallback */}
-        <form onSubmit={handleImport} className="bento-card rounded-3xl p-6">
-          <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-            <FileUp className="h-5 w-5 text-amber-500" />
-            <span>Manual JSON / CSV Import Fallback</span>
-          </div>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-            Compatible with <code className="font-mono">steam-family-library</code> JSON exports or
-            CSV with columns <code className="font-mono">appid,name,copy_count,source</code>.
-          </p>
-          <textarea
-            rows={4}
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
-            placeholder={'appid,name,copy_count,source\n1243830,"Overcooked! All You Can Eat",1,own'}
-            className="mt-3 w-full rounded-2xl border border-slate-200 bg-white/90 p-3 font-mono text-xs text-slate-900 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
-          />
-          <button
-            type="submit"
-            disabled={importBusy || !importText.trim()}
-            className="mt-3 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950"
-          >
-            {importBusy ? "Importing..." : "Import JSON / CSV"}
-          </button>
-        </form>
+            <div className="mt-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <div className="mb-2 flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                <Info className="h-3.5 w-3.5" />
+                <span>วิธีดึง webapi_token จากเบราว์เซอร์ (อัปเดตสำหรับ Steam ปัจจุบัน)</span>
+              </div>
+              <p className="mb-2 text-slate-600 dark:text-slate-400">
+                ปัจจุบันลิงก์ <code className="font-mono">ajaxgetasyncconfig</code> เปิดตรง ๆ จะแสดงเป็นหน้า HTML
+                แทน JSON ให้ใช้วิธีใดวิธีหนึ่งด้านล่างขณะที่ล็อกอิน{" "}
+                <a
+                  href="https://store.steampowered.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-emerald-600 underline dark:text-emerald-400"
+                >
+                  store.steampowered.com
+                </a>{" "}
+                อยู่ครับ:
+              </p>
+              <ol className="list-decimal space-y-2 pl-5">
+                <li>
+                  <strong>วิธีง่าย (Cookie):</strong> กด <code className="font-mono">Option + Cmd + I</code> (macOS) หรือ{" "}
+                  <code className="font-mono">F12</code> → แท็บ <strong>Application</strong> → <strong>Cookies</strong> →{" "}
+                  <code className="font-mono">https://store.steampowered.com</code> → หา{" "}
+                  <code className="font-mono">steamLoginSecure</code> แล้วก๊อปปี้เฉพาะ{" "}
+                  <strong>ข้อความหลัง <code className="font-mono">%7C%7C</code></strong>
+                </li>
+                <li>
+                  <strong>วิธีเร็ว (Console):</strong> เปิดแท็บ <strong>Console</strong> ใน DevTools แล้ววางคำสั่งนี้เพื่อคัดลอกเข้า Clipboard ทันที:
+                  <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-950 px-3 py-2 text-[11px] text-emerald-300 dark:border-slate-700">
+                    <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono">
+                      {CONSOLE_SNIPPET}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={handleCopySnippet}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700"
+                    >
+                      {copiedSnippet ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {copiedSnippet ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  นำ JWT ที่ได้มาวางด้านล่างแล้วกด <strong>Sync Steam Family Library</strong> (token ใช้ในหน่วยความจำเท่านั้น ไม่บันทึกลงดิสก์หรือ log)
+                </li>
+              </ol>
+            </div>
 
-        {/* Home Server Defaults (stored in SQLite app_settings) */}
+            <div className="mt-5">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                webapi_token (JWT)
+              </label>
+              <textarea
+                rows={4}
+                value={webapiToken}
+                onChange={(e) => setWebapiToken(e.target.value)}
+                placeholder="eyAidHlwIjogIkpXVCIs ..."
+                className="w-full rounded-2xl border border-slate-200 bg-white/90 p-3 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={familyBusy || webapiToken.trim().length < 20}
+              className="mt-5 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 sm:w-auto sm:px-6"
+            >
+              {familyBusy ? "กำลังซิงก์ Steam Family..." : "Sync Steam Family Library"}
+            </button>
+          </form>
+        )}
+
+        {/* Runtime Home Server Defaults (Admin PIN gated) */}
         <form onSubmit={handleSaveServerDefaults} className="bento-card rounded-3xl p-6">
           <div className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
             <Server className="h-5 w-5 text-indigo-500" />
@@ -378,7 +493,7 @@ export default function SettingsPage() {
           </p>
           {srvSettingsLocked ? (
             <p className="mt-4 rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
-              Unlock Admin PIN in <code className="font-mono">/servers</code> first to edit server defaults.
+              ปลดล็อก Admin PIN ในหน้า <code className="font-mono">/servers</code> ก่อนเพื่อแก้ไขค่าเริ่มต้นของเครื่อง
             </p>
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -417,7 +532,7 @@ export default function SettingsPage() {
                   step={1024}
                   min={2048}
                   value={srvDefaults.hostRamMb}
-                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamMb: Number(e.target.value) || 16384 }))}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamMb: Number(e.target.value) || 4096 }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
@@ -425,10 +540,10 @@ export default function SettingsPage() {
                 <label className="mb-1 block text-xs font-semibold text-slate-500">RAM Reserve (MB)</label>
                 <input
                   type="number"
-                  step={512}
+                  step={256}
                   min={512}
                   value={srvDefaults.hostRamReserveMb}
-                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamReserveMb: Number(e.target.value) || 2048 }))}
+                  onChange={(e) => setSrvDefaults((p) => ({ ...p, hostRamReserveMb: Number(e.target.value) || 768 }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
@@ -460,6 +575,25 @@ export default function SettingsPage() {
             </div>
           )}
         </form>
+
+        {/* Discreet hidden Mock/Demo section */}
+        <details className="rounded-2xl border border-dashed border-slate-300/60 px-4 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-500">
+          <summary className="cursor-pointer select-none font-medium hover:text-slate-700 dark:hover:text-slate-300">
+            Advanced · ข้อมูลทดสอบ (Mock Data)
+          </summary>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pb-1">
+            <span>เติมเกมตัวอย่าง 13 เกมสำหรับทดลองใช้งานหน้าเว็บ (ไม่มีผลกับเซิร์ฟเวอร์เกมจริง)</span>
+            <button
+              type="button"
+              disabled={demoBusy}
+              onClick={handleDemoSeed}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {demoBusy ? "กำลังโหลด..." : "Load Demo Library"}
+            </button>
+          </div>
+        </details>
       </section>
     </div>
   );

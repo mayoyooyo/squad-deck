@@ -3,6 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  --font-display: 'Space Grotesk';
+  --font-body: 'Plus Jakarta Sans';
+  --font-mono: 'JetBrains Mono';
   --bg-canvas: #f8f7f4;
   --bg-surface: #ffffff;
   --bg-surface-elevated: rgba(255, 255, 255, 0.84);
