@@ -180,7 +180,7 @@ export async function GET(req: Request) {
     // Pull top-rated live Steam deals globally from CheapShark (converts rough USD -> THB satang for consistent UI)
     try {
       const csr = await fetch(
-        "https://www.cheapshark.com/api/1.0/deals?storeID=1&sortBy=Deal%20Rating&pageSize=35&onSale=1&steamRating=70",
+        "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,11,15,25&sortBy=Deal%20Rating&pageSize=50&onSale=1&metacritic=70",
         {
           headers: { "User-Agent": "SquadDeck/0.9.4" },
           signal: AbortSignal.timeout(7000),

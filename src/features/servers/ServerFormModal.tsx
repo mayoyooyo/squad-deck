@@ -283,7 +283,7 @@ export function ServerFormModal({
       >
         <form
           onSubmit={handleSubmit}
-          className="flex h-[78vh] max-h-[700px] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]"
+          className="flex h-[540px] max-h-[84vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0c111d]"
         >
           {/* Fixed Header */}
           <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
@@ -368,6 +368,7 @@ export function ServerFormModal({
                       </div>
                     ) : (
                       <CustomSelect
+                        className="w-full"
                         value={selectedCatalogId}
                         onChange={(val) => {
                           const found = catalog.find((c) => c.id === val);
@@ -707,6 +708,75 @@ export function ServerFormModal({
             {tab === "mods" ? (
               <div className="space-y-4">
                 {isCoreKeeper ? (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                        {isTh ? "ติดตั้งม็อดอัตโนมัติ (mod.io Built-in)" : "Auto-Install Mods (mod.io Built-in)"}
+                      </span>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={getEnvKey("MODS_ENABLED") === "true"}
+                          onChange={(e) => setEnvKey("MODS_ENABLED", e.target.checked ? "true" : "")}
+                          className="rounded border-slate-300"
+                        />
+                        <span>MODS_ENABLED</span>
+                      </label>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      {isTh ? (
+                        <>
+                          Image <code className="font-mono">escaping/core-keeper-dedicated</code> รองรับลงม็อดจาก{" "}
+                          <a href="https://mod.io/g/corekeeper" target="_blank" rel="noreferrer" className="underline text-emerald-700 dark:text-emerald-300">mod.io</a>{" "}
+                          อัตโนมัติตอนเปิดเซิร์ฟ — ขอ API Key/URL ได้ที่{" "}
+                          <a href="https://mod.io/me/access" target="_blank" rel="noreferrer" className="underline text-emerald-700 dark:text-emerald-300">mod.io/me/access</a>
+                        </>
+                      ) : (
+                        <>
+                          Automatically installs mods from{" "}
+                          <a href="https://mod.io/g/corekeeper" target="_blank" rel="noreferrer" className="underline text-emerald-700 dark:text-emerald-300">mod.io</a>{" "}
+                          on container startup. Get your API Key &amp; URL at{" "}
+                          <a href="https://mod.io/me/access" target="_blank" rel="noreferrer" className="underline text-emerald-700 dark:text-emerald-300">mod.io/me/access</a>.
+                        </>
+                      )}
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className={LABEL_CLS}>MODIO_API_KEY</label>
+                        <input
+                          type="password"
+                          value={getEnvKey("MODIO_API_KEY")}
+                          onChange={(e) => setEnvKey("MODIO_API_KEY", e.target.value)}
+                          placeholder="mod.io API key"
+                          className={cn(INPUT_CLS, "font-mono")}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLS}>MODIO_API_URL</label>
+                        <input
+                          type="text"
+                          value={getEnvKey("MODIO_API_URL")}
+                          onChange={(e) => setEnvKey("MODIO_API_URL", e.target.value)}
+                          placeholder="https://u-xxxxx.modapi.io/v1"
+                          className={cn(INPUT_CLS, "font-mono")}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className={LABEL_CLS}>
+                          {isTh ? "รายชื่อม็อด (MODS — คั่นด้วยลูกน้ำ เช่น core-lib,ck-qol)" : "Mod IDs (MODS — comma-separated)"}
+                        </label>
+                        <input
+                          type="text"
+                          value={getEnvKey("MODS")}
+                          onChange={(e) => setEnvKey("MODS", e.target.value)}
+                          placeholder="core-lib,ck-qol:1.9.4"
+                          className={cn(INPUT_CLS, "font-mono")}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+                                {isCoreKeeper ? (
                   <div className="rounded-xl border border-slate-200/90 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -885,7 +955,7 @@ export function ServerFormModal({
 
         {/* Floating OUTSIDE Tips Panel on the RIGHT (modal stays dead-center!) */}
         {isCoreKeeper ? (
-          <aside className="hidden max-h-[78vh] w-80 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 text-xs shadow-2xl dark:border-slate-800 dark:bg-[#0c111d] xl:absolute xl:top-0 xl:left-[calc(100%+1rem)] xl:block">
+          <aside className="hidden h-[540px] max-h-[84vh] w-80 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 text-xs shadow-2xl dark:border-slate-800 dark:bg-[#0c111d] xl:absolute xl:top-0 xl:left-[calc(100%+1rem)] xl:block">
             <div className="flex items-center justify-between">
               <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isTh ? "คู่มือ Core Keeper" : "Core Keeper Tips"}
