@@ -7,7 +7,7 @@ import {
   deleteAllUserSessions,
   getSessionUser,
   hashPassword,
-  requireAdminAuth,
+  requireFamilyHeadAuth,
 } from "@/lib/auth";
 
 const UpdateUserSchema = z.object({
@@ -21,7 +21,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authError = requireAdminAuth(req);
+  const { error: authError } = requireFamilyHeadAuth(req);
   if (authError) return authError;
 
   const { id } = await context.params;
@@ -122,7 +122,7 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authError = requireAdminAuth(req);
+  const { error: authError } = requireFamilyHeadAuth(req);
   if (authError) return authError;
 
   const { id } = await context.params;

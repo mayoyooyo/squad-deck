@@ -1,7 +1,8 @@
 export const APP_CONFIG = {
   APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "Squad Deck",
-  APP_VERSION: "1.0.0",
+  APP_VERSION: "2.0.0",
   TAGLINE: "Steam Family Library, Remote Play Together & Self-Hosted Server Deck",
+  APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || "https://ggame.3513100.xyz",
   DB_PATH: process.env.DATABASE_PATH || "./data/squad-deck.db",
   ENRICH_TTL_MS: 7 * 24 * 60 * 60 * 1000, // 7 days
   DISCOVER_PRICE_TTL_MS: 24 * 60 * 60 * 1000, // 24 hours
@@ -13,20 +14,19 @@ export const APP_CONFIG = {
   GAME_DOCK_AGENT_URL: process.env.GAME_DOCK_AGENT_URL || "",
   GAME_DOCK_AGENT_TOKEN: process.env.GAME_DOCK_AGENT_TOKEN || "",
   DEFAULT_LAN_IP: process.env.SQUAD_DECK_LAN_IP || "192.168.1.50",
-  DEFAULT_TAILSCALE_IP: process.env.SQUAD_DECK_TAILSCALE_IP || "100.64.0.10",
   DEFAULT_PUBLIC_ADDR: process.env.SQUAD_DECK_PUBLIC_ADDR || "",
   ADMIN_PIN: process.env.SQUAD_DECK_ADMIN_PIN || process.env.ADMIN_PIN || "",
   FRIEND_PIN: process.env.SQUAD_DECK_FRIEND_PIN || process.env.FRIEND_PIN || "",
   DEFAULT_IDLE_TIMEOUT_MINUTES: 15,
-  AUTO_SLEEP_POLL_INTERVAL_MS: 5 * 60 * 1000, // 5 minutes (only when servers are online)
+  AUTO_SLEEP_POLL_INTERVAL_MS: 60 * 1000, // 1 minute
   SESSION_SECRET: process.env.SQUAD_DECK_SESSION_SECRET || "",
   HOST_RAM_MB: Math.max(
-    4096,
-    Number(process.env.SQUAD_DECK_HOST_RAM_MB || process.env.HOST_RAM_MB || 16384) || 16384
+    1024,
+    Number(process.env.SQUAD_DECK_HOST_RAM_MB || process.env.HOST_RAM_MB || 6144) || 6144
   ),
   HOST_RAM_RESERVE_MB: Math.max(
     512,
-    Number(process.env.SQUAD_DECK_HOST_RAM_RESERVE_MB || 2048) || 2048
+    Number(process.env.SQUAD_DECK_HOST_RAM_RESERVE_MB || 1024) || 1024
   ),
 } as const;
 

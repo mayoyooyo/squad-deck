@@ -14,18 +14,22 @@ import {
   isRequestFriendWakeAllowed,
 } from "@/lib/auth";
 import {
-  getServerStatusFromAgent,
+  getOverviewFromAgent,
   isLiveAgentConfigured,
+  type AgentOverview,
 } from "@/lib/servers/agent-client";
 import { invalidateLibraryCache } from "@/lib/cache";
 import { safeJsonParse } from "@/lib/utils";
 
-let lastStatusSyncAt = 0;
-const STATUS_SYNC_TTL_MS = 10_000;
+const STATUS_OVERVIEW_TTL_MS = 5_000;
+const g = globalThis as typeof globalThis & {
+  __squadDeckStatusOverview?: { at: number; data: AgentOverview };
+};
 
 /**
- * Friend-safe status feed: syncs live status from game-dock (10s TTL) so Auto-Sleep
- * shutdowns show up immediately, and NEVER exposes passwords, RCON secrets, or Compose YAML.
+ * Friend-safe status feed: reads a single cached overview snapshot from game-dock
+ * (5s TTL, zero per-server A2S probe loops!) and NEVER exposes passwords, RCON secrets,
+ * or Compose YAML.
  */
 export async function GET(req: Request) {
   try {
@@ -36,36 +40,44 @@ export async function GET(req: Request) {
       .all();
 
     const liveAgent = isLiveAgentConfigured();
-    const liveMap = new Map<
-      string,
-      { status?: "online" | "booting" | "sleeping" | "stopped"; playerCount?: number }
-    >();
+    let overview: AgentOverview | null = null;
 
-    if (liveAgent && rows.length > 0 && Date.now() - lastStatusSyncAt > STATUS_SYNC_TTL_MS) {
-      lastStatusSyncAt = Date.now();
-      let changed = false;
-      await Promise.all(
-        rows.map(async (row) => {
-          const st = await getServerStatusFromAgent(row.id);
-          if (st.ok && st.status) {
-            liveMap.set(row.id, st);
-            if (
-              st.status !== row.status ||
-              (st.playerCount !== undefined && st.playerCount !== row.playerCount)
-            ) {
-              db.update(hostedServers)
-                .set({
-                  status: st.status,
-                  playerCount: st.playerCount ?? row.playerCount,
-                })
-                .where(eq(hostedServers.id, row.id))
-                .run();
-              changed = true;
+    if (liveAgent && rows.length > 0) {
+      const now = Date.now();
+      if (
+        g.__squadDeckStatusOverview &&
+        now - g.__squadDeckStatusOverview.at < STATUS_OVERVIEW_TTL_MS
+      ) {
+        overview = g.__squadDeckStatusOverview.data;
+      } else {
+        try {
+          const fresh = await getOverviewFromAgent();
+          if (fresh && fresh.ok) {
+            overview = fresh;
+            g.__squadDeckStatusOverview = { at: now, data: fresh };
+
+            let changed = false;
+            for (const row of rows) {
+              const snap = fresh.servers?.[row.id];
+              if (!snap) continue;
+              const nextStatus = snap.status;
+              const nextPlayers =
+                typeof snap.playerCount === "number" ? snap.playerCount : row.playerCount;
+              if (nextStatus !== row.status || nextPlayers !== row.playerCount) {
+                db.update(hostedServers)
+                  .set({ status: nextStatus, playerCount: nextPlayers })
+                  .where(eq(hostedServers.id, row.id))
+                  .run();
+                changed = true;
+              }
             }
+            if (changed) invalidateLibraryCache();
           }
-        })
-      );
-      if (changed) invalidateLibraryCache();
+        } catch {
+          // Gracefully fall back to cached overview or DB status
+          overview = g.__squadDeckStatusOverview?.data ?? null;
+        }
+      }
     }
 
     const customMap = new Map(
@@ -77,7 +89,7 @@ export async function GET(req: Request) {
     );
 
     const servers = rows.map((row) => {
-      const live = liveMap.get(row.id);
+      const snap = overview?.servers?.[row.id];
       const catalog = getCatalogById(row.catalogId) ?? customMap.get(row.catalogId);
       const cfg = safeJsonParse<ServerConfigData>(row.configJson, {});
       const mods = safeJsonParse<string[]>(row.modsJson, []);
@@ -89,20 +101,24 @@ export async function GET(req: Request) {
         catalogName: catalog?.name ?? row.catalogId,
         flavor: row.flavor,
         version: row.version,
-        status: live?.status ?? row.status,
-        playerCount: live?.playerCount ?? row.playerCount,
+        status: snap?.status ?? row.status,
+        playerCount:
+          typeof snap?.playerCount === "number" ? snap.playerCount : row.playerCount,
         maxPlayers: row.maxPlayers,
-        idleTimeoutMinutes: row.idleTimeoutMinutes,
-        pinAwake: Boolean(row.pinAwake),
+        idleTimeoutMinutes: snap?.idleTimeoutMinutes ?? row.idleTimeoutMinutes,
+        pinAwake: snap?.pinAwake ?? Boolean(row.pinAwake),
+        gameId: snap?.gameId ?? null,
+        autoSleepRemainingSec:
+          typeof snap?.autoSleepRemainingSec === "number"
+            ? snap.autoSleepRemainingSec
+            : null,
         hostPort: row.hostPort,
         protocol: row.protocol,
         lanIp: row.lanIp,
-        tailscaleIp: row.tailscaleIp,
         publicAddr: row.publicAddr,
         companionPort: row.companionPort,
         companionLabel: catalog?.companionLabel ?? null,
         steamConnectUrls: {
-          tailscale: buildSteamConnectUrl(catalog, row.tailscaleIp, row.hostPort),
           lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
           public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
         },

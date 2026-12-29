@@ -1,3 +1,5 @@
+export type NetworkMode = "public" | "lan";
+
 export interface AllocatedPortMapping {
   hostPort: number;
   containerPort: number;
@@ -38,6 +40,13 @@ export interface CatalogEntry {
   isCustom?: boolean;
 }
 
+export interface ContainerStatsInfo {
+  cpuPct: number;
+  memUsageMb: number;
+  memLimitMb: number;
+  uptime: string;
+}
+
 export interface HostedServerItem {
   id: string;
   catalogId: string;
@@ -59,28 +68,26 @@ export interface HostedServerItem {
   status: "online" | "booting" | "sleeping" | "stopped";
   playerCount: number;
   maxPlayers: number;
+  gameId?: string | null;
+  autoSleepRemainingSec?: number | null;
+  bootedAt?: number | null;
+  lastPlayerSeenAt?: number | null;
+  stats?: ContainerStatsInfo | null;
+  crash?: { oomKilled: boolean; exitCode: number; error: string } | null;
+  lastBackupAt?: number | null;
   mods: string[];
   config: Record<string, string>;
   hasPassword: boolean;
   lanIp: string;
-  tailscaleIp: string;
   publicAddr: string;
   companionUrl: string;
   companionLabel: string | null;
   steamConnectUrls?: {
-    tailscale: string | null;
     lan: string | null;
     public: string | null;
   };
   quickCommands: QuickCommand[];
   composeSnippet: string;
-}
-
-export interface ContainerStatsInfo {
-  cpuPct: number;
-  memUsageMb: number;
-  memLimitMb: number;
-  uptime: string;
 }
 
 export interface ActivityEntry {
@@ -103,7 +110,14 @@ export interface HostBudget {
   hostRamReserveMb: number;
   usableRamMb: number;
   allocatedRamMb: number;
-  runningRamMb: number;
+  runningRamMb?: number;
+  hostUsedRamMb: number;
+  availableRamMb: number;
+  swapTotalMb: number;
+  swapUsedMb: number;
+  freeDiskMb: number | null;
+  runningActualRamMb: number;
+  runningReservedRamMb: number;
 }
 
 export interface AgentHealthInfo {
@@ -118,4 +132,17 @@ export interface AuthState {
   pinConfigured: boolean;
   authRequired: boolean;
   authenticated: boolean;
+}
+
+export interface OverviewResponse {
+  catalog: CatalogEntry[];
+  servers: HostedServerItem[];
+  activity: ActivityEntry[];
+  stackComposeSnippet: string;
+  agentMode: "live_agent" | "local_preview";
+  agentHealth: AgentHealthInfo;
+  auth?: AuthState;
+  hostBudget: HostBudget;
+  defaults?: { lanIp: string; publicAddr: string };
+  statsById?: Record<string, ContainerStatsInfo | null>;
 }

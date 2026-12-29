@@ -17,6 +17,46 @@ export interface AgentResult {
   detail: string;
 }
 
+export interface HostMetrics {
+  hostRamMb: number;
+  usedRamMb: number;
+  availableRamMb: number;
+  swapTotalMb: number;
+  swapUsedMb: number;
+  freeDiskMb: number | null;
+  cpuCores: number;
+  dockerVersion?: string | null;
+}
+
+export interface AgentCrashInfo {
+  oomKilled: boolean;
+  exitCode: number;
+  error: string;
+}
+
+export interface AgentServerSnapshot {
+  status: "online" | "booting" | "stopped";
+  running: boolean;
+  playerCount: number;
+  gameId: string | null;
+  stats: ContainerStats | null;
+  bootedAt: number | null;
+  lastPlayerSeenAt: number | null;
+  idleTimeoutMinutes: number;
+  pinAwake: boolean;
+  autoSleepRemainingSec: number | null;
+  crash?: AgentCrashInfo | null;
+  lastBackupAt?: number | null;
+}
+
+export interface AgentOverview {
+  ok: boolean;
+  mode: "live_agent" | "local_preview";
+  cachedAt?: number;
+  host: HostMetrics | null;
+  servers: Record<string, AgentServerSnapshot>;
+}
+
 export interface AgentHealth {
   mode: "live_agent" | "local_preview";
   reachable: boolean;
@@ -638,3 +678,59 @@ export async function deleteServerBackupOnAgent(
   return { ok: true, mode: "live_agent", detail: `Deleted backup "${filename}".` };
 }
 
+export async function getOverviewFromAgent(
+  forceRefresh = false
+): Promise<AgentOverview> {
+  if (!isLiveAgentConfigured()) {
+    return {
+      ok: false,
+      mode: "local_preview",
+      host: null,
+      servers: {},
+    };
+  }
+
+  try {
+    const qs = forceRefresh ? "?refresh=1" : "";
+    const res = await fetch(`${getAgentBaseUrl()}/api/overview${qs}`, {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        mode: "live_agent",
+        host: null,
+        servers: {},
+      };
+    }
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      cachedAt?: number;
+      host?: HostMetrics | null;
+      servers?: Record<string, AgentServerSnapshot>;
+    } | null;
+    if (!data || !data.host) {
+      return {
+        ok: false,
+        mode: "live_agent",
+        host: null,
+        servers: {},
+      };
+    }
+    return {
+      ok: true,
+      mode: "live_agent",
+      cachedAt: data.cachedAt,
+      host: data.host,
+      servers: data.servers ?? {},
+    };
+  } catch {
+    return {
+      ok: false,
+      mode: "live_agent",
+      host: null,
+      servers: {},
+    };
+  }
+}

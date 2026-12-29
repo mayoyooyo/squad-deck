@@ -37,13 +37,34 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { user, hasUsers, loading, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const { lang, toggleLang, t } = useI18n();
+  const isTh = lang === "th";
 
   const handleLogout = async () => {
     await logout();
     router.refresh();
   };
+
+  const roleBadgeLabel =
+    user?.familyRole === "head"
+      ? isTh
+        ? "HEAD"
+        : "HEAD"
+      : user?.familyRole === "member"
+        ? isTh
+          ? "MEMBER"
+          : "MEMBER"
+        : isTh
+          ? "ไม่มีบ้าน"
+          : "NO FAMILY";
+
+  const roleBadgeClass =
+    user?.familyRole === "head"
+      ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+      : user?.familyRole === "member"
+        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/75 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#07090f]/75">
@@ -60,12 +81,12 @@ export function Navbar() {
               <span className="font-display text-base font-bold leading-tight tracking-tight">
                 {APP_CONFIG.APP_NAME}
               </span>
-              <span className="rounded-md border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+              <span className="hidden rounded-md bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 sm:inline dark:bg-indigo-400/15 dark:text-indigo-300">
                 v{APP_CONFIG.APP_VERSION}
               </span>
             </div>
-            <span className="hidden font-mono text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 sm:block">
-              Pick · Vote · Host
+            <span className="hidden text-[11px] leading-tight text-slate-500 sm:block dark:text-slate-400">
+              {isTh ? "คลังเกมครอบครัว Steam & เซิร์ฟเวอร์" : "Steam Family Library & Server Deck"}
             </span>
           </div>
         </Link>
@@ -82,7 +103,7 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 sm:text-sm",
+                  "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium transition sm:px-3",
                   active
                     ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -113,7 +134,7 @@ export function Navbar() {
                     alt={user.displayName}
                     className="h-5 w-5 rounded-md object-cover"
                   />
-                ) : user.role === "host" ? (
+                ) : user.familyRole === "head" ? (
                   <Crown className="h-3.5 w-3.5 text-amber-500" />
                 ) : (
                   <UserIcon className="h-3.5 w-3.5" />
@@ -123,20 +144,18 @@ export function Navbar() {
                 </span>
                 <span
                   className={cn(
-                    "hidden rounded px-1 py-0.5 font-mono text-[9px] font-bold uppercase sm:inline",
-                    user.role === "host"
-                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
-                      : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                    "hidden rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase sm:inline",
+                    roleBadgeClass
                   )}
                 >
-                  {user.role}
+                  {roleBadgeLabel}
                 </span>
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                title={lang === "th" ? "ออกจากระบบ" : "Sign out"}
-                aria-label="Sign out"
+                title={isTh ? "ออกจากระบบ" : "Sign out"}
+                aria-label={isTh ? "ออกจากระบบ" : "Sign out"}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-600 transition hover:border-rose-400/60 hover:text-rose-500 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-400 dark:hover:text-rose-400"
               >
                 <LogOut className="h-4 w-4" />
@@ -145,24 +164,17 @@ export function Navbar() {
           ) : !loading ? (
             <Link
               href="/login"
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition",
-                !hasUsers
-                  ? "border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-                  : "border-slate-200/90 bg-white/80 text-slate-700 hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200"
-              )}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200"
             >
-              {!hasUsers ? <Crown className="h-3.5 w-3.5" /> : <LogIn className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">
-                {!hasUsers ? t("nav.setup") : t("nav.login")}
-              </span>
+              <LogIn className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("nav.login")}</span>
             </Link>
           ) : null}
 
           <button
             type="button"
             onClick={toggleLang}
-            aria-label="Toggle Thai and English language"
+            aria-label={isTh ? "สลับภาษาไทยและอังกฤษ" : "Toggle Thai and English language"}
             className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 px-2.5 font-mono text-xs font-bold text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300"
           >
             {lang === "th" ? "TH" : "EN"}
@@ -170,7 +182,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label="Toggle Dark and Light Mode"
+            aria-label={isTh ? "สลับโหมดสว่างและมืด" : "Toggle Dark and Light Mode"}
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:border-indigo-400/60 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-amber-300"
           >
             {theme === "dark" ? (

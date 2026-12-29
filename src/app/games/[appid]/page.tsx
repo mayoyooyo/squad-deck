@@ -5,26 +5,24 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Check,
   Clock,
+  Crown,
   ExternalLink,
-  History,
+  Loader2,
+  Lock,
   Play,
-  Save,
   Server,
   Tag,
-  Crown,
-  Lock,
   Users,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   LocalCoopBadge,
   OnlineCoopBadge,
   RemotePlayBadge,
   SelfHostableBadge,
 } from "@/components/ui/RemotePlayBadge";
+import { useI18n } from "@/lib/i18n";
 import { formatPlaytime } from "@/lib/utils";
 
 interface GameDetail {
@@ -33,7 +31,14 @@ interface GameDetail {
   headerImage: string | null;
   source: string;
   ownerNames: string[];
-  owners?: Array<{ steamId: string; displayName: string; avatarUrl: string | null; isPrimary: boolean; userDisplayName: string | null; userRole: "host" | "member" | null }>;
+  owners?: Array<{
+    steamId: string;
+    displayName: string;
+    avatarUrl: string | null;
+    isPrimary: boolean;
+    userDisplayName: string | null;
+    userRole: "host" | "member" | null;
+  }>;
   copyCount: number;
   playable: boolean;
   excludeReason: string | null;
@@ -46,9 +51,6 @@ interface GameDetail {
   platforms: { windows: boolean; mac: boolean; linux: boolean };
   genres: string[];
   tags: Array<{ name: string; votes: number }>;
-  status: string;
-  sessionLength: string | null;
-  notes: string;
   hostableServer: {
     catalogId: string;
     recommendedRamMb: number;
@@ -59,34 +61,22 @@ interface GameDetail {
     name: string;
     status: string;
     hostPort: number;
-    tailscaleIp: string;
   } | null;
 }
 
 export default function GameDetailPage() {
+  const { lang } = useI18n();
+  const th = lang === "th";
   const params = useParams<{ appid: string }>();
   const appid = params?.appid;
 
   const [game, setGame] = useState<GameDetail | null>(null);
-  const [status, setStatus] = useState("none");
-  const [sessionLength, setSessionLength] = useState("none");
-  const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [savedToast, setSavedToast] = useState(false);
-  const [friendPlaytime, setFriendPlaytime] = useState<Array<{ steamId: string; displayName: string; playtimeMinutes: number }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [friendPlaytime, setFriendPlaytime] = useState<
+    Array<{ steamId: string; displayName: string; playtimeMinutes: number }>
+  >([]);
   const [ptConfigured, setPtConfigured] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    fetch(`/api/games/${encodeURIComponent(appid)}/playtime`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!d) return;
-        setPtConfigured(Boolean(d.configured));
-        if (Array.isArray(d.players)) setFriendPlaytime(d.players);
-      })
-      .catch(() => {});
-  }, [appid]);
-  const [playHistory, setPlayHistory] = useState<Array<{ id: number; playedAt: number; note: string }>>([]);
   const [deal, setDeal] = useState<{
     loading: boolean;
     found: boolean;
@@ -98,21 +88,32 @@ export default function GameDetailPage() {
 
   useEffect(() => {
     if (!appid) return;
-    fetch(`/api/games/${appid}`)
-      .then((r) => (r.ok ? r.json() : null))
+    setLoading(true);
+    setNotFound(false);
+    fetch(`/api/games/${encodeURIComponent(appid)}`)
+      .then((r) => {
+        if (r.status === 404) {
+          setNotFound(true);
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
       .then((data) => {
         if (data?.game) {
           setGame(data.game);
-          setStatus(data.game.status || "none");
-          setSessionLength(data.game.sessionLength || "none");
-          setNotes(data.game.notes || "");
         }
-      });
-    fetch(`/api/history?appid=${encodeURIComponent(appid)}`)
+      })
+      .catch(() => setNotFound(true))
+      .finally(() => setLoading(false));
+
+    fetch(`/api/games/${encodeURIComponent(appid)}/playtime`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.history)) setPlayHistory(data.history);
-      });
+      .then((d) => {
+        if (!d) return;
+        setPtConfigured(Boolean(d.configured));
+        if (Array.isArray(d.players)) setFriendPlaytime(d.players);
+      })
+      .catch(() => {});
   }, [appid]);
 
   const checkDeal = async () => {
@@ -138,30 +139,30 @@ export default function GameDetailPage() {
     }
   };
 
-  const handleSaveMeta = async () => {
-    if (!appid) return;
-    setSaving(true);
-    try {
-      await fetch(`/api/games/${appid}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status,
-          sessionLength: sessionLength === "none" ? null : sessionLength,
-          notes,
-        }),
-      });
-      setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 2000);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (!game) {
+  if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-20 text-center text-sm text-slate-500">
-        Loading game details...
+      <div className="mx-auto max-w-5xl px-4 pt-8 pb-24 sm:px-6 lg:px-8">
+        <div className="h-4 w-28 animate-pulse rounded bg-slate-200/70 dark:bg-slate-800/70" />
+        <div className="mt-4 h-72 animate-pulse rounded-3xl bg-slate-200/55 dark:bg-slate-800/45" />
+        <div className="mt-6 h-36 animate-pulse rounded-3xl bg-slate-200/45 dark:bg-slate-800/35" />
+        <div className="mt-6 h-36 animate-pulse rounded-3xl bg-slate-200/45 dark:bg-slate-800/35" />
+      </div>
+    );
+  }
+
+  if (notFound || !game) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24 text-center">
+        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+          {th ? "ไม่พบข้อมูลเกมนี้ในคลัง" : "Game not found in library"}
+        </h1>
+        <Link
+          href="/"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>{th ? "กลับไปหน้าคลังเกม" : "Back to Library"}</span>
+        </Link>
       </div>
     );
   }
@@ -176,7 +177,7 @@ export default function GameDetailPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-500 dark:text-slate-400"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Library</span>
+          <span>{th ? "กลับไปหน้าคลังเกม" : "Back to Library"}</span>
         </Link>
 
         <div className="bento-card mt-4 overflow-hidden rounded-3xl shadow-md">
@@ -212,8 +213,10 @@ export default function GameDetailPage() {
               <div className="mt-3 flex flex-wrap items-center gap-4 font-mono text-xs text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1">
                   <Users className="h-3.5 w-3.5 text-indigo-500" />
-                  {game.copyCount} {game.copyCount === 1 ? "copy" : "copies"} (
-                  {game.ownerNames.join(", ") || game.source})
+                  {th
+                    ? `${game.copyCount} ชุด`
+                    : `${game.copyCount} ${game.copyCount === 1 ? "copy" : "copies"}`}{" "}
+                  ({game.ownerNames.join(", ") || game.source})
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5" />
@@ -221,7 +224,7 @@ export default function GameDetailPage() {
                 </span>
                 {game.reviewPct !== null ? (
                   <span className="text-emerald-600 dark:text-emerald-400">
-                    {game.reviewPct}% positive
+                    {game.reviewPct}% {th ? "รีวิวบวก" : "positive"}
                   </span>
                 ) : null}
               </div>
@@ -232,7 +235,7 @@ export default function GameDetailPage() {
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
                 >
                   <Play className="h-4 w-4" />
-                  <span>Launch in Steam</span>
+                  <span>{th ? "เปิดเกมผ่าน Steam" : "Launch in Steam"}</span>
                 </a>
                 {game.hostableServer ? (
                   <Link
@@ -246,8 +249,12 @@ export default function GameDetailPage() {
                     <Server className="h-4 w-4" />
                     <span>
                       {game.activeServer
-                        ? `Manage Server (${game.activeServer.status})`
-                        : "Host on Home Server"}
+                        ? th
+                          ? `จัดการเซิร์ฟ (${game.activeServer.status})`
+                          : `Manage Server (${game.activeServer.status})`
+                        : th
+                          ? "เปิดเซิร์ฟเวอร์เกมนี้"
+                          : "Host on Home Server"}
                     </span>
                   </Link>
                 ) : null}
@@ -278,15 +285,19 @@ export default function GameDetailPage() {
                     type="button"
                     disabled={deal?.loading}
                     onClick={checkDeal}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    <Tag className="h-3.5 w-3.5" />
+                    {deal?.loading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Tag className="h-3.5 w-3.5" />
+                    )}
                     <span>
                       {deal?.loading
-                        ? "Checking..."
+                        ? th ? "กำลังเช็ก..." : "Checking..."
                         : deal && !deal.found
-                          ? "No deal found"
-                          : "Check Deal"}
+                          ? th ? "ไม่พบดีล" : "No deal found"
+                          : th ? "เช็กราคาดีล" : "Check Deal"}
                     </span>
                   </button>
                 )}
@@ -301,10 +312,12 @@ export default function GameDetailPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
                 <Users className="h-5 w-5 text-indigo-500" />
-                <span>Who Owns This Game / ใครมีเกมนี้บ้าง</span>
+                <span>{th ? "ใครมีเกมนี้บ้าง" : "Who Owns This Game"}</span>
               </h2>
               <span className="rounded-lg bg-indigo-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-300">
-                {game.copyCount} {game.copyCount === 1 ? "copy" : "copies"}
+                {th
+                  ? `${game.copyCount} ชุด`
+                  : `${game.copyCount} ${game.copyCount === 1 ? "copy" : "copies"}`}
               </span>
             </div>
 
@@ -333,7 +346,7 @@ export default function GameDetailPage() {
                         {owner.isPrimary ? (
                           <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-700 dark:text-amber-300">
                             <Crown className="h-2.5 w-2.5" />
-                            HEAD
+                            {th ? "หัวหน้า" : "HEAD"}
                           </span>
                         ) : null}
                       </span>
@@ -348,14 +361,16 @@ export default function GameDetailPage() {
               </div>
             ) : (
               <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                No owner accounts recorded yet.
+                {th ? "ยังไม่มีข้อมูลเจ้าของเกม" : "No owner accounts recorded yet."}
               </p>
             )}
 
             <p className="mt-3 flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span>
-                หมายเหตุ: หากเพื่อนตั้งค่า Steam Game Details เป็น Private ในโหมด Squad Mode ระบบจะไม่เห็นว่าเพื่อนมีเกมนี้ (ต้องซิงก์ผ่าน Steam Family token เพื่อดูเกมที่แชร์อยู่ในกลุ่ม Family)
+                {th
+                  ? "หมายเหตุ: หากเพื่อนตั้งค่า Steam Game Details เป็น Private ระบบจะไม่เห็นว่าเพื่อนมีเกมนี้จนกว่าจะซิงก์ผ่าน Steam Family token"
+                  : "Note: If a member's Steam Game Details are set to Private, ownership can only be discovered via Steam Family token sync."}
               </span>
             </p>
           </div>
@@ -365,18 +380,40 @@ export default function GameDetailPage() {
         <div className="mt-6">
           <div className="bento-card rounded-3xl p-6">
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Friend Playtime
+              {th ? "เวลาเล่นของสมาชิก" : "Friend Playtime"}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Hours played per synced Steam account (requires public Game Details &amp; <code className="font-mono">STEAM_WEB_API_KEY</code> in <code className="font-mono">.env</code>).
+              {th ? (
+                <>
+                  ชั่วโมงเล่นต่อบัญชี Steam ที่ซิงก์ไว้ (ต้องเปิด Game Details เป็นสาธารณะและตั้ง{" "}
+                  <code className="font-mono">STEAM_WEB_API_KEY</code>)
+                </>
+              ) : (
+                <>
+                  Hours played per synced Steam account (requires public Game Details &amp;{" "}
+                  <code className="font-mono">STEAM_WEB_API_KEY</code>).
+                </>
+              )}
             </p>
             {ptConfigured === false ? (
               <p className="mt-3 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-                Add <code className="font-mono">STEAM_WEB_API_KEY=...</code> to <code className="font-mono">/opt/squad-deck/.env</code> on CT 105 and restart to enable per-friend playtime.
+                {th ? (
+                  <>
+                    เพิ่ม <code className="font-mono">STEAM_WEB_API_KEY=...</code> ใน{" "}
+                    <code className="font-mono">/opt/squad-deck/.env</code> เพื่อเปิดใช้เวลาเล่นรายคน
+                  </>
+                ) : (
+                  <>
+                    Add <code className="font-mono">STEAM_WEB_API_KEY=...</code> to{" "}
+                    <code className="font-mono">/opt/squad-deck/.env</code> and restart to enable per-friend playtime.
+                  </>
+                )}
               </p>
             ) : friendPlaytime.length === 0 ? (
               <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                {ptConfigured === null ? "Loading playtime..." : "No public playtime data found for this game."}
+                {ptConfigured === null
+                  ? th ? "กำลังโหลดเวลาเล่น..." : "Loading playtime..."
+                  : th ? "ไม่พบข้อมูลเวลาเล่นสาธารณะสำหรับเกมนี้" : "No public playtime data found for this game."}
               </p>
             ) : (
               <div className="mt-4 space-y-2.5">
@@ -389,7 +426,7 @@ export default function GameDetailPage() {
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-slate-800 dark:text-slate-100">{fp.displayName}</span>
                         <span className="font-mono text-slate-600 dark:text-slate-300">
-                          {hours.toFixed(1)}h
+                          {hours.toFixed(1)}{th ? " ชม." : "h"}
                         </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
@@ -407,25 +444,29 @@ export default function GameDetailPage() {
         <div className="mt-6">
           <div className="bento-card rounded-3xl p-6">
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Community Tags (SteamSpy)
+              {th ? "แท็กชุมชน (SteamSpy)" : "Community Tags (SteamSpy)"}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Weighted by community tag vote count.
+              {th
+                ? "เรียงตามจำนวนโหวตแท็กจากผู้เล่น"
+                : "Weighted by community tag vote count."}
             </p>
             {game.tags.length === 0 ? (
               <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                No tags yet — run Auto-Enrich All on the Library page to fetch SteamSpy tags.
+                {th
+                  ? "ยังไม่มีแท็ก — กด Auto-Enrich All ที่หน้าคลังเกมเพื่อดึงแท็กจาก SteamSpy"
+                  : "No tags yet — run Auto-Enrich All on the Library page to fetch SteamSpy tags."}
               </p>
             ) : (
               <div className="mt-4 flex flex-wrap gap-2">
-                {game.tags.map((t) => (
+                {game.tags.map((tag) => (
                   <span
-                    key={t.name}
+                    key={tag.name}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
                   >
-                    <span>{t.name}</span>
+                    <span>{tag.name}</span>
                     <span className="font-mono text-[10px] text-slate-400">
-                      {t.votes.toLocaleString()}
+                      {tag.votes.toLocaleString()}
                     </span>
                   </span>
                 ))}

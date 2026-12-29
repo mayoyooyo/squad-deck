@@ -1,23 +1,24 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
-  Crown,
   Copy,
   Database,
-  Pencil,
-  RefreshCw,
-  X,
   ExternalLink,
   Info,
   KeyRound,
-  Server,
+  Link2,
+  Pencil,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
@@ -136,19 +137,6 @@ export default function SettingsPage() {
   // Hidden Demo Mode
   const [demoBusy, setDemoBusy] = useState(false);
 
-  // Runtime Home Server Defaults (Admin PIN gated)
-  const [srvDefaults, setSrvDefaults] = useState({
-    defaultLanIp: "192.168.1.55",
-    defaultTailscaleIp: "100.64.0.10",
-    defaultPublicAddr: "",
-    hostRamMb: 4096,
-    hostRamReserveMb: 768,
-    defaultIdleTimeoutMinutes: 15,
-  });
-  const [srvSettingsLoaded, setSrvSettingsLoaded] = useState(false);
-  const [srvSettingsLocked, setSrvSettingsLocked] = useState(false);
-  const [srvSettingsBusy, setSrvSettingsBusy] = useState(false);
-
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -175,23 +163,6 @@ export default function SettingsPage() {
     }
   }, [squadIdsText]);
 
-  useEffect(() => {
-    fetch("/api/app-settings")
-      .then(async (r) => {
-        if (r.status === 401 || r.status === 503) {
-          setSrvSettingsLocked(true);
-          return;
-        }
-        if (!r.ok) return;
-        const d = await r.json();
-        if (d.settings) {
-          setSrvDefaults(d.settings);
-          setSrvSettingsLoaded(true);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
   const handleCopySnippet = async () => {
     try {
       await navigator.clipboard.writeText(CONSOLE_SNIPPET);
@@ -204,35 +175,6 @@ export default function SettingsPage() {
           ? "ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาก๊อปปี้คำสั่งเอง"
           : "Could not copy automatically. Please copy the command manually.",
       });
-    }
-  };
-
-  const handleSaveServerDefaults = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSrvSettingsBusy(true);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/app-settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(srvDefaults),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save defaults");
-      setSrvDefaults(data.settings);
-      setMessage({
-        type: "success",
-        text: isTh
-          ? "บันทึกค่าเริ่มต้น Home Server ลง SQLite เรียบร้อยแล้ว"
-          : "Saved Home Server default settings to SQLite.",
-      });
-    } catch (err) {
-      setMessage({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to save defaults",
-      });
-    } finally {
-      setSrvSettingsBusy(false);
     }
   };
 
@@ -387,6 +329,34 @@ export default function SettingsPage() {
               </>
             )}
           </div>
+        </div>
+
+        {/* Link with Steam (OpenID 2.0) & Family Management Shortcut */}
+        <div className="bento-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border-indigo-500/35 bg-gradient-to-br from-indigo-500/[0.08] via-transparent to-emerald-500/[0.06] p-5">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+              <Link2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                {isTh
+                  ? "เชื่อมบัญชี Steam (OpenID 2.0) & จัดการครอบครัว"
+                  : "Link with Steam (OpenID 2.0) & Family Management"}
+              </h2>
+              <p className="mt-0.5 max-w-xl text-xs text-slate-600 dark:text-slate-300">
+                {isTh
+                  ? "ยืนยันตัวตนบัญชี Steam ของคุณแบบปลอดภัย สร้าง/เข้าร่วมกลุ่ม Family ด้วย Invite Code และจัดการสมาชิกได้ในหน้าโปรไฟล์"
+                  : "Verify your Steam account securely, create or join a Family with an invite code, and manage members from your Profile page."}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/profile"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+          >
+            <span>{isTh ? "ไปที่หน้าโปรไฟล์" : "Open Profile"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
         <FamilyUsersPanel onAccountsChanged={loadSyncedAccounts} />

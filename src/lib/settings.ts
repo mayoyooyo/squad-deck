@@ -6,7 +6,6 @@ import { safeJsonParse } from "@/lib/utils";
 
 export interface RuntimeSettings {
   defaultLanIp: string;
-  defaultTailscaleIp: string;
   defaultPublicAddr: string;
   hostRamMb: number;
   hostRamReserveMb: number;
@@ -18,7 +17,6 @@ const SETTINGS_KEY = "server_defaults";
 export function getRuntimeSettings(): RuntimeSettings {
   const defaults: RuntimeSettings = {
     defaultLanIp: APP_CONFIG.DEFAULT_LAN_IP,
-    defaultTailscaleIp: APP_CONFIG.DEFAULT_TAILSCALE_IP,
     defaultPublicAddr: APP_CONFIG.DEFAULT_PUBLIC_ADDR,
     hostRamMb: APP_CONFIG.HOST_RAM_MB,
     hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
@@ -37,10 +35,6 @@ export function getRuntimeSettings(): RuntimeSettings {
         typeof saved.defaultLanIp === "string" && saved.defaultLanIp.trim()
           ? saved.defaultLanIp.trim()
           : defaults.defaultLanIp,
-      defaultTailscaleIp:
-        typeof saved.defaultTailscaleIp === "string" && saved.defaultTailscaleIp.trim()
-          ? saved.defaultTailscaleIp.trim()
-          : defaults.defaultTailscaleIp,
       defaultPublicAddr:
         typeof saved.defaultPublicAddr === "string"
           ? saved.defaultPublicAddr.trim()

@@ -56,7 +56,6 @@ interface CachedGameEntry {
     name: string;
     status: string;
     hostPort: number;
-    tailscaleIp: string;
   } | null;
 }
 
@@ -226,7 +225,6 @@ function getLibrarySnapshot(): SnapshotCache {
             name: srv.name,
             status: srv.status,
             hostPort: srv.hostPort,
-            tailscaleIp: srv.tailscaleIp,
           }
         : null,
     };

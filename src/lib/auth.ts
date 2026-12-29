@@ -6,9 +6,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { NextResponse } from "next/server";
-import { eq, gt, lt } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import { db, getSqlite } from "@/db";
-import { accounts, sessions, users } from "@/db/schema";
+import { accounts, families, familyMembers, sessions, users } from "@/db/schema";
 
 export const ADMIN_COOKIE_NAME = "sd_admin_session";
 export const FRIEND_COOKIE_NAME = "sd_friend_session";
@@ -21,18 +21,27 @@ const LOCKOUT_MS = 60 * 1000; // 1 minute
 const MAX_RATE_LIMIT_ENTRIES = 10_000;
 const SCRYPT_KEYLEN = 64;
 
+const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
 export type UserRole = "host" | "member";
+export type FamilyRole = "head" | "member";
 
 export interface SessionUser {
   id: string;
   username: string;
   displayName: string;
-  role: UserRole;
+  role: UserRole; // "host" when family head (backwards compatibility)
+  familyId: string | null;
+  familyName: string | null;
+  familyRole: FamilyRole | null;
+  familyInviteCode: string | null;
   familyGroupId: string | null;
   steamId: string | null;
   steamDisplayName: string | null;
   steamAvatarUrl: string | null;
   steamIsPrimary: boolean;
+  steamVerified: boolean;
+  steamVisibilityState: number | null;
   ownedGameCount: number;
 }
 
@@ -60,7 +69,7 @@ export function isFriendPinConfigured(): boolean {
 }
 
 /**
- * Production fails closed: server management requires an explicit ADMIN_PIN or a host user login.
+ * Production fails closed: server management requires a signed-in user session OR explicit Admin PIN.
  */
 export function isAdminAuthRequired(): boolean {
   return isAdminPinConfigured() || hasAnyUsers() || process.env.NODE_ENV === "production";
@@ -77,6 +86,32 @@ function safeEqual(aStr: string, bStr: string): boolean {
   const b = Buffer.from(bStr);
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+// ---------------------------------------------------------------------------
+// Invite Code Generation (8-char unambiguous uppercase alphanumeric)
+// ---------------------------------------------------------------------------
+
+export function generateInviteCode(length = 8): string {
+  const bytes = randomBytes(length * 2);
+  let out = "";
+  for (let i = 0; i < bytes.length && out.length < length; i++) {
+    out += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
+  }
+  return out;
+}
+
+export function generateUniqueInviteCode(): string {
+  for (let i = 0; i < 12; i++) {
+    const code = generateInviteCode(8);
+    const exists = db
+      .select({ id: families.id })
+      .from(families)
+      .where(eq(families.inviteCode, code))
+      .get();
+    if (!exists) return code;
+  }
+  return generateInviteCode(10);
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +183,6 @@ export function createUserSession(
   userId: string,
   now = Date.now()
 ): { token: string; expiresAt: number } {
-  // Opportunistically clean expired sessions
   try {
     db.delete(sessions).where(lt(sessions.expiresAt, now)).run();
   } catch {
@@ -225,6 +259,34 @@ export function getSessionUser(req: Request, now = Date.now()): SessionUser | nu
 
     if (!user) return null;
 
+    const membership = db
+      .select({
+        familyId: familyMembers.familyId,
+        role: familyMembers.role,
+      })
+      .from(familyMembers)
+      .where(eq(familyMembers.userId, user.id))
+      .get();
+
+    const family = membership
+      ? db
+          .select({
+            id: families.id,
+            name: families.name,
+            inviteCode: families.inviteCode,
+            steamFamilyGroupId: families.steamFamilyGroupId,
+          })
+          .from(families)
+          .where(eq(families.id, membership.familyId))
+          .get()
+      : null;
+
+    const familyRole: FamilyRole | null = membership
+      ? membership.role === "head"
+        ? "head"
+        : "member"
+      : null;
+
     const steamAcc = user.steamId
       ? db
           .select({
@@ -232,22 +294,33 @@ export function getSessionUser(req: Request, now = Date.now()): SessionUser | nu
             avatarUrl: accounts.avatarUrl,
             isPrimary: accounts.isPrimary,
             familyGroupId: accounts.familyGroupId,
+            isVerified: accounts.isVerified,
+            visibilityState: accounts.visibilityState,
           })
           .from(accounts)
           .where(eq(accounts.steamId, user.steamId))
           .get()
       : null;
 
+    const compatRole: UserRole =
+      familyRole === "head" || user.role === "host" ? "host" : "member";
+
     return {
       id: user.id,
       username: user.username,
       displayName: user.displayName,
-      role: user.role === "host" ? "host" : "member",
-      familyGroupId: user.familyGroupId || steamAcc?.familyGroupId || null,
+      role: compatRole,
+      familyId: family?.id ?? null,
+      familyName: family?.name ?? null,
+      familyRole,
+      familyInviteCode: family && familyRole === "head" ? family.inviteCode : null,
+      familyGroupId: family?.id || user.familyGroupId || steamAcc?.familyGroupId || null,
       steamId: user.steamId,
       steamDisplayName: steamAcc?.displayName ?? null,
       steamAvatarUrl: steamAcc?.avatarUrl ?? null,
-      steamIsPrimary: Boolean(steamAcc?.isPrimary),
+      steamIsPrimary: Boolean(steamAcc?.isPrimary) || familyRole === "head",
+      steamVerified: Boolean(steamAcc?.isVerified),
+      steamVisibilityState: steamAcc?.visibilityState ?? null,
       ownedGameCount: countOwnedGamesForSteamId(user.steamId),
     };
   } catch {
@@ -300,7 +373,88 @@ export function requireUserAuth(
 }
 
 /**
- * Allows either a logged-in `host` user OR a valid Admin PIN session.
+ * Checks whether the request carries a valid legacy Admin PIN cookie (NOT a regular user session).
+ */
+export function isRequestAdminPinAuthenticated(req: Request): boolean {
+  if (!isAdminPinConfigured()) return false;
+  const token = extractCookieValue(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
+  return verifyAdminSessionToken(token);
+}
+
+/**
+ * Checks whether the caller is a Family Head (for the target family, if specified) OR holds a valid Admin PIN session.
+ */
+export function isRequestFamilyHead(
+  req: Request,
+  targetFamilyId?: string | null
+): boolean {
+  if (isRequestAdminPinAuthenticated(req)) return true;
+  const user = getSessionUser(req);
+  if (!user || !user.familyId || user.familyRole !== "head") return false;
+  if (targetFamilyId && user.familyId !== targetFamilyId) return false;
+  return true;
+}
+
+/**
+ * Gate for Family member management (add/remove/change role/transfer head/regenerate invite).
+ * Requires `familyRole === "head"` (in the target family) OR a valid Admin PIN cookie.
+ */
+export function requireFamilyHeadAuth(
+  req: Request,
+  targetFamilyId?: string | null
+):
+  | { user: SessionUser | null; isPinAdmin: boolean; error: null }
+  | { user: null; isPinAdmin: false; error: NextResponse } {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    const csrfError = assertSameOrigin(req);
+    if (csrfError) return { user: null, isPinAdmin: false, error: csrfError };
+  }
+
+  const isPinAdmin = isRequestAdminPinAuthenticated(req);
+  const user = getSessionUser(req);
+
+  if (isPinAdmin) {
+    return { user, isPinAdmin: true, error: null };
+  }
+
+  if (!user) {
+    return {
+      user: null,
+      isPinAdmin: false,
+      error: NextResponse.json(
+        { error: "Family Head sign-in or Admin PIN required.", authRequired: true },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (!user.familyId || user.familyRole !== "head") {
+    return {
+      user: null,
+      isPinAdmin: false,
+      error: NextResponse.json(
+        { error: "Only the Family Head can manage family members and invites." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  if (targetFamilyId && user.familyId !== targetFamilyId) {
+    return {
+      user: null,
+      isPinAdmin: false,
+      error: NextResponse.json(
+        { error: "You do not have permission to manage another family." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { user, isPinAdmin: false, error: null };
+}
+
+/**
+ * Alias kept for backwards compatibility with any callers using requireHostOrAdminAuth.
  */
 export function requireHostOrAdminAuth(req: Request): NextResponse | null {
   return requireAdminAuth(req);
@@ -309,8 +463,6 @@ export function requireHostOrAdminAuth(req: Request): NextResponse | null {
 export function pruneExpiredSessions(now = Date.now()): void {
   try {
     db.delete(sessions).where(lt(sessions.expiresAt, now)).run();
-    // keep unused gt reference out? Actually touch not needed
-    void gt;
   } catch {
     // ignore
   }
@@ -371,7 +523,6 @@ export function verifyFriendPinValue(candidate: string): boolean {
 }
 
 export function isRequestFriendWakeAllowed(req: Request): boolean {
-  // Admin PIN or any logged-in family user (host or member) may wake sleeping servers
   if (isRequestAdminAuthenticated(req)) return true;
   if (getSessionUser(req) !== null) return true;
   if (!isFriendPinConfigured()) return false;
@@ -396,10 +547,13 @@ export function extractCookieValue(
   return null;
 }
 
+/**
+ * v2.0 server access policy:
+ * ANY valid signed-in user (in a Family or registered solo) OR a valid Admin PIN cookie
+ * is authorized to manage/start/stop/create servers.
+ */
 export function isRequestAdminAuthenticated(req: Request): boolean {
-  // Host user session grants full admin rights
-  const user = getSessionUser(req);
-  if (user?.role === "host") return true;
+  if (getSessionUser(req) !== null) return true;
 
   if (!isAdminAuthRequired()) return true;
   if (!isAdminPinConfigured()) return false;
@@ -408,7 +562,7 @@ export function isRequestAdminAuthenticated(req: Request): boolean {
 }
 
 /**
- * Returns a 401/503 NextResponse if the request is not authorized for server/family management,
+ * Returns a 401/503 NextResponse if the request is not authorized for server management,
  * or null when allowed to proceed.
  */
 export function requireAdminAuth(req: Request): NextResponse | null {
@@ -424,7 +578,7 @@ export function requireAdminAuth(req: Request): NextResponse | null {
     return NextResponse.json(
       {
         error:
-          "Server management is locked. Create a Host account at /login or set SQUAD_DECK_ADMIN_PIN.",
+          "Server management is locked. Sign in or register at /login, or set SQUAD_DECK_ADMIN_PIN.",
         authRequired: true,
         pinConfigured: false,
       },
@@ -434,7 +588,7 @@ export function requireAdminAuth(req: Request): NextResponse | null {
 
   return NextResponse.json(
     {
-      error: "Host login or Admin PIN required. Please sign in at /login or unlock Server Deck.",
+      error: "Sign in or Admin PIN required. Please sign in at /login or unlock Server Deck.",
       authRequired: true,
       pinConfigured: isAdminPinConfigured(),
     },

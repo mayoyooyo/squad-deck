@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.0.0 (2026-12-29)
+
+- **Infrastructure & `game-dock` v2.0.0:**
+  - Resized Proxmox CT 105 live (no reboot): **6144 MB RAM**, **2048 MB swap**, **48 GB rootfs**.
+  - Added `queryProtocol: "core-keeper-logs"` (auto-used for Core Keeper) parsing `docker logs --tail 300 sd-<id>` for live player count and Game ID (~17–25ms, replacing slow 5s SSE stream reads).
+  - Replaced `docker compose ps` with fast `docker inspect -f '{{.State.Running}}' sd-<id>`, reduced auto-sleep poll default from 5m to **60s** with countdown logging and pre-stop auto-backup.
+  - Added `GET /api/overview` (5s cache, single batch `docker stats --no-stream`) reading accurate CT 105 LXC cgroup v2 RAM/swap and POSIX `df -Pk` free disk.
+  - Added `stoppedIntentionally` tracking in `meta.json` so intentional stops and auto-sleep suppress false non-OOM exit `137` crash warnings (e.g. Core Keeper ECSManager SIGTERM exit).
+- **Accounts, Families & Steam OpenID 2.0:**
+  - Added DB migration `005_v20_families_and_steam_link` (`families`, `family_members`, `accounts.linked_user_id` / `is_verified` / `visibility_state`, performance indexes) with Option A auth-table cleanup preserving `games`, `tags`, `game_tags`, and `hosted_servers`.
+  - Added open registration (`/login` Sign In | Create Account), 1-user-1-Family create/join/invite-code management, Head member controls, and Steam OpenID 2.0 linking (`GET /api/auth/steam/link`, `/callback`, `/unlink`) plus manual SteamID64 attach (`unverified` until OpenID verified).
+  - Updated `Navbar` role badge (`HEAD` / `MEMBER` / `NO FAMILY`) and `/profile` management dashboard with compact member game row list.
+- **Server Control Plane & Library UI Redesign:**
+  - Switched `/servers` to single-call `GET /api/servers/overview` with one visibility-aware 20s poller, 4-meter Host Resource Guard (Real Host RAM, Reserved Limits, Swap, Disk), 2-zone server dashboard (Active vs Sleeping/Stopped), and `More Tools` dropdown.
+  - Enlarged `ServerFormModal` to a 2-column **4-step Guided Wizard** (`max-w-5xl`) with live RAM/CPU guardrails, Core Keeper world settings, preserved mod.io picker, and live provisioning checklist.
+  - Upgraded `/servers` cards with live Core Keeper Game ID copy badge, CPU/RAM/uptime bars, and auto-sleep countdown; upgraded `/library` default view to a rich **Row View** with thumbnails, review %, owners, and clickable tags.
+  - Full **TH / EN** i18n and loading skeletons across Library, Servers, Discover, Free Games, Status, Game Details, Vote, Login, and Profile.
+- **Performance & Tailscale Removal:**
+  - Removed Tailscale from UI, APIs, config, and `docker-compose.yml` (only `Public (playit.gg / Domain)` and `LAN`; deprecated SQLite column untouched).
+  - Added caching across `/api/status` (2.1ms), `/api/discover` (21.9ms cache hit), and `/api/wishlist/friends` (1.9ms cache hit).
+  - Deleted dead `SpinWheel.tsx` and `/api/servers/mods/core-keeper` (Thunderstore) route; cleaned unused state from `/games/[appid]`.
+
 ## v0.9.4 (2026-12-29)
 
 - **Free Games (`/free`):**

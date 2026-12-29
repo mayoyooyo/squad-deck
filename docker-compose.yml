@@ -23,8 +23,8 @@ services:
       - STEAMSPY_API_ENDPOINT=${STEAMSPY_API_ENDPOINT:-https://steamspy.com/api.php}
       # Optional: Default host addresses shown on Server Bento cards
       - SQUAD_DECK_LAN_IP=${SQUAD_DECK_LAN_IP:-192.168.1.50}
-      - SQUAD_DECK_TAILSCALE_IP=${SQUAD_DECK_TAILSCALE_IP:-100.64.0.10}
       - SQUAD_DECK_PUBLIC_ADDR=${SQUAD_DECK_PUBLIC_ADDR:-}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://ggame.3513100.xyz}
     volumes:
       - ./data:/app/data
     networks:
@@ -47,8 +47,8 @@ services:
       - GAME_DOCK_HOST_DATA_ROOT=${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}
       # Probe host-published game ports via host gateway instead of container loopback
       - GAME_DOCK_PROBE_HOST=${GAME_DOCK_PROBE_HOST:-host.docker.internal}
-      # Auto-sleep poll every 5 minutes (300000 ms) only when servers are running
-      - GAME_DOCK_POLL_INTERVAL_MS=${GAME_DOCK_POLL_INTERVAL_MS:-300000}
+      # Auto-sleep poll every 60 seconds (60000 ms) only when servers are running
+      - GAME_DOCK_POLL_INTERVAL_MS=${GAME_DOCK_POLL_INTERVAL_MS:-60000}
       # Scheduled backup interval (default daily = 86400000 ms)
       - GAME_DOCK_BACKUP_INTERVAL_MS=${GAME_DOCK_BACKUP_INTERVAL_MS:-86400000}
       # Optional backup hour (0-23) in container local time, e.g. 4 for 04:00
@@ -60,6 +60,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${SQUAD_DECK_SRV_ROOT:-/srv/squad-deck}:/srv/squad-deck
+      - /proc/meminfo:/host-proc/meminfo:ro
+      - /sys/fs/cgroup/memory.current:/host-cgroup/memory.current:ro
+      - /sys/fs/cgroup/memory.stat:/host-cgroup/memory.stat:ro
+      - /sys/fs/cgroup/memory.swap.current:/host-cgroup/memory.swap.current:ro
     networks:
       - squad-internal
 

@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   avatar_url TEXT,
   is_primary INTEGER NOT NULL DEFAULT 0,
   family_group_id TEXT,
+  linked_user_id TEXT,
+  is_verified INTEGER NOT NULL DEFAULT 0,
+  visibility_state INTEGER,
   last_synced_at INTEGER
 );
 
@@ -300,6 +303,62 @@ const MIGRATIONS: MigrationStep[] = [
         CREATE INDEX IF NOT EXISTS idx_users_family_group ON users(family_group_id);
         CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+      `);
+    },
+  },
+  {
+    version: "005_v20_families_and_steam_link",
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS families (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          invite_code TEXT NOT NULL UNIQUE,
+          owner_user_id TEXT NOT NULL,
+          steam_family_group_id TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS family_members (
+          family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          role TEXT NOT NULL DEFAULT 'member',
+          joined_at INTEGER NOT NULL,
+          PRIMARY KEY (family_id, user_id)
+        );
+      `);
+
+      const accountCols = sqlite
+        .query("PRAGMA table_info(accounts)")
+        .all() as Array<{ name: string }>;
+      const colNames = new Set(accountCols.map((c) => c.name));
+      if (!colNames.has("linked_user_id")) {
+        sqlite.exec("ALTER TABLE accounts ADD COLUMN linked_user_id TEXT;");
+      }
+      if (!colNames.has("is_verified")) {
+        sqlite.exec(
+          "ALTER TABLE accounts ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0;"
+        );
+      }
+      if (!colNames.has("visibility_state")) {
+        sqlite.exec("ALTER TABLE accounts ADD COLUMN visibility_state INTEGER;");
+      }
+
+      sqlite.exec(`
+        CREATE INDEX IF NOT EXISTS idx_games_review_pct ON games(review_pct);
+        CREATE INDEX IF NOT EXISTS idx_games_playtime ON games(playtime_minutes DESC);
+        CREATE INDEX IF NOT EXISTS idx_games_copy_count ON games(copy_count DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_family_members_user_id ON family_members(user_id);
+        CREATE INDEX IF NOT EXISTS idx_accounts_linked_user_id ON accounts(linked_user_id);
+      `);
+
+      // Option A data cleanup: reset auth & account rows while preserving hosted_servers, games, tags, and game_tags
+      sqlite.exec(`
+        DELETE FROM sessions;
+        DELETE FROM family_members;
+        DELETE FROM families;
+        DELETE FROM users;
+        DELETE FROM accounts;
       `);
     },
   },

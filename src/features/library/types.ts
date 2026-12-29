@@ -30,7 +30,6 @@ export interface LibraryGameItem {
     name: string;
     status: string;
     hostPort: number;
-    tailscaleIp: string;
   } | null;
 }
 

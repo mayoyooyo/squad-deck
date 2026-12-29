@@ -42,7 +42,6 @@ const PatchServerSchema = z.object({
   joinPackUrl: z.string().trim().max(500).optional(),
   customEnv: z.record(z.string(), z.string().max(300)).optional(),
   lanIp: z.string().trim().max(120).optional(),
-  tailscaleIp: z.string().trim().max(120).optional(),
   publicAddr: z.string().trim().max(120).optional(),
 });
 
@@ -141,11 +140,11 @@ export async function PATCH(
     const nextIdle = input.idleTimeoutMinutes ?? server.idleTimeoutMinutes;
     const nextMaxPlayers = input.maxPlayers ?? server.maxPlayers;
     const nextLanIp = input.lanIp ?? server.lanIp;
-    const nextTailscaleIp = input.tailscaleIp ?? server.tailscaleIp;
     const nextPublicAddr = input.publicAddr ?? server.publicAddr;
+    const nextCompanionHost = nextPublicAddr ? nextPublicAddr.split(":")[0] : nextLanIp;
     const nextCompanionUrl =
       server.companionPort !== null
-        ? `http://${nextTailscaleIp}:${server.companionPort}`
+        ? `http://${nextCompanionHost}:${server.companionPort}`
         : server.companionUrl;
 
     const composeYaml = generateDockerComposeSnippet(
@@ -217,7 +216,6 @@ export async function PATCH(
         modsJson: JSON.stringify(nextMods),
         configJson: JSON.stringify(nextConfig),
         lanIp: nextLanIp,
-        tailscaleIp: nextTailscaleIp,
         publicAddr: nextPublicAddr,
         companionUrl: nextCompanionUrl,
         updatedAt: now,

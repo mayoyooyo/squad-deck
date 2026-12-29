@@ -2,16 +2,24 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+export type FamilyRole = "head" | "member";
+
 export interface ClientUser {
   id: string;
   username: string;
   displayName: string;
   role: "host" | "member";
+  familyId: string | null;
+  familyName: string | null;
+  familyRole: FamilyRole | null;
+  familyInviteCode: string | null;
   familyGroupId: string | null;
   steamId: string | null;
   steamDisplayName: string | null;
   steamAvatarUrl: string | null;
   steamIsPrimary: boolean;
+  steamVerified: boolean;
+  steamVisibilityState: number | null;
   ownedGameCount: number;
 }
 

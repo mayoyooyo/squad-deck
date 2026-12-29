@@ -77,7 +77,7 @@ export async function GET(req: Request) {
 
   const serverByApp = new Map<
     number,
-    { id: string; name: string; status: string; hostPort: number; tailscaleIp: string }
+    { id: string; name: string; status: string; hostPort: number; publicAddr: string; lanIp: string }
   >();
   if (appids.length > 0) {
     for (const s of db
@@ -87,7 +87,8 @@ export async function GET(req: Request) {
         name: hostedServers.name,
         status: hostedServers.status,
         hostPort: hostedServers.hostPort,
-        tailscaleIp: hostedServers.tailscaleIp,
+        publicAddr: hostedServers.publicAddr,
+        lanIp: hostedServers.lanIp,
       })
       .from(hostedServers)
       .where(inArray(hostedServers.appid, appids))
@@ -98,7 +99,8 @@ export async function GET(req: Request) {
           name: s.name,
           status: s.status,
           hostPort: s.hostPort,
-          tailscaleIp: s.tailscaleIp,
+          publicAddr: s.publicAddr,
+          lanIp: s.lanIp,
         });
       }
     }

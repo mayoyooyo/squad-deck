@@ -7,7 +7,7 @@ import {
   SERVER_CATALOG,
   type AllocatedPortMapping,
 } from "@/lib/servers/catalog";
-import { APP_CONFIG } from "@/lib/config";
+import { getRuntimeSettings } from "@/lib/settings";
 import { isLiveAgentConfigured } from "@/lib/servers/agent-client";
 import { isAdminAuthRequired, isAdminPinConfigured, isRequestAdminAuthenticated } from "@/lib/auth";
 import { safeJsonParse } from "@/lib/utils";
@@ -61,6 +61,7 @@ export async function GET(req: Request) {
       };
     });
 
+    const runtime = getRuntimeSettings();
     return NextResponse.json({
       catalog,
       agentMode: isLiveAgentConfigured() ? "live_agent" : "local_preview",
@@ -70,16 +71,15 @@ export async function GET(req: Request) {
         authenticated: isRequestAdminAuthenticated(req),
       },
       hostBudget: {
-        hostRamMb: APP_CONFIG.HOST_RAM_MB,
-        hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
-        usableRamMb: Math.max(0, APP_CONFIG.HOST_RAM_MB - APP_CONFIG.HOST_RAM_RESERVE_MB),
+        hostRamMb: runtime.hostRamMb,
+        hostRamReserveMb: runtime.hostRamReserveMb,
+        usableRamMb: Math.max(0, runtime.hostRamMb - runtime.hostRamReserveMb),
         allocatedRamMb,
         runningRamMb,
       },
       defaults: {
-        lanIp: APP_CONFIG.DEFAULT_LAN_IP,
-        tailscaleIp: APP_CONFIG.DEFAULT_TAILSCALE_IP,
-        publicAddr: APP_CONFIG.DEFAULT_PUBLIC_ADDR,
+        lanIp: runtime.defaultLanIp,
+        publicAddr: runtime.defaultPublicAddr,
       },
     });
   } catch (err) {

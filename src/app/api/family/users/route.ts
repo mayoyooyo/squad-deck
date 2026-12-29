@@ -9,7 +9,7 @@ import {
   getSessionUser,
   hashPassword,
   normalizeUsername,
-  requireAdminAuth,
+  requireFamilyHeadAuth,
 } from "@/lib/auth";
 
 const CreateUserSchema = z.object({
@@ -26,7 +26,7 @@ const CreateUserSchema = z.object({
 });
 
 export async function GET(req: Request) {
-  const authError = requireAdminAuth(req);
+  const { error: authError } = requireFamilyHeadAuth(req);
   if (authError) return authError;
 
   const allAccounts = db.select().from(accounts).all();
@@ -77,7 +77,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const authError = requireAdminAuth(req);
+  const { error: authError } = requireFamilyHeadAuth(req);
   if (authError) return authError;
 
   try {

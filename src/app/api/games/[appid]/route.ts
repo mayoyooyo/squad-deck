@@ -123,7 +123,6 @@ export async function GET(
             name: provisionedServer.name,
             status: provisionedServer.status,
             hostPort: provisionedServer.hostPort,
-            tailscaleIp: provisionedServer.tailscaleIp,
           }
         : null,
     },

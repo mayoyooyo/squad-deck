@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "@/lib/config";
 
-export type QueryProtocol = "mc-slp" | "a2s" | "rcon" | "http";
+export type QueryProtocol = "mc-slp" | "a2s" | "rcon" | "http" | "core-keeper-logs";
 
 export interface ExtraPortSpec {
   containerPort: number;
@@ -289,7 +289,7 @@ export const SERVER_CATALOG: ServerCatalogEntry[] = [
     defaultPort: 27015,
     protocol: "udp",
     extraPorts: [],
-    queryProtocol: "a2s",
+    queryProtocol: "core-keeper-logs",
     queryContainerPort: 27015,
     containerDataPath: "/home/steam/core-keeper-data",
     minRamMb: 2048,

@@ -59,7 +59,6 @@ const CreateServerSchema = z.object({
   maxPlayers: z.number().int().min(2).max(64).default(8),
   mods: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
   lanIp: z.string().trim().max(120).optional(),
-  tailscaleIp: z.string().trim().max(120).optional(),
   publicAddr: z.string().trim().max(120).optional(),
   autoStart: z.boolean().optional().default(false),
   ...ServerConfigFields,
@@ -198,9 +197,11 @@ export async function GET(req: Request) {
       }
 
       const { password, ...safeConfig } = config;
+      const { tailscaleIp: _deprecatedTailscaleIp, ...safeRow } = row;
+      void _deprecatedTailscaleIp;
 
       return {
-        ...row,
+        ...safeRow,
         status: effectiveStatus,
         playerCount: effectivePlayers,
         pinAwake: Boolean(row.pinAwake),
@@ -211,7 +212,6 @@ export async function GET(req: Request) {
         catalogName: catalog?.name ?? row.catalogId,
         companionLabel: catalog?.companionLabel ?? null,
         steamConnectUrls: {
-          tailscale: buildSteamConnectUrl(catalog, row.tailscaleIp, row.hostPort),
           lan: buildSteamConnectUrl(catalog, row.lanIp, row.hostPort),
           public: buildSteamConnectUrl(catalog, row.publicAddr, row.hostPort),
         },
@@ -296,11 +296,11 @@ export async function POST(req: Request) {
     const flavor = input.flavor || defaultFlavor?.id || "default";
     const version = input.version || defaultFlavor?.defaultVersion || "latest";
     const lanIp = input.lanIp || runtime.defaultLanIp;
-    const tailscaleIp = input.tailscaleIp || runtime.defaultTailscaleIp;
     const publicAddr = input.publicAddr ?? runtime.defaultPublicAddr;
+    const companionHost = publicAddr ? publicAddr.split(":")[0] : lanIp;
     const companionUrl =
       allocation.companionPort !== null
-        ? `http://${tailscaleIp}:${allocation.companionPort}`
+        ? `http://${companionHost}:${allocation.companionPort}`
         : "";
 
     const configObj: ServerConfigData = {};
@@ -429,7 +429,6 @@ export async function POST(req: Request) {
         modsJson: JSON.stringify(input.mods),
         configJson: JSON.stringify(configObj),
         lanIp,
-        tailscaleIp,
         publicAddr,
         companionUrl,
         createdAt: now,
@@ -453,7 +452,7 @@ export async function POST(req: Request) {
         .from(userGameMeta)
         .where(eq(userGameMeta.appid, catalog.appid))
         .get();
-      const noteLine = `[Squad Deck Server] ${input.name} — Tailscale: ${tailscaleIp}:${allocation.hostPort} | LAN: ${lanIp}:${allocation.hostPort}`;
+      const noteLine = `[Squad Deck Server] ${input.name} — ${publicAddr ? `Public: ${publicAddr}:${allocation.hostPort} | ` : ""}LAN: ${lanIp}:${allocation.hostPort}`;
       const mergedNotes = existingMeta?.notes
         ? existingMeta.notes.includes(noteLine)
           ? existingMeta.notes

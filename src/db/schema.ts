@@ -12,6 +12,9 @@ export const accounts = sqliteTable("accounts", {
   avatarUrl: text("avatar_url"),
   isPrimary: integer("is_primary").notNull().default(0),
   familyGroupId: text("family_group_id"),
+  linkedUserId: text("linked_user_id"),
+  isVerified: integer("is_verified").notNull().default(0),
+  visibilityState: integer("visibility_state"),
   lastSyncedAt: integer("last_synced_at"),
 });
 
@@ -143,7 +146,7 @@ export const hostedServers = sqliteTable("hosted_servers", {
   modsJson: text("mods_json").notNull().default("[]"),
   configJson: text("config_json").notNull().default("{}"),
   lanIp: text("lan_ip").notNull().default("192.168.1.50"),
-  tailscaleIp: text("tailscale_ip").notNull().default("100.64.0.10"),
+  tailscaleIp: text("tailscale_ip").notNull().default("100.64.0.10"), // deprecated column kept non-destructive
   publicAddr: text("public_addr").notNull().default(""),
   companionUrl: text("companion_url").notNull().default(""),
   createdAt: integer("created_at").notNull(),
@@ -219,7 +222,7 @@ export const users = sqliteTable("users", {
   username: text("username").notNull().unique(),
   displayName: text("display_name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: text("role").notNull().default("member"), // host | member
+  role: text("role").notNull().default("member"), // host | member (synced with family head status for compatibility)
   familyGroupId: text("family_group_id"),
   steamId: text("steam_id").unique(),
   createdAt: integer("created_at").notNull(),
@@ -234,3 +237,28 @@ export const sessions = sqliteTable("sessions", {
   expiresAt: integer("expires_at").notNull(),
   createdAt: integer("created_at").notNull(),
 });
+
+export const families = sqliteTable("families", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  inviteCode: text("invite_code").notNull().unique(),
+  ownerUserId: text("owner_user_id").notNull(),
+  steamFamilyGroupId: text("steam_family_group_id"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const familyMembers = sqliteTable(
+  "family_members",
+  {
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"), // head | member
+    joinedAt: integer("joined_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.familyId, table.userId] })]
+);
