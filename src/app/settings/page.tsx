@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   CheckCircle2,
+  Crown,
   Copy,
   Database,
   Pencil,
@@ -22,6 +23,7 @@ import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop"
 import { AnimatedSvgWave } from "@/components/visuals/AnimatedSvgWave";
 import { APP_CONFIG } from "@/lib/config";
 import { useI18n } from "@/lib/i18n";
+import { FamilyUsersPanel } from "@/features/settings/FamilyUsersPanel";
 
 type SyncTab = "squad" | "family";
 
@@ -52,7 +54,8 @@ export default function SettingsPage() {
     Array<{
       steamId: string;
       displayName: string;
-      isPrimary: number;
+      isPrimary: number | boolean;
+      gameCount?: number;
       familyGroupId: string | null;
       lastSyncedAt: number | null;
     }>
@@ -386,6 +389,8 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <FamilyUsersPanel onAccountsChanged={loadSyncedAccounts} />
+
         {/* Synced SteamID64 Accounts */}
         {syncedAccounts.length > 0 ? (
           <div className="bento-card overflow-hidden rounded-3xl p-5">
@@ -430,7 +435,7 @@ export default function SettingsPage() {
                 return (
                   <div
                     key={acc.steamId}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3 py-1.5 text-left dark:border-slate-700 dark:bg-slate-900/70"
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-left ${acc.isPrimary ? 'border-amber-500/40 bg-amber-500/10 dark:border-amber-500/35' : 'border-slate-200/90 bg-white/80 dark:border-slate-700 dark:bg-slate-900/70'}`}
                   >
                     {editingId === acc.steamId ? (
                       <form

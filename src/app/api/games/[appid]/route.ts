@@ -9,6 +9,7 @@ import {
   hostedServers,
   tags,
   userGameMeta,
+  users,
 } from "@/db/schema";
 import { safeJsonParse } from "@/lib/utils";
 import { getCatalogByAppId } from "@/lib/servers/catalog";
@@ -52,8 +53,34 @@ export async function GET(
     .sort((a, b) => b.votes - a.votes);
 
   const allAccounts = db.select().from(accounts).all();
+  const allUsers = db
+    .select({
+      displayName: users.displayName,
+      role: users.role,
+      steamId: users.steamId,
+    })
+    .from(users)
+    .all();
+  const userBySteam = new Map(
+    allUsers.filter((u) => u.steamId).map((u) => [u.steamId!, u])
+  );
+  const accountObjMap = new Map(allAccounts.map((a) => [a.steamId, a]));
   const accountMap = new Map(allAccounts.map((a) => [a.steamId, a.displayName]));
   const ownerSteamids = safeJsonParse<string[]>(game.ownerSteamidsJson, []);
+  const owners = ownerSteamids
+    .map((id) => {
+      const acc = accountObjMap.get(id);
+      const mapped = userBySteam.get(id);
+      return {
+        steamId: id,
+        displayName: acc?.displayName || id,
+        avatarUrl: acc?.avatarUrl || null,
+        isPrimary: Boolean(acc?.isPrimary),
+        userDisplayName: mapped?.displayName || null,
+        userRole: mapped ? (mapped.role === "host" ? "host" : "member") : null,
+      };
+    })
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const catalogEntry = getCatalogByAppId(appid);
   const provisionedServer = db
     .select()
@@ -71,6 +98,7 @@ export async function GET(
       isFree: Boolean(game.isFree),
       ownerSteamids,
       ownerNames: ownerSteamids.map((id) => accountMap.get(id) || id),
+      owners,
       platforms: safeJsonParse(game.platformsJson, {
         windows: true,
         mac: false,

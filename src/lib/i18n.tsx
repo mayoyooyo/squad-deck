@@ -31,6 +31,9 @@ const DICT = {
     "status.empty": "No servers created yet",
     "picker.title": "Tonight's Picker",
     "free.title": "Free Games Radar",
+    "nav.login": "Sign In",
+    "nav.setup": "Setup Host",
+    "nav.profile": "Profile",
   },
   th: {
     "nav.library": "คลังเกม",
@@ -58,6 +61,9 @@ const DICT = {
     "status.empty": "ยังไม่มีเซิร์ฟเวอร์ที่สร้างไว้",
     "picker.title": "สุ่มเกมคืนนี้",
     "free.title": "เรดาร์เกมฟรี",
+    "nav.login": "เข้าสู่ระบบ",
+    "nav.setup": "ตั้งค่าหัวหน้าบ้าน",
+    "nav.profile": "โปรไฟล์",
   },
 } as const;
 

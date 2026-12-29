@@ -1,12 +1,40 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import { NextResponse } from "next/server";
+import { eq, gt, lt } from "drizzle-orm";
+import { db, getSqlite } from "@/db";
+import { accounts, sessions, users } from "@/db/schema";
 
 export const ADMIN_COOKIE_NAME = "sd_admin_session";
 export const FRIEND_COOKIE_NAME = "sd_friend_session";
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const USER_COOKIE_NAME = "sd_user_session";
+
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (PIN sessions)
+export const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (user login sessions)
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 60 * 1000; // 1 minute
 const MAX_RATE_LIMIT_ENTRIES = 10_000;
+const SCRYPT_KEYLEN = 64;
+
+export type UserRole = "host" | "member";
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  familyGroupId: string | null;
+  steamId: string | null;
+  steamDisplayName: string | null;
+  steamAvatarUrl: string | null;
+  steamIsPrimary: boolean;
+  ownedGameCount: number;
+}
 
 interface RateLimitEntry {
   count: number;
@@ -32,11 +60,10 @@ export function isFriendPinConfigured(): boolean {
 }
 
 /**
- * Production fails closed: server management requires an explicit ADMIN_PIN.
- * Local dev allows unblocked testing when no PIN is configured, while locking immediately once set.
+ * Production fails closed: server management requires an explicit ADMIN_PIN or a host user login.
  */
 export function isAdminAuthRequired(): boolean {
-  return isAdminPinConfigured() || process.env.NODE_ENV === "production";
+  return isAdminPinConfigured() || hasAnyUsers() || process.env.NODE_ENV === "production";
 }
 
 function getSigningKey(role: "admin" | "friend" = "admin"): string {
@@ -51,6 +78,247 @@ function safeEqual(aStr: string, bStr: string): boolean {
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
+
+// ---------------------------------------------------------------------------
+// Password Hashing (salted scrypt + constant-time compare)
+// ---------------------------------------------------------------------------
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, SCRYPT_KEYLEN).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = scryptSync(password, salt, SCRYPT_KEYLEN);
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function hashSessionToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken).digest("hex");
+}
+
+// ---------------------------------------------------------------------------
+// DB-Backed User Sessions
+// ---------------------------------------------------------------------------
+
+export function getUserCount(): number {
+  try {
+    const row = getSqlite()
+      .query("SELECT COUNT(*) AS cnt FROM users")
+      .get() as { cnt: number } | null;
+    return Number(row?.cnt ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function hasAnyUsers(): boolean {
+  return getUserCount() > 0;
+}
+
+export function countOwnedGamesForSteamId(steamId: string | null): number {
+  if (!steamId) return 0;
+  try {
+    const pattern = `%"${steamId}"%`;
+    const row = getSqlite()
+      .query("SELECT COUNT(*) AS cnt FROM games WHERE owner_steamids_json LIKE ?")
+      .get(pattern) as { cnt: number } | null;
+    return Number(row?.cnt ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function createUserSession(
+  userId: string,
+  now = Date.now()
+): { token: string; expiresAt: number } {
+  // Opportunistically clean expired sessions
+  try {
+    db.delete(sessions).where(lt(sessions.expiresAt, now)).run();
+  } catch {
+    // ignore cleanup error
+  }
+
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = hashSessionToken(token);
+  const expiresAt = now + USER_SESSION_TTL_MS;
+
+  db.insert(sessions)
+    .values({
+      tokenHash,
+      userId,
+      expiresAt,
+      createdAt: now,
+    })
+    .run();
+
+  return { token, expiresAt };
+}
+
+export function deleteUserSession(rawToken: string | null | undefined): void {
+  if (!rawToken) return;
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+  } catch {
+    // ignore
+  }
+}
+
+export function deleteAllUserSessions(userId: string): void {
+  try {
+    db.delete(sessions).where(eq(sessions.userId, userId)).run();
+  } catch {
+    // ignore
+  }
+}
+
+export function getSessionUser(req: Request, now = Date.now()): SessionUser | null {
+  const rawToken = extractCookieValue(req.headers.get("cookie"), USER_COOKIE_NAME);
+  if (!rawToken || rawToken.length < 16) return null;
+
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    const session = db
+      .select({
+        userId: sessions.userId,
+        expiresAt: sessions.expiresAt,
+      })
+      .from(sessions)
+      .where(eq(sessions.tokenHash, tokenHash))
+      .get();
+
+    if (!session) return null;
+    if (session.expiresAt <= now) {
+      db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+      return null;
+    }
+
+    const user = db
+      .select({
+        id: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        role: users.role,
+        familyGroupId: users.familyGroupId,
+        steamId: users.steamId,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .get();
+
+    if (!user) return null;
+
+    const steamAcc = user.steamId
+      ? db
+          .select({
+            displayName: accounts.displayName,
+            avatarUrl: accounts.avatarUrl,
+            isPrimary: accounts.isPrimary,
+            familyGroupId: accounts.familyGroupId,
+          })
+          .from(accounts)
+          .where(eq(accounts.steamId, user.steamId))
+          .get()
+      : null;
+
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role === "host" ? "host" : "member",
+      familyGroupId: user.familyGroupId || steamAcc?.familyGroupId || null,
+      steamId: user.steamId,
+      steamDisplayName: steamAcc?.displayName ?? null,
+      steamAvatarUrl: steamAcc?.avatarUrl ?? null,
+      steamIsPrimary: Boolean(steamAcc?.isPrimary),
+      ownedGameCount: countOwnedGamesForSteamId(user.steamId),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setUserSessionCookie(
+  res: NextResponse,
+  token: string,
+  req: Request
+): void {
+  res.cookies.set(USER_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge: Math.floor(USER_SESSION_TTL_MS / 1000),
+  });
+}
+
+export function clearUserSessionCookie(res: NextResponse, req: Request): void {
+  res.cookies.set(USER_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export function requireUserAuth(
+  req: Request
+): { user: SessionUser; error: null } | { user: null; error: NextResponse } {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    const csrfError = assertSameOrigin(req);
+    if (csrfError) return { user: null, error: csrfError };
+  }
+  const user = getSessionUser(req);
+  if (!user) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Authentication required. Please sign in first.", authRequired: true },
+        { status: 401 }
+      ),
+    };
+  }
+  return { user, error: null };
+}
+
+/**
+ * Allows either a logged-in `host` user OR a valid Admin PIN session.
+ */
+export function requireHostOrAdminAuth(req: Request): NextResponse | null {
+  return requireAdminAuth(req);
+}
+
+export function pruneExpiredSessions(now = Date.now()): void {
+  try {
+    db.delete(sessions).where(lt(sessions.expiresAt, now)).run();
+    // keep unused gt reference out? Actually touch not needed
+    void gt;
+  } catch {
+    // ignore
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Legacy PIN Session Tokens (kept working alongside user accounts)
+// ---------------------------------------------------------------------------
 
 export function signRoleSessionToken(role: "admin" | "friend", now = Date.now()): string {
   const exp = now + SESSION_TTL_MS;
@@ -103,8 +371,9 @@ export function verifyFriendPinValue(candidate: string): boolean {
 }
 
 export function isRequestFriendWakeAllowed(req: Request): boolean {
-  // Admin always has wake permission
+  // Admin PIN or any logged-in family user (host or member) may wake sleeping servers
   if (isRequestAdminAuthenticated(req)) return true;
+  if (getSessionUser(req) !== null) return true;
   if (!isFriendPinConfigured()) return false;
   const token = extractCookieValue(req.headers.get("cookie"), FRIEND_COOKIE_NAME);
   return verifyRoleSessionToken("friend", token);
@@ -128,6 +397,10 @@ export function extractCookieValue(
 }
 
 export function isRequestAdminAuthenticated(req: Request): boolean {
+  // Host user session grants full admin rights
+  const user = getSessionUser(req);
+  if (user?.role === "host") return true;
+
   if (!isAdminAuthRequired()) return true;
   if (!isAdminPinConfigured()) return false;
   const token = extractCookieValue(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
@@ -135,7 +408,7 @@ export function isRequestAdminAuthenticated(req: Request): boolean {
 }
 
 /**
- * Returns a 401/503 NextResponse if the request is not authorized for server management,
+ * Returns a 401/503 NextResponse if the request is not authorized for server/family management,
  * or null when allowed to proceed.
  */
 export function requireAdminAuth(req: Request): NextResponse | null {
@@ -145,11 +418,13 @@ export function requireAdminAuth(req: Request): NextResponse | null {
   }
   if (!isAdminAuthRequired()) return null;
 
-  if (!isAdminPinConfigured()) {
+  if (isRequestAdminAuthenticated(req)) return null;
+
+  if (!isAdminPinConfigured() && !hasAnyUsers()) {
     return NextResponse.json(
       {
         error:
-          "Server management is locked because SQUAD_DECK_ADMIN_PIN is not configured in the environment.",
+          "Server management is locked. Create a Host account at /login or set SQUAD_DECK_ADMIN_PIN.",
         authRequired: true,
         pinConfigured: false,
       },
@@ -157,18 +432,14 @@ export function requireAdminAuth(req: Request): NextResponse | null {
     );
   }
 
-  if (!isRequestAdminAuthenticated(req)) {
-    return NextResponse.json(
-      {
-        error: "Admin PIN required. Please unlock Server Deck first.",
-        authRequired: true,
-        pinConfigured: true,
-      },
-      { status: 401 }
-    );
-  }
-
-  return null;
+  return NextResponse.json(
+    {
+      error: "Host login or Admin PIN required. Please sign in at /login or unlock Server Deck.",
+      authRequired: true,
+      pinConfigured: isAdminPinConfigured(),
+    },
+    { status: 401 }
+  );
 }
 
 export function getClientKey(req: Request): string {
@@ -239,8 +510,6 @@ export function isHttpsRequest(req: Request): boolean {
 
 /**
  * Lightweight CSRF Origin check for cookie-authenticated mutating routes.
- * Allows requests with no Origin header (CLI / server-to-server / unit tests);
- * rejects cross-origin browser requests with 403.
  */
 export function assertSameOrigin(req: Request): NextResponse | null {
   const origin = req.headers.get("origin");

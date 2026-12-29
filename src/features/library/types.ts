@@ -4,6 +4,7 @@ export interface LibraryGameItem {
   headerImage: string | null;
   source: string;
   ownerNames: string[];
+  owners?: Array<{ steamId: string; displayName: string; avatarUrl: string | null; isPrimary: boolean; userDisplayName: string | null; userRole: "host" | "member" | null }>;
   copyCount: number;
   playable: boolean;
   excludeReason: string | null;
@@ -54,4 +55,14 @@ export interface EnrichProgress {
   pending: number;
   failed: number;
   total: number;
+}
+
+export interface LibraryAccountSummary {
+  steamId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isPrimary: boolean;
+  gameCount: number;
+  userDisplayName: string | null;
+  userRole: "host" | "member" | null;
 }

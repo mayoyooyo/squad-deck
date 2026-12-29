@@ -24,6 +24,7 @@ import { LibraryTable } from "./LibraryTable";
 import { TagFinderBar } from "./TagFinderBar";
 import type {
   EnrichProgress,
+  LibraryAccountSummary,
   LibraryGameItem,
   LibraryStats,
   TagCloudItem,
@@ -65,6 +66,8 @@ export function LibraryExplorer() {
 
   const [q, setQ] = useState("");
   const [source, setSource] = useState("all");
+  const [ownerFilter, setOwnerFilter] = useState("all");
+  const [accounts, setAccounts] = useState<LibraryAccountSummary[]>([]);
   const [mode, setMode] = useState("all");
   const [squadSize, setSquadSize] = useState("0");
   const [platform, setPlatform] = useState("all");
@@ -91,6 +94,11 @@ export function LibraryExplorer() {
 
   useEffect(() => {
     fetchTags();
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const o = sp.get("owner");
+      if (o) setOwnerFilter(o);
+    }
   }, [fetchTags]);
 
   const buildFilterParams = useCallback(
@@ -98,6 +106,7 @@ export function LibraryExplorer() {
       const params = new URLSearchParams();
       if (q.trim()) params.set("q", q.trim());
       if (source !== "all") params.set("source", source);
+      if (ownerFilter !== "all") params.set("owner", ownerFilter);
       if (mode !== "all") params.set("mode", mode);
       if (Number(squadSize) > 0) params.set("squadSize", squadSize);
       if (platform !== "all") params.set("platform", platform);
@@ -115,7 +124,7 @@ export function LibraryExplorer() {
       params.set("offset", String(offset));
       return params;
     },
-    [q, source, mode, squadSize, platform, sessionLength, unplayedOnly, hideFree, hostableOnly, includeTags, excludeTags, tagMode, sort]
+    [q, source, ownerFilter, mode, squadSize, platform, sessionLength, unplayedOnly, hideFree, hostableOnly, includeTags, excludeTags, tagMode, sort]
   );
 
   const fetchLibrary = useCallback(async () => {
@@ -132,6 +141,7 @@ export function LibraryExplorer() {
       setGames(data.games || []);
       setHasMore(Boolean(data.pagination?.hasMore));
       if (data.stats) setStats(data.stats);
+      if (Array.isArray(data.accounts)) setAccounts(data.accounts);
       if (data.enrichProgress) setEnrichProgress(data.enrichProgress);
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -155,6 +165,7 @@ export function LibraryExplorer() {
       setGames((prev) => [...prev, ...(data.games || [])]);
       setHasMore(Boolean(data.pagination?.hasMore));
       if (data.stats) setStats(data.stats);
+      if (Array.isArray(data.accounts)) setAccounts(data.accounts);
     } finally {
       setLoadingMore(false);
     }
@@ -262,6 +273,7 @@ export function LibraryExplorer() {
   const clearFilters = () => {
     setQ("");
     setSource("all");
+                      setOwnerFilter("all");
     setMode("all");
     setSquadSize("0");
     setPlatform("all");
@@ -520,7 +532,7 @@ export function LibraryExplorer() {
                     className="w-full rounded-xl border border-slate-200/90 bg-white/90 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700/70 dark:bg-slate-900/80 dark:text-slate-100"
                   />
                 </div>
-                <div className="md:col-span-3">
+                <div className="md:col-span-2">
                   <CustomSelect
                     ariaLabel="Playable by squad size tonight"
                     value={squadSize}
@@ -538,6 +550,23 @@ export function LibraryExplorer() {
                     className="w-full"
                   />
                 </div>
+                {accounts.length > 0 ? (
+                  <div className="md:col-span-2">
+                    <CustomSelect
+                      ariaLabel="Filter by game owner"
+                      value={ownerFilter}
+                      onChange={setOwnerFilter}
+                      options={[
+                        { value: "all", label: "All Owners" },
+                        ...accounts.map((acc) => ({
+                          value: acc.steamId,
+                          label: `${acc.isPrimary ? "★ " : ""}${acc.displayName} (${acc.gameCount})`,
+                        })),
+                      ]}
+                      className="w-full"
+                    />
+                  </div>
+                ) : null}
                 <div className="md:col-span-2">
                   <CustomSelect
                     ariaLabel="Co-op mode filter"
@@ -553,7 +582,7 @@ export function LibraryExplorer() {
                     className="w-full"
                   />
                 </div>
-                <div className="md:col-span-3">
+                <div className="md:col-span-2">
                   <CustomSelect
                     ariaLabel="Sort games"
                     value={sort}

@@ -9,6 +9,7 @@ import {
   nightHistory,
   tags,
   userGameMeta,
+  users,
 } from "@/db/schema";
 import { isPlayableTonight, safeJsonParse } from "@/lib/utils";
 import { getEnrichProgress } from "@/lib/steam/sync-service";
@@ -22,6 +23,7 @@ interface CachedGameEntry {
   source: string;
   ownerSteamids: string[];
   ownerNames: string[];
+  owners: Array<{ steamId: string; displayName: string; avatarUrl: string | null; isPrimary: boolean; userDisplayName: string | null; userRole: "host" | "member" | null }>;
   copyCount: number;
   playable: boolean;
   excludeReason: string | null;
@@ -61,6 +63,7 @@ interface SnapshotCache {
   key: string;
   version: number;
   enriched: CachedGameEntry[];
+  accounts: Array<{ steamId: string; displayName: string; avatarUrl: string | null; isPrimary: boolean; gameCount: number; userDisplayName: string | null; userRole: "host" | "member" | null }>;
   stats: {
     totalLibrary: number;
     remotePlayCount: number;
@@ -84,7 +87,20 @@ function getLibrarySnapshot(): SnapshotCache {
   const metaByApp = new Map(allMeta.map((m) => [m.appid, m]));
 
   const allAccounts = db.select().from(accounts).all();
+  const allUsers = db
+    .select({
+      displayName: users.displayName,
+      role: users.role,
+      steamId: users.steamId,
+    })
+    .from(users)
+    .all();
+  const userBySteam = new Map(
+    allUsers.filter((u) => u.steamId).map((u) => [u.steamId!, u])
+  );
+  const accountObjMap = new Map(allAccounts.map((a) => [a.steamId, a]));
   const accountNameMap = new Map(allAccounts.map((a) => [a.steamId, a.displayName]));
+  const gameCountBySteam = new Map<string, number>();
 
   const allServers = db.select().from(hostedServers).all();
   const serverByApp = new Map<number, (typeof allServers)[number]>();
@@ -147,6 +163,21 @@ function getLibrarySnapshot(): SnapshotCache {
       source: g.source,
       ownerSteamids,
       ownerNames: ownerSteamids.map((id) => accountNameMap.get(id) || id),
+      owners: ownerSteamids
+        .map((id) => {
+          gameCountBySteam.set(id, (gameCountBySteam.get(id) ?? 0) + 1);
+          const acc = accountObjMap.get(id);
+          const mapped = userBySteam.get(id);
+          return {
+            steamId: id,
+            displayName: acc?.displayName || id,
+            avatarUrl: acc?.avatarUrl || null,
+            isPrimary: Boolean(acc?.isPrimary),
+            userDisplayName: mapped?.displayName || null,
+            userRole: mapped ? ((mapped.role === "host" ? "host" : "member") as "host" | "member") : null,
+          };
+        })
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
       copyCount: g.copyCount,
       playable: Boolean(g.playable),
       excludeReason: g.excludeReason,
@@ -189,10 +220,26 @@ function getLibrarySnapshot(): SnapshotCache {
     };
   });
 
+  const accountSummaries = allAccounts
+    .map((a) => {
+      const mapped = userBySteam.get(a.steamId);
+      return {
+        steamId: a.steamId,
+        displayName: a.displayName,
+        avatarUrl: a.avatarUrl || null,
+        isPrimary: Boolean(a.isPrimary),
+        gameCount: gameCountBySteam.get(a.steamId) ?? 0,
+        userDisplayName: mapped?.displayName || null,
+        userRole: mapped ? ((mapped.role === "host" ? "host" : "member") as "host" | "member") : null,
+      };
+    })
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || b.gameCount - a.gameCount);
+
   snapshotCache = {
     key: dbKey,
     version,
     enriched,
+    accounts: accountSummaries,
     stats: {
       totalLibrary: allGames.length,
       remotePlayCount,
@@ -209,6 +256,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const source = searchParams.get("source") || "all";
+    const owner = (searchParams.get("owner") || "").trim();
     const mode = searchParams.get("mode") || "all";
     const squadSize = Math.max(0, Number(searchParams.get("squadSize") || "0"));
     const platform = searchParams.get("platform") || "all";
@@ -262,6 +310,7 @@ export async function GET(req: Request) {
       if (source === "own" && g.source !== "own") continue;
       if (source === "family" && g.source !== "family" && g.source !== "squad") continue;
       if (source === "playable" && !g.playable) continue;
+      if (owner && owner !== "all" && !g.ownerSteamids.includes(owner)) continue;
 
       if (mode === "remote_play" && !g.remotePlayTogether) continue;
       if (mode === "online_coop" && !g.onlineCoop) continue;
@@ -353,6 +402,7 @@ export async function GET(req: Request) {
         total: filtered.length,
         hasMore: offset + pagedGames.length < filtered.length,
       },
+      accounts: snapshot.accounts,
       stats: {
         ...snapshot.stats,
         filteredCount: filtered.length,

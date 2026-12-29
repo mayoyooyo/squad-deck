@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Clock, ExternalLink, Users } from "lucide-react";
+import { Clock, Crown, ExternalLink, Users } from "lucide-react";
 import { GameHeaderImg } from "@/components/ui/GameHeaderImg";
 import {
   LocalCoopBadge,
@@ -100,9 +100,18 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
             <Clock className="h-3.5 w-3.5" />
             {formatPlaytime(game.playtimeMinutes)}
           </span>
-          <span className="inline-flex items-center gap-1 truncate">
-            <Users className="h-3.5 w-3.5" />
-            {game.sessionLength ? game.sessionLength.toUpperCase() : "FLEX"}
+          <span className="inline-flex min-w-0 items-center gap-1 truncate" title={game.ownerNames.join(", ")}>
+            {game.owners?.some((o) => o.isPrimary) ? (
+              <Crown className="h-3 w-3 shrink-0 text-amber-500" />
+            ) : (
+              <Users className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">
+              {game.ownerNames.length > 0
+                ? game.ownerNames.slice(0, 2).join(", ") +
+                  (game.ownerNames.length > 2 ? ` +${game.ownerNames.length - 2}` : "")
+                : game.source.toUpperCase()}
+            </span>
           </span>
         </div>
       </div>

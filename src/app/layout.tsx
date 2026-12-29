@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { I18nProvider } from "@/lib/i18n";
+import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 import { APP_CONFIG } from "@/lib/config";
 import "./globals.css";
@@ -31,8 +32,10 @@ export default function RootLayout({
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <I18nProvider>
-            <Navbar />
-            <main className="relative">{children}</main>
+            <AuthProvider>
+              <Navbar />
+              <main className="relative">{children}</main>
+            </AuthProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

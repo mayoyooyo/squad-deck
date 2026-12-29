@@ -51,6 +51,19 @@ All notable changes to **Squad Deck** (`squad-deck`) are documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-29
+
+### Added
+- **Authentication & Family Accounts (`v1.0.0`)**:
+  - Standard DB-backed authentication with salted `scrypt` password hashing (`timingSafeEqual`) and SHA-256 hashed opaque session tokens (`sd_user_session`, `HttpOnly`, `SameSite=Lax`, conditional `Secure`).
+  - First-run **Create Host Account** bootstrap at `/login` (requires `SQUAD_DECK_ADMIN_PIN` when configured); closes public registration once a Host exists.
+  - Family management panel in `/settings#family-users` (Host / Admin PIN gated): add/remove members, assign `host`/`member` roles, reset passwords (invalidates active sessions), map users 1-to-1 to synced `SteamID64` accounts, and designate the **Family Head (`isPrimary`)**.
+  - Host logins seamlessly unlock all server management routes (`/servers`, `/api/servers/*`, `/api/app-settings`); any logged-in family user can wake sleeping servers.
+- **Account Ownership & Profile View (`/profile`)**:
+  - New `/profile` page displaying logged-in identity, **Family Head** Crown badge, all synced Steam family accounts with mapped users and owned game counts, and a searchable grid of games owned by the selected account.
+  - Added **Who Owns This Game** card on `/games/[appid]` with Steam avatars, mapped user names, Crown/Head badge, and clear Steam Privacy guidance (`Private Game Details` vs Steam Family token).
+  - Added `?owner=<steamId>` filter in `GET /api/games`, owner filter dropdown in Library, and compact owner names + Head crown indicator on library game cards.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { accounts } from "@/db/schema";
+import { accounts, users } from "@/db/schema";
+import { countOwnedGamesForSteamId, requireAdminAuth } from "@/lib/auth";
+import { invalidateLibraryCache } from "@/lib/cache";
 
 const PatchSchema = z.object({
   steamId: z.string().min(5),
-  displayName: z.string().trim().min(1).max(60),
+  displayName: z.string().trim().min(1).max(60).optional(),
+  isPrimary: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -21,13 +24,51 @@ export async function GET() {
         lastSyncedAt: accounts.lastSyncedAt,
       })
       .from(accounts)
-      .orderBy(desc(accounts.lastSyncedAt))
       .all();
+
+    const mappedUsers = db
+      .select({
+        id: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        role: users.role,
+        steamId: users.steamId,
+      })
+      .from(users)
+      .all();
+
+    const userBySteam = new Map(
+      mappedUsers.filter((u) => u.steamId).map((u) => [u.steamId!, u])
+    );
+
+    const enriched = rows
+      .map((r) => {
+        const mapped = userBySteam.get(r.steamId);
+        return {
+          ...r,
+          isPrimary: Boolean(r.isPrimary),
+          gameCount: countOwnedGamesForSteamId(r.steamId),
+          mappedUser: mapped
+            ? {
+                id: mapped.id,
+                username: mapped.username,
+                displayName: mapped.displayName,
+                role: mapped.role === "host" ? "host" : "member",
+              }
+            : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.isPrimary) - Number(a.isPrimary) ||
+          b.gameCount - a.gameCount ||
+          a.displayName.localeCompare(b.displayName)
+      );
 
     return NextResponse.json({
       ok: true,
       hasEnvApiKey: Boolean(process.env.STEAM_WEB_API_KEY),
-      accounts: rows,
+      accounts: enriched,
     });
   } catch (err) {
     return NextResponse.json(
@@ -44,14 +85,46 @@ export async function PATCH(req: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid name or SteamID64" }, { status: 400 });
     }
-    db.update(accounts)
-      .set({ displayName: parsed.data.displayName })
+
+    if (parsed.data.isPrimary !== undefined) {
+      const authError = requireAdminAuth(req);
+      if (authError) return authError;
+    }
+
+    const exists = db
+      .select({ steamId: accounts.steamId })
+      .from(accounts)
       .where(eq(accounts.steamId, parsed.data.steamId))
-      .run();
+      .get();
+    if (!exists) {
+      return NextResponse.json({ error: "Steam account not found" }, { status: 404 });
+    }
+
+    if (parsed.data.displayName) {
+      db.update(accounts)
+        .set({ displayName: parsed.data.displayName })
+        .where(eq(accounts.steamId, parsed.data.steamId))
+        .run();
+    }
+
+    if (parsed.data.isPrimary === true) {
+      db.update(accounts).set({ isPrimary: 0 }).run();
+      db.update(accounts)
+        .set({ isPrimary: 1 })
+        .where(eq(accounts.steamId, parsed.data.steamId))
+        .run();
+    } else if (parsed.data.isPrimary === false) {
+      db.update(accounts)
+        .set({ isPrimary: 0 })
+        .where(eq(accounts.steamId, parsed.data.steamId))
+        .run();
+    }
+
+    invalidateLibraryCache();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update account name" },
+      { error: err instanceof Error ? err.message : "Failed to update account" },
       { status: 500 }
     );
   }
@@ -85,7 +158,14 @@ export async function POST(req: Request) {
       );
     }
     const data = (await res.json()) as {
-      response?: { players?: Array<{ steamid: string; personaname?: string; avatarmedium?: string }> };
+      response?: {
+        players?: Array<{
+          steamid: string;
+          personaname?: string;
+          avatarmedium?: string;
+          communityvisibilitystate?: number;
+        }>;
+      };
     };
     const players = data.response?.players || [];
     let updated = 0;
@@ -98,6 +178,7 @@ export async function POST(req: Request) {
       updated += 1;
     }
 
+    invalidateLibraryCache();
     return NextResponse.json({ ok: true, updated });
   } catch (err) {
     return NextResponse.json(
