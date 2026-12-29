@@ -388,8 +388,8 @@ export default function SettingsPage() {
 
         {/* Synced SteamID64 Accounts */}
         {syncedAccounts.length > 0 ? (
-          <div className="bento-card rounded-3xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="bento-card overflow-hidden rounded-3xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white">
                 <Users className="h-4 w-4 text-emerald-500" />
                 <span>
@@ -398,7 +398,7 @@ export default function SettingsPage() {
                     : `Synced SteamID64 Accounts (${syncedAccounts.length})`}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={fetchingNames}

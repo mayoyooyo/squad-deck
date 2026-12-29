@@ -23,6 +23,69 @@ interface DealsCacheEntry {
 let DEALS_CACHE: DealsCacheEntry | null = null;
 const DEALS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (refresh once daily)
 
+
+async function enrichDiscoverTags(items: DiscoverCandidate[]): Promise<void> {
+  // Enrich up to 40 top deals in polite small chunks so discover_cache gets real SteamSpy genre tags
+  const targets = items.slice(0, 40);
+  const now = Date.now();
+  for (const item of targets) {
+    try {
+      const r = await fetch(
+        `https://steamspy.com/api.php?request=appdetails&appid=${item.appid}`,
+        { signal: AbortSignal.timeout(6000) }
+      );
+      if (!r.ok) continue;
+      const d = (await r.json()) as {
+        tags?: Record<string, number> | unknown[];
+        positive?: number;
+        negative?: number;
+      };
+      const tagEntries =
+        d.tags && !Array.isArray(d.tags) && typeof d.tags === "object"
+          ? Object.entries(d.tags)
+              .filter(([, v]) => typeof v === "number" && v > 0)
+              .sort((a, b) => Number(b[1]) - Number(a[1]))
+              .slice(0, 6)
+              .map(([k]) => k)
+          : [];
+      const pos = Number(d.positive || 0);
+      const neg = Number(d.negative || 0);
+      const reviewPct = pos + neg > 0 ? Math.round((pos / (pos + neg)) * 1000) / 10 : item.reviewPct;
+      if (tagEntries.length > 0) {
+        item.tags = tagEntries;
+        item.reviewPct = reviewPct;
+        db.insert(discoverCache)
+          .values({
+            appid: item.appid,
+            name: item.name,
+            headerImage: item.headerImage,
+            remotePlayTogether: item.remotePlayTogether ? 1 : 0,
+            onlineCoop: item.onlineCoop ? 1 : 0,
+            reviewPct: reviewPct,
+            priceThb: item.priceThb,
+            discountPct: item.discountPct,
+            tagsJson: JSON.stringify(tagEntries),
+            fetchedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: discoverCache.appid,
+            set: {
+              tagsJson: JSON.stringify(tagEntries),
+              reviewPct: reviewPct,
+              priceThb: item.priceThb,
+              discountPct: item.discountPct,
+              fetchedAt: now,
+            },
+          })
+          .run();
+      }
+      await new Promise((res) => setTimeout(res, 180));
+    } catch {
+      // ignore individual SteamSpy errors
+    }
+  }
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -201,7 +264,10 @@ export async function GET(req: Request) {
       }
 
       if (freshMap.size > 0) {
-        DEALS_CACHE = { items: Array.from(freshMap.values()), fetchedAt: Date.now() };
+        const list = Array.from(freshMap.values());
+        DEALS_CACHE = { items: list, fetchedAt: Date.now() };
+        // Kick off polite background SteamSpy tag enrichment once every 24h
+        void enrichDiscoverTags(list);
       }
       liveDeals = Array.from(freshMap.values());
     }
