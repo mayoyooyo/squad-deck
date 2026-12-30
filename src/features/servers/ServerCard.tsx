@@ -1,5 +1,7 @@
 "use client";
 
+import { SpringRollNumber } from "@/components/motion/SpringRollNumber";
+
 import React, { useState } from "react";
 import {
   Activity,
@@ -395,7 +397,7 @@ export function ServerCard({
         </span>
         <span className="inline-flex items-center gap-1">
           <Users className="h-3.5 w-3.5" />
-          {srv.playerCount}/{srv.maxPlayers} players
+          <SpringRollNumber value={srv.playerCount} />/<SpringRollNumber value={srv.maxPlayers} /> players
         </span>
         {showAutoSleepCountdown ? (
           <span className="inline-flex h-5 items-center justify-center gap-1 rounded-full bg-amber-500/12 px-2 font-medium leading-none text-amber-700 dark:text-amber-400">
@@ -421,7 +423,7 @@ export function ServerCard({
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-medium text-[#0f1115] dark:text-[#f0f2f5]">
             <span className="inline-flex items-center gap-1.5">
               <Activity className="h-3.5 w-3.5 text-emerald-500" />
-              CPU {liveStats.cpuPct.toFixed(1).replace(/\.0$/, "")}%
+              CPU <SpringRollNumber value={liveStats.cpuPct.toFixed(1).replace(/\.0$/, "")} />%
             </span>
             <span>
               RAM {(memUsageMb / 1024).toFixed(2)} / {(memLimitMb / 1024).toFixed(1)} GB ({memPct}%)

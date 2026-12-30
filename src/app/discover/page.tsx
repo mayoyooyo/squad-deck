@@ -21,6 +21,7 @@ import {
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { GameHeaderImg } from "@/components/ui/GameHeaderImg";
 import { RemotePlayBadge, OnlineCoopBadge } from "@/components/ui/RemotePlayBadge";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
 import { cn, formatPlaytime, formatThb } from "@/lib/utils";
 
 interface DiscoverItem {
@@ -279,9 +280,13 @@ export default function DiscoverPage() {
                 <Compass className="h-3.5 w-3.5 shrink-0" />
                 <span>Unowned Steam Recommender · THB Pricing</span>
               </div>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
+              <ColorSwipeHeading
+                as="h1"
+                accent="cobalt"
+                className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl"
+              >
                 Games your squad doesn&apos;t own yet
-              </h1>
+              </ColorSwipeHeading>
               <p className="mt-2 max-w-2xl text-sm text-[#4b5563] dark:text-[#9aa3b2]">
                 Taste-matched from your family library&apos;s top tags with every already-owned
                 AppID excluded, plus live Thailand (THB) sale tracking and a Single-Copy Co-op Advisor.

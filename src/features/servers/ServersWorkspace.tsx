@@ -22,6 +22,9 @@ import {
   X,
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
+import { DecryptedText } from "@/components/motion/DecryptedText";
+import { APP_CONFIG } from "@/lib/config";
 import { cn, isPublicAddress } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
@@ -802,11 +805,15 @@ export function ServersWorkspace() {
           <div className="min-w-0">
             <div className="inline-flex h-6 items-center gap-2 rounded-full border border-[#e2e5ea] bg-white px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
               <Server className="h-3 w-3 shrink-0" />
-              <span className="truncate">Control Plane · v2.4.1</span>
+              <DecryptedText text={`Control Plane · v${APP_CONFIG.APP_VERSION}`} trigger="both" intervalMs={35} className="truncate" />
             </div>
-            <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
+            <ColorSwipeHeading
+              as="h1"
+              accent="amber"
+              className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]"
+            >
               Home Server Deck
-            </h1>
+            </ColorSwipeHeading>
           </div>
 
           {!isLocked ? (

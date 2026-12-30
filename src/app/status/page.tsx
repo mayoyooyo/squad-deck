@@ -19,6 +19,9 @@ import {
   Square,
   Users,
 } from "lucide-react";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
+import { DecryptedText } from "@/components/motion/DecryptedText";
+import { SpringRollNumber } from "@/components/motion/SpringRollNumber";
 import { cn, isPublicAddress } from "@/lib/utils";
 
 interface ServerStats {
@@ -235,9 +238,13 @@ export default function StatusPage() {
                 {loading ? "CHECKING" : `${onlineCount} / ${totalCount} ONLINE`}
               </span>
             </div>
-            <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
+            <ColorSwipeHeading
+              as="h1"
+              accent="gradient"
+              className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl"
+            >
               Game Server Status
-            </h1>
+            </ColorSwipeHeading>
             <p className="mt-1.5 text-sm text-[#4b5563] dark:text-[#9aa3b2]">
               Live telemetry, direct join codes, and auto-sleep status for self-hosted servers.
             </p>
@@ -265,7 +272,7 @@ export default function StatusPage() {
                 Active Servers
               </div>
               <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                {loading ? "—" : `${onlineCount} / ${totalCount}`}
+                {loading ? "—" : <span className="inline-flex items-baseline gap-1"><SpringRollNumber value={onlineCount} /><span className="text-[#6b7280]">/</span><SpringRollNumber value={totalCount} /></span>}
               </div>
             </div>
           </div>
@@ -279,7 +286,7 @@ export default function StatusPage() {
                 Players Online
               </div>
               <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                {loading ? "—" : totalPlayers}
+                {loading ? "—" : <SpringRollNumber value={totalPlayers} />}
               </div>
             </div>
           </div>
@@ -293,7 +300,7 @@ export default function StatusPage() {
                 Auto-Sleep Policy
               </div>
               <div className="truncate font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                {autoSleepMin}m Idle
+                <><SpringRollNumber value={autoSleepMin} />m Idle</>
               </div>
             </div>
           </div>
@@ -441,7 +448,7 @@ export default function StatusPage() {
                         </div>
                         {s.gameId ? (
                           <div className="mt-0.5 truncate font-mono text-base font-semibold tracking-wide text-[#0f1115] dark:text-[#f0f2f5]">
-                            {s.gameId}
+                            <DecryptedText text={s.gameId} trigger="both" intervalMs={35} />
                           </div>
                         ) : (
                           <div className="mt-0.5 truncate font-mono text-xs text-[#6b7280] dark:text-[#9aa3b2]">

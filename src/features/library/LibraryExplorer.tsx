@@ -23,6 +23,9 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
+import { DecryptedText } from "@/components/motion/DecryptedText";
+import { SpringRollNumber } from "@/components/motion/SpringRollNumber";
 import { cn } from "@/lib/utils";
 import { LibraryCard } from "./LibraryCard";
 import { LibraryTable } from "./LibraryTable";
@@ -402,9 +405,13 @@ export function LibraryExplorer() {
                 ) : null}
               </div>
 
-              <h1 className="mt-4 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl lg:text-[42px] lg:leading-[1.1]">
+              <ColorSwipeHeading
+                as="h1"
+                accent="cobalt"
+                className="mt-4 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl lg:text-[42px] lg:leading-[1.1]"
+              >
                 Pick tonight&apos;s co-op game in seconds.
-              </h1>
+              </ColorSwipeHeading>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2] sm:text-[15px]">
                 Unify owned and Steam Family shared titles, filter 1-copy Remote Play Together
@@ -467,7 +474,7 @@ export function LibraryExplorer() {
                     Family Library
                   </div>
                   <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {canBrowseLibrary ? stats.totalLibrary : "—"}
+                    {canBrowseLibrary ? <SpringRollNumber value={stats.totalLibrary} formatNumber /> : "—"}
                   </div>
                   <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     {canBrowseLibrary
@@ -484,7 +491,7 @@ export function LibraryExplorer() {
                     <span className="truncate">Remote Play</span>
                   </div>
                   <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {canBrowseLibrary ? stats.remotePlayCount : "—"}
+                    {canBrowseLibrary ? <SpringRollNumber value={stats.remotePlayCount} formatNumber /> : "—"}
                   </div>
                   <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     1 copy plays all night
@@ -501,7 +508,7 @@ export function LibraryExplorer() {
                         {canBrowseLibrary ? (
                           <>
                             <span className="font-medium text-[#0f1115] dark:text-[#f0f2f5]">
-                              {stats.onlineCoopCount} Online Co-op
+                              <SpringRollNumber value={stats.onlineCoopCount} formatNumber /> Online Co-op
                             </span>{" "}
                             ·{" "}
                             <button
@@ -509,7 +516,7 @@ export function LibraryExplorer() {
                               onClick={() => setHostableOnly((v) => !v)}
                               className="font-medium text-amber-600 underline decoration-amber-500/40 underline-offset-2 hover:decoration-amber-500 dark:text-amber-400"
                             >
-                              {stats.hostableCount ?? 0} Self-Hostable
+                              <SpringRollNumber value={stats.hostableCount ?? 0} /> Self-Hostable
                             </button>
                           </>
                         ) : isPending ? (
@@ -521,10 +528,10 @@ export function LibraryExplorer() {
                     </div>
                     {user?.familyRole === "head" ? (
                       <Link
-                        href="/settings"
+                        href="/profile"
                         className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                       >
-                        Settings
+                        <DecryptedText text="Manage Family" trigger="hover" intervalMs={35} />
                       </Link>
                     ) : user ? (
                       <Link

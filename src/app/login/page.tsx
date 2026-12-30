@@ -16,6 +16,8 @@ import {
 import { motion } from "framer-motion";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { useAuth } from "@/components/AuthProvider";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
+import { DecryptedText } from "@/components/motion/DecryptedText";
 import { APP_CONFIG } from "@/lib/config";
 
 const FEATURES = [
@@ -164,9 +166,13 @@ function LoginContent() {
         </div>
 
         <div className="relative z-10 my-auto max-w-md py-12">
-          <h1 className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#0f1115] xl:text-[42px] dark:text-[#f0f2f5]">
+          <ColorSwipeHeading
+            as="h1"
+            accent="gradient"
+            className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#0f1115] xl:text-[42px] dark:text-[#f0f2f5]"
+          >
             Your squad&apos;s library and servers, in one place.
-          </h1>
+          </ColorSwipeHeading>
           <p className="mt-4 text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
             Sign in with Steam in one click. No passwords to manage.
           </p>
@@ -252,7 +258,7 @@ function LoginContent() {
             <div className="my-5 flex items-center gap-3">
               <div className="h-px flex-1 bg-[#e2e5ea] dark:bg-[#252a34]" />
               <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-[#6b7280]">
-                OR
+                <DecryptedText text="GUEST VIEW" trigger="both" intervalMs={35} />
               </span>
               <div className="h-px flex-1 bg-[#e2e5ea] dark:bg-[#252a34]" />
             </div>

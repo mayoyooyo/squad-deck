@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
 import { cn } from "@/lib/utils";
 
 interface FreeGameItem {
@@ -134,9 +135,13 @@ export default function FreeGamesPage() {
                 <Gift className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                 <span>Auto-Fetched Giveaways · Epic &amp; CheapShark</span>
               </div>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl">
+              <ColorSwipeHeading
+                as="h1"
+                accent="amber"
+                className="mt-3 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl"
+              >
                 Free Games Radar
-              </h1>
+              </ColorSwipeHeading>
               <p className="mt-1.5 text-sm text-[#4b5563] dark:text-[#9aa3b2]">
                 Weekly 100%-off games from Epic Games Store, Steam, and GOG.
                 Track who in the squad already claimed each giveaway.
