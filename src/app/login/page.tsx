@@ -58,7 +58,11 @@ function LoginContent() {
   const [guestInput, setGuestInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(
-    errorParam === "cancelled" ? "Steam sign-in was cancelled." : null
+    errorParam === "cancelled"
+      ? "Steam sign-in was cancelled."
+      : errorParam === "callback_failed"
+        ? "Steam sign-in failed while saving your account. Please try again."
+        : null
   );
 
   const handleGuestSubmit = async (e: React.FormEvent) => {

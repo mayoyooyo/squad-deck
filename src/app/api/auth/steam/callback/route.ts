@@ -72,196 +72,225 @@ export async function GET(req: Request) {
   const now = Date.now();
   const summary = await fetchSteamPlayerSummary(steamId);
 
-  const existingUser = db
-    .select()
-    .from(users)
-    .where(eq(users.steamId, steamId))
-    .get();
-
-  const existingAcc = db
-    .select()
-    .from(accounts)
-    .where(eq(accounts.steamId, steamId))
-    .get();
-
-  const displayName =
-    summary?.displayName ||
-    existingAcc?.displayName ||
-    existingUser?.displayName ||
-    `Steam ${steamId.slice(-6)}`;
-  const avatarUrl = summary?.avatarUrl ?? existingAcc?.avatarUrl ?? null;
-  const visibilityState =
-    summary?.visibilityState ?? existingAcc?.visibilityState ?? null;
-
   let userId: string;
   let assignedFamilyId: string | null = null;
   let isHostAccount = false;
 
-  if (existingUser) {
-    userId = existingUser.id;
-    const membership = db
-      .select()
-      .from(familyMembers)
-      .where(eq(familyMembers.userId, userId))
-      .get();
-
-    if (membership) {
-      assignedFamilyId = membership.familyId;
-      isHostAccount = membership.role === "head";
-    } else if (existingAcc?.familyGroupId) {
-      // Host pre-added this SteamID while user was pending
-      const fam = db
-        .select({ id: families.id })
-        .from(families)
-        .where(eq(families.id, existingAcc.familyGroupId))
+  try {
+    const result = db.transaction((tx) => {
+      const existingUser = tx
+        .select()
+        .from(users)
+        .where(eq(users.steamId, steamId))
         .get();
-      if (fam) {
-        assignedFamilyId = fam.id;
-        db.insert(familyMembers)
-          .values({
-            familyId: fam.id,
-            userId,
-            role: "member",
-            joinedAt: now,
+
+      const existingAcc = tx
+        .select()
+        .from(accounts)
+        .where(eq(accounts.steamId, steamId))
+        .get();
+
+      const displayName =
+        summary?.displayName ||
+        existingAcc?.displayName ||
+        existingUser?.displayName ||
+        `Steam ${steamId.slice(-6)}`;
+      const avatarUrl = summary?.avatarUrl ?? existingAcc?.avatarUrl ?? null;
+      const visibilityState =
+        summary?.visibilityState ?? existingAcc?.visibilityState ?? null;
+
+      // Ensure accounts row exists BEFORE inserting/updating users (users.steam_id FK references accounts.steam_id)
+      if (existingAcc) {
+        tx.update(accounts)
+          .set({
+            displayName,
+            avatarUrl,
+            isVerified: 1,
+            visibilityState,
           })
-          .onConflictDoNothing()
+          .where(eq(accounts.steamId, steamId))
+          .run();
+      } else {
+        tx.insert(accounts)
+          .values({
+            steamId,
+            displayName,
+            avatarUrl,
+            isPrimary: 0,
+            familyGroupId: null,
+            linkedUserId: null,
+            isVerified: 1,
+            visibilityState,
+            lastSyncedAt: null,
+          })
           .run();
       }
-    }
 
-    db.update(users)
-      .set({
-        displayName,
-        familyGroupId: assignedFamilyId,
-        role: isHostAccount ? "host" : "member",
-        updatedAt: now,
-      })
-      .where(eq(users.id, userId))
-      .run();
-  } else if (!hasHost()) {
-    // First person ever to Sign in with Steam becomes the Host!
-    userId = randomUUID();
-    assignedFamilyId = randomUUID();
-    isHostAccount = true;
-    const inviteCode = generateUniqueInviteCode();
+      let txUserId: string;
+      let txFamilyId: string | null = null;
+      let txIsHost = false;
 
-    db.insert(families)
-      .values({
-        id: assignedFamilyId,
-        name: `${displayName}'s Family`,
-        inviteCode,
-        ownerUserId: userId,
-        steamFamilyGroupId: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+      if (existingUser) {
+        txUserId = existingUser.id;
+        const membership = tx
+          .select()
+          .from(familyMembers)
+          .where(eq(familyMembers.userId, txUserId))
+          .get();
 
-    db.insert(users)
-      .values({
-        id: userId,
-        username: `steam_${steamId}`,
-        displayName,
-        passwordHash: "steam-openid-only",
-        role: "host",
-        familyGroupId: assignedFamilyId,
-        steamId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+        if (membership) {
+          txFamilyId = membership.familyId;
+          txIsHost = membership.role === "head";
+        } else if (existingAcc?.familyGroupId) {
+          // Host pre-added this SteamID while user was pending
+          const fam = tx
+            .select({ id: families.id })
+            .from(families)
+            .where(eq(families.id, existingAcc.familyGroupId))
+            .get();
+          if (fam) {
+            txFamilyId = fam.id;
+            tx.insert(familyMembers)
+              .values({
+                familyId: fam.id,
+                userId: txUserId,
+                role: "member",
+                joinedAt: now,
+              })
+              .onConflictDoNothing()
+              .run();
+          }
+        }
 
-    db.insert(familyMembers)
-      .values({
-        familyId: assignedFamilyId,
-        userId,
-        role: "head",
-        joinedAt: now,
-      })
-      .run();
-  } else if (existingAcc?.familyGroupId) {
-    // Host pre-added this SteamID64 to the family -> join automatically as verified Member!
-    const fam = db
-      .select({ id: families.id })
-      .from(families)
-      .where(eq(families.id, existingAcc.familyGroupId))
-      .get();
+        tx.update(users)
+          .set({
+            displayName,
+            familyGroupId: txFamilyId,
+            role: txIsHost ? "host" : "member",
+            updatedAt: now,
+          })
+          .where(eq(users.id, txUserId))
+          .run();
+      } else if (!hasHost()) {
+        // First person ever to Sign in with Steam becomes the Host!
+        txUserId = randomUUID();
+        txFamilyId = randomUUID();
+        txIsHost = true;
+        const inviteCode = generateUniqueInviteCode();
 
-    userId = randomUUID();
-    assignedFamilyId = fam ? fam.id : null;
+        tx.insert(families)
+          .values({
+            id: txFamilyId,
+            name: `${displayName}'s Family`,
+            inviteCode,
+            ownerUserId: txUserId,
+            steamFamilyGroupId: null,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
 
-    db.insert(users)
-      .values({
-        id: userId,
-        username: `steam_${steamId}`,
-        displayName,
-        passwordHash: "steam-openid-only",
-        role: "member",
-        familyGroupId: assignedFamilyId,
-        steamId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+        tx.insert(users)
+          .values({
+            id: txUserId,
+            username: `steam_${steamId}`,
+            displayName,
+            passwordHash: "steam-openid-only",
+            role: "host",
+            familyGroupId: txFamilyId,
+            steamId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
 
-    if (fam) {
-      db.insert(familyMembers)
-        .values({
-          familyId: fam.id,
-          userId,
-          role: "member",
-          joinedAt: now,
+        tx.insert(familyMembers)
+          .values({
+            familyId: txFamilyId,
+            userId: txUserId,
+            role: "head",
+            joinedAt: now,
+          })
+          .run();
+      } else if (existingAcc?.familyGroupId) {
+        // Host pre-added this SteamID64 to the family -> join automatically as verified Member!
+        const fam = tx
+          .select({ id: families.id })
+          .from(families)
+          .where(eq(families.id, existingAcc.familyGroupId))
+          .get();
+
+        txUserId = randomUUID();
+        txFamilyId = fam ? fam.id : null;
+
+        tx.insert(users)
+          .values({
+            id: txUserId,
+            username: `steam_${steamId}`,
+            displayName,
+            passwordHash: "steam-openid-only",
+            role: "member",
+            familyGroupId: txFamilyId,
+            steamId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+
+        if (fam) {
+          tx.insert(familyMembers)
+            .values({
+              familyId: fam.id,
+              userId: txUserId,
+              role: "member",
+              joinedAt: now,
+            })
+            .run();
+        }
+      } else {
+        // Stranger not added to family yet -> create pending account
+        txUserId = randomUUID();
+        txFamilyId = null;
+
+        tx.insert(users)
+          .values({
+            id: txUserId,
+            username: `steam_${steamId}`,
+            displayName,
+            passwordHash: "steam-openid-only",
+            role: "member",
+            familyGroupId: null,
+            steamId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+      }
+
+      tx.update(accounts)
+        .set({
+          linkedUserId: txUserId,
+          familyGroupId: txFamilyId ?? existingAcc?.familyGroupId ?? null,
+          isPrimary: txIsHost ? 1 : (existingAcc?.isPrimary ?? 0),
         })
+        .where(eq(accounts.steamId, steamId))
         .run();
-    }
-  } else {
-    // Stranger not added to family yet -> create pending account
-    userId = randomUUID();
-    assignedFamilyId = null;
 
-    db.insert(users)
-      .values({
-        id: userId,
-        username: `steam_${steamId}`,
-        displayName,
-        passwordHash: "steam-openid-only",
-        role: "member",
-        familyGroupId: null,
-        steamId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-  }
+      return {
+        userId: txUserId,
+        assignedFamilyId: txFamilyId,
+        isHostAccount: txIsHost,
+      };
+    });
 
-  // Upsert accounts row (verified!)
-  if (existingAcc) {
-    db.update(accounts)
-      .set({
-        displayName,
-        avatarUrl,
-        linkedUserId: userId,
-        isVerified: 1,
-        visibilityState,
-        familyGroupId: assignedFamilyId ?? existingAcc.familyGroupId,
-        isPrimary: isHostAccount ? 1 : existingAcc.isPrimary,
-      })
-      .where(eq(accounts.steamId, steamId))
-      .run();
-  } else {
-    db.insert(accounts)
-      .values({
-        steamId,
-        displayName,
-        avatarUrl,
-        isPrimary: isHostAccount ? 1 : 0,
-        familyGroupId: assignedFamilyId,
-        linkedUserId: userId,
-        isVerified: 1,
-        visibilityState,
-        lastSyncedAt: null,
-      })
-      .run();
+    userId = result.userId;
+    assignedFamilyId = result.assignedFamilyId;
+    isHostAccount = result.isHostAccount;
+  } catch (err) {
+    console.error("[steam/callback] failed to persist Steam login:", err);
+    const res = NextResponse.redirect(`${origin}/login?error=callback_failed`, 302);
+    clearStateCookie(res, req, origin);
+    return res;
   }
 
   // Auto-sync Steam games only for Host / Family Members (never pollute library for pending strangers)
