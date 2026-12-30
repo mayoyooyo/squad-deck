@@ -12,6 +12,7 @@ import {
   signGuestSessionToken,
 } from "@/lib/auth";
 import { resolveVanityOrSteamId } from "@/lib/steam/public";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/security";
 
 const GuestSchema = z.object({
   input: z.string().trim().min(1, "Enter a SteamID64 or Steam profile URL").max(200),
@@ -20,6 +21,17 @@ const GuestSchema = z.object({
 export async function POST(req: Request) {
   const csrfError = assertSameOrigin(req);
   if (csrfError) return csrfError;
+
+  const rl = checkRateLimit("guest-auth", getTrustedClientIp(req), {
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
 
   const clientKey = `guest:${getClientKey(req)}`;
   const limit = checkPinRateLimit(clientKey);

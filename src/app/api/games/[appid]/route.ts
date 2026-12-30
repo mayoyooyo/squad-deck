@@ -14,6 +14,7 @@ import {
 import { safeJsonParse } from "@/lib/utils";
 import { getCatalogByAppId } from "@/lib/servers/catalog";
 import { invalidateLibraryCache } from "@/lib/cache";
+import { requireMemberAuth } from "@/lib/auth";
 
 const PatchMetaSchema = z.object({
   status: z
@@ -133,6 +134,9 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ appid: string }> }
 ) {
+  const auth = requireMemberAuth(req);
+  if (auth.error) return auth.error;
+
   const { appid: appidStr } = await context.params;
   const appid = Number(appidStr);
   if (!Number.isFinite(appid) || appid <= 0) {

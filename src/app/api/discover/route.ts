@@ -14,10 +14,10 @@ import {
   type DiscoverCandidate,
 } from "@/lib/steam/recommender";
 import { safeJsonParse } from "@/lib/utils";
+import { checkRateLimit, getTrustedClientIp, singleflight } from "@/lib/security";
 
 const DEALS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const g = globalThis as typeof globalThis & {
-  __squadDeckDiscoverRefreshInFlight?: Promise<DiscoverCandidate[]> | null;
   __squadDeckDiscoverLastRefreshAt?: number;
 };
 
@@ -83,11 +83,7 @@ async function enrichDiscoverTags(items: DiscoverCandidate[]): Promise<void> {
 }
 
 async function fetchAndPersistDiscoverDeals(): Promise<DiscoverCandidate[]> {
-  if (g.__squadDeckDiscoverRefreshInFlight) {
-    return g.__squadDeckDiscoverRefreshInFlight;
-  }
-
-  const task = (async () => {
+  return singleflight("discover-deals-refresh", async () => {
     const freshMap = new Map<number, DiscoverCandidate>();
     const [steamFeatRes, csRatingRes, csSavingsRes, csMetaRes] = await Promise.all([
       fetch("https://store.steampowered.com/api/featuredcategories?cc=TH&l=english", {
@@ -229,17 +225,21 @@ async function fetchAndPersistDiscoverDeals(): Promise<DiscoverCandidate[]> {
     }
 
     return list;
-  })();
-
-  g.__squadDeckDiscoverRefreshInFlight = task;
-  try {
-    return await task;
-  } finally {
-    g.__squadDeckDiscoverRefreshInFlight = null;
-  }
+  });
 }
 
 export async function GET(req: Request) {
+  const rl = checkRateLimit("discover", getTrustedClientIp(req), {
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim();
@@ -326,7 +326,7 @@ export async function GET(req: Request) {
       if (freshDeals.length > 0) {
         newestCachedAt = g.__squadDeckDiscoverLastRefreshAt ?? Date.now();
       }
-    } else if (isCacheExpired && !g.__squadDeckDiscoverRefreshInFlight) {
+    } else if (isCacheExpired) {
       // Return cached SQLite rows immediately; refresh asynchronously in the background.
       void fetchAndPersistDiscoverDeals();
     }
@@ -337,24 +337,30 @@ export async function GET(req: Request) {
     > = [];
     if (q.length >= 2) {
       try {
-        const sr = await fetch(
-          `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
-            q
-          )}&l=english&cc=TH`,
-          {
-            headers: { "User-Agent": "SquadDeck/2.0.0" },
-            signal: AbortSignal.timeout(7000),
+        const sd = await singleflight(
+          `discover-search:${q.toLowerCase()}`,
+          async () => {
+            const sr = await fetch(
+              `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
+                q
+              )}&l=english&cc=TH`,
+              {
+                headers: { "User-Agent": "SquadDeck/2.0.0" },
+                signal: AbortSignal.timeout(7000),
+              }
+            );
+            if (!sr.ok) return null;
+            return (await sr.json()) as {
+              items?: Array<{
+                id: number;
+                name: string;
+                tiny_image?: string;
+                price?: { final?: number; discount_percent?: number };
+              }>;
+            };
           }
         );
-        if (sr.ok) {
-          const sd = (await sr.json()) as {
-            items?: Array<{
-              id: number;
-              name: string;
-              tiny_image?: string;
-              price?: { final?: number; discount_percent?: number };
-            }>;
-          };
+        if (sd) {
           liveSearchResults = (sd.items || [])
             .filter((item) => !ownedAppIds.has(item.id))
             .map((item) => ({

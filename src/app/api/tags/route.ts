@@ -28,14 +28,17 @@ export async function GET(req: Request) {
           Number(b.totalVotes) - Number(a.totalVotes)
       );
 
-    return NextResponse.json({
-      tags: filtered.map((r) => ({
-        id: r.id,
-        name: r.name,
-        gameCount: Number(r.gameCount),
-        totalVotes: Number(r.totalVotes),
-      })),
-    });
+    return NextResponse.json(
+      {
+        tags: filtered.map((r) => ({
+          id: r.id,
+          name: r.name,
+          gameCount: Number(r.gameCount),
+          totalVotes: Number(r.totalVotes),
+        })),
+      },
+      { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=120" } }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to fetch tags" },

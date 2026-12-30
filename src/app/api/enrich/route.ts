@@ -6,6 +6,8 @@ import { fetchStoreAppDetails } from "@/lib/steam/appdetails";
 import { fetchSteamSpyAppDetails } from "@/lib/steam/steamspy";
 import { getEnrichProgress, upsertGameTags } from "@/lib/steam/sync-service";
 import { invalidateLibraryCache } from "@/lib/cache";
+import { requireHostAuth } from "@/lib/auth";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/security";
 
 export async function GET() {
   return NextResponse.json({
@@ -14,6 +16,20 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = requireHostAuth(req);
+  if (auth.error) return auth.error;
+
+  const rl = checkRateLimit("enrich", getTrustedClientIp(req), {
+    limit: 15,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
     const body = (await req.json().catch(() => ({}))) as { batchSize?: number };
     const batchSize = Math.min(10, Math.max(1, Number(body.batchSize ?? 5)));

@@ -362,6 +362,17 @@ const MIGRATIONS: MigrationStep[] = [
       `);
     },
   },
+  {
+    version: "006_perf_indexes",
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE INDEX IF NOT EXISTS idx_games_last_played ON games(last_played_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_games_acquired_at ON games(acquired_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_night_history_appid_played ON night_history(appid, played_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON family_members(user_id);
+      `);
+    },
+  },
 ];
 
 function runMigrations(sqlite: Database, dbPath: string): void {
@@ -417,6 +428,9 @@ function getDbInstance(): BunSQLiteDatabase<typeof schema> {
     sqlite.exec("PRAGMA synchronous = NORMAL;");
     sqlite.exec("PRAGMA cache_size = -16000;");
     sqlite.exec("PRAGMA temp_store = MEMORY;");
+    sqlite.exec("PRAGMA mmap_size = 67108864;");
+    sqlite.exec("PRAGMA wal_autocheckpoint = 1000;");
+    sqlite.exec("PRAGMA journal_size_limit = 67108864;");
     sqlite.exec("PRAGMA foreign_keys = ON;");
     runMigrations(sqlite, dbPath);
     globalThis.__squadDeckSqlite = sqlite;

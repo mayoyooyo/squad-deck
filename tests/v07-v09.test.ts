@@ -24,7 +24,10 @@ g.__squadDeckSqlite = undefined;
 g.__squadDeckDrizzle = undefined;
 
 const { db, getSqlite } = await import("../src/db");
-const { games, nightHistory } = await import("../src/db/schema");
+const { accounts, families, familyMembers, nightHistory, users } = await import(
+  "../src/db/schema"
+);
+const { createUserSession, USER_COOKIE_NAME } = await import("../src/lib/auth");
 const { invalidateLibraryCache } = await import("../src/lib/cache");
 const { POST: unlockAdmin } = await import("../src/app/api/auth/admin/route");
 const { GET: getSettings, PATCH: patchSettings } = await import(
@@ -109,14 +112,14 @@ describe("v0.7.0 → v0.9.0 Settings, Workshop, Export/Import, Migrations & Scal
         method: "PATCH",
         headers: { "Content-Type": "application/json", cookie },
         body: JSON.stringify({
-          defaultTailscaleIp: "100.77.88.99",
+          defaultPublicAddr: "203.0.113.10",
           defaultIdleTimeoutMinutes: 20,
         }),
       })
     );
     expect(patchRes.status).toBe(200);
-    const saved = (await patchRes.json()) as { settings: { defaultTailscaleIp: string; defaultIdleTimeoutMinutes: number } };
-    expect(saved.settings.defaultTailscaleIp).toBe("100.77.88.99");
+    const saved = (await patchRes.json()) as { settings: { defaultPublicAddr: string; defaultIdleTimeoutMinutes: number } };
+    expect(saved.settings.defaultPublicAddr).toBe("203.0.113.10");
     expect(saved.settings.defaultIdleTimeoutMinutes).toBe(20);
 
     // Mod Preset CRUD
@@ -152,7 +155,7 @@ describe("v0.7.0 → v0.9.0 Settings, Workshop, Export/Import, Migrations & Scal
       ).status
     ).toBe(200);
 
-    // Create server (uses saved runtime settings defaultTailscaleIp), Export JSON (strips password), Import JSON (allocates next port)
+    // Create server (uses saved runtime settings defaultPublicAddr), Export JSON (strips password), Import JSON (allocates next port)
     const srvRes = await createServer(
       new Request("http://localhost:3000/api/servers", {
         method: "POST",
@@ -204,13 +207,55 @@ describe("v0.7.0 → v0.9.0 Settings, Workshop, Export/Import, Migrations & Scal
 
   test("filters /api/history by appid and handles 1,000-game library quickly", async () => {
     const now = Date.now();
+    const famId = "fam-v09";
+    const userId = "user-v09";
+    const steamId = "76561198000000901";
+    db.insert(accounts)
+      .values({
+        steamId,
+        displayName: "V09 Host",
+        isPrimary: 1,
+        familyGroupId: famId,
+        isVerified: 1,
+      })
+      .run();
+    db.insert(families)
+      .values({
+        id: famId,
+        name: "V09 Bench Squad",
+        inviteCode: "V09BENCH",
+        ownerUserId: userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(users)
+      .values({
+        id: userId,
+        username: "v09-host",
+        displayName: "V09 Host",
+        passwordHash: "unused",
+        role: "host",
+        familyGroupId: famId,
+        steamId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(familyMembers)
+      .values({ familyId: famId, userId, role: "head", joinedAt: now })
+      .run();
+    const { token } = createUserSession(userId, now);
+    const userCookie = `${USER_COOKIE_NAME}=${token}`;
+    const ownerJson = JSON.stringify([steamId]);
+
     getSqlite().exec("BEGIN TRANSACTION;");
     for (let i = 1; i <= 1000; i++) {
       getSqlite()
         .query(
-          "INSERT INTO games (appid, name, source, copy_count, remote_play_together, online_coop, local_coop, playtime_minutes) VALUES (?, ?, 'own', 1, ?, 1, 0, ?)"
+          "INSERT INTO games (appid, name, source, owner_steamids_json, copy_count, remote_play_together, online_coop, local_coop, playtime_minutes) VALUES (?, ?, 'own', ?, 1, ?, 1, 0, ?)"
         )
-        .run(500000 + i, `Benchmark Game ${i}`, i % 3 === 0 ? 1 : 0, i * 2);
+        .run(500000 + i, `Benchmark Game ${i}`, ownerJson, i % 3 === 0 ? 1 : 0, i * 2);
     }
     getSqlite().exec("COMMIT;");
     invalidateLibraryCache();
@@ -230,7 +275,11 @@ describe("v0.7.0 → v0.9.0 Settings, Workshop, Export/Import, Migrations & Scal
 
     const start = performance.now();
     const gRes = (await (
-      await getGames(new Request("http://localhost:3000/api/games?mode=remote_play&limit=48&offset=0"))
+      await getGames(
+        new Request("http://localhost:3000/api/games?mode=remote_play&limit=48&offset=0", {
+          headers: { cookie: userCookie },
+        })
+      )
     ).json()) as { stats: { totalLibrary: number }; games: unknown[] };
     const elapsedMs = performance.now() - start;
     expect(gRes.stats.totalLibrary).toBe(1000);

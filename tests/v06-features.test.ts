@@ -20,6 +20,7 @@ g.__squadDeckSqlite?.close();
 g.__squadDeckSqlite = undefined;
 g.__squadDeckDrizzle = undefined;
 
+const { APP_CONFIG } = await import("../src/lib/config");
 const { GET: getHealth } = await import("../src/app/api/health/route");
 const { POST: unlockAdmin } = await import("../src/app/api/auth/admin/route");
 const { GET: backupDb } = await import("../src/app/api/db/backup/route");
@@ -58,7 +59,7 @@ describe("v0.6.0 Ops, Security, Steam Connect & game-dock Integration", () => {
     expect(assertSameOrigin(cross)?.status).toBe(403);
   });
 
-  test("deep /api/health checks SQLite and reports v0.9.0", async () => {
+  test("deep /api/health checks SQLite and reports APP_CONFIG.APP_VERSION", async () => {
     const res = await getHealth();
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
@@ -68,7 +69,7 @@ describe("v0.6.0 Ops, Security, Steam Connect & game-dock Integration", () => {
       gameDock: string;
     };
     expect(json.ok).toBe(true);
-    expect(json.version).toBe("0.9.0");
+    expect(json.version).toBe(APP_CONFIG.APP_VERSION);
     expect(json.db).toBe("ok");
   });
 
@@ -165,7 +166,7 @@ describe("v0.6.0 Ops, Security, Steam Connect & game-dock Integration", () => {
         probeHost: string;
         hostDataRoot: string;
       };
-      expect(health.version).toBe("0.9.0");
+      expect(health.version).toBe("2.0.0");
       expect(health.probeHost).toBe("host.docker.internal");
       expect(health.hostDataRoot).toBe("/host/srv/squad-deck");
 

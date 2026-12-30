@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireAdminAuth } from "@/lib/auth";
+import {
+  assertAllowedHttpsUrl,
+  checkRateLimit,
+  createBoundedCache,
+  getTrustedClientIp,
+} from "@/lib/security";
 
 const BodySchema = z.object({
   apiKey: z.string().trim().min(8),
@@ -19,7 +26,10 @@ const SORT_MAP: Record<string, string> = {
   newest: "-date_live",
 };
 
-const GAME_ID_CACHE = new Map<string, number>();
+const GAME_ID_CACHE = createBoundedCache<string, number>({
+  maxEntries: 100,
+  ttlMs: 6 * 60 * 60 * 1000,
+});
 
 type ModSide = "server-ready" | "both" | "client-only" | "unknown";
 type VersionMatch = "compatible" | "outdated" | "unknown";
@@ -260,6 +270,20 @@ function analyzeVersion(
 }
 
 export async function POST(req: Request) {
+  const authError = requireAdminAuth(req);
+  if (authError) return authError;
+
+  const rl = checkRateLimit("modio", getTrustedClientIp(req), {
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
     const body = await req.json();
     const parsed = BodySchema.safeParse(body);
@@ -276,13 +300,23 @@ export async function POST(req: Request) {
     const limit = 24;
     const offset = (page - 1) * limit;
     const sortParam = SORT_MAP[parsed.data.sort || "downloads"] || "-downloads_total";
-    const baseUrl = (parsed.data.apiUrl || "https://api.mod.io/v1").replace(/\/+$/, "");
+    const rawBaseUrl = (parsed.data.apiUrl || "https://api.mod.io/v1").replace(/\/+$/, "");
+    let baseUrl: string;
+    try {
+      const checked = assertAllowedHttpsUrl(rawBaseUrl, ["api.mod.io"]);
+      baseUrl = checked.toString().replace(/\/+$/, "");
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Disallowed MODIO_API_URL." },
+        { status: 400 }
+      );
+    }
 
     let gameId = GAME_ID_CACHE.get(baseUrl);
     if (!gameId) {
       const gr = await fetch(
         `${baseUrl}/games?api_key=${encodeURIComponent(apiKey)}&name_id=corekeeper`,
-        { signal: AbortSignal.timeout(8000) }
+        { signal: AbortSignal.timeout(8000), redirect: "error" }
       );
       if (!gr.ok) {
         return NextResponse.json(
@@ -306,7 +340,7 @@ export async function POST(req: Request) {
       `${baseUrl}/games/${gameId}/mods?api_key=${encodeURIComponent(
         apiKey
       )}&_sort=${sortParam}&_limit=${limit}&_offset=${offset}${qParam}`,
-      { signal: AbortSignal.timeout(10000) }
+      { signal: AbortSignal.timeout(8000), redirect: "error" }
     );
     if (!mr.ok) {
       return NextResponse.json(

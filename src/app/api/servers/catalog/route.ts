@@ -62,25 +62,28 @@ export async function GET(req: Request) {
     });
 
     const runtime = getRuntimeSettings();
-    return NextResponse.json({
-      catalog,
-      agentMode: isLiveAgentConfigured() ? "live_agent" : "local_preview",
-      auth: {
-        pinConfigured: isAdminPinConfigured(),
-        authRequired: isAdminAuthRequired(),
-        authenticated: isRequestAdminAuthenticated(req),
+    return NextResponse.json(
+      {
+        catalog,
+        agentMode: isLiveAgentConfigured() ? "live_agent" : "local_preview",
+        auth: {
+          pinConfigured: isAdminPinConfigured(),
+          authRequired: isAdminAuthRequired(),
+          authenticated: isRequestAdminAuthenticated(req),
+        },
+        hostBudget: {
+          hostRamMb: runtime.hostRamMb,
+          hostRamReserveMb: runtime.hostRamReserveMb,
+          usableRamMb: Math.max(0, runtime.hostRamMb - runtime.hostRamReserveMb),
+          allocatedRamMb,
+          runningRamMb,
+        },
+        defaults: {
+          publicAddr: isPublicAddress(runtime.defaultPublicAddr) ? runtime.defaultPublicAddr.trim() : "",
+        },
       },
-      hostBudget: {
-        hostRamMb: runtime.hostRamMb,
-        hostRamReserveMb: runtime.hostRamReserveMb,
-        usableRamMb: Math.max(0, runtime.hostRamMb - runtime.hostRamReserveMb),
-        allocatedRamMb,
-        runningRamMb,
-      },
-      defaults: {
-        publicAddr: isPublicAddress(runtime.defaultPublicAddr) ? runtime.defaultPublicAddr.trim() : "",
-      },
-    });
+      { headers: { "Cache-Control": "private, max-age=60" } }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to load catalog" },

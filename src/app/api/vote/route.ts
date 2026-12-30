@@ -4,7 +4,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { games, hostedServers, userGameMeta, voteBallots, voteSessions } from "@/db/schema";
 import { APP_CONFIG } from "@/lib/config";
-import { generateVoteCode, safeJsonParse, steamHeaderUrl } from "@/lib/utils";
+import { generateVoteCode, isPublicAddress, safeJsonParse, steamHeaderUrl } from "@/lib/utils";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/security";
 
 const CreateRoomSchema = z.object({
   action: z.literal("create"),
@@ -77,7 +78,7 @@ export async function GET(req: Request) {
 
   const serverByApp = new Map<
     number,
-    { id: string; name: string; status: string; hostPort: number; publicAddr: string; lanIp: string }
+    { id: string; name: string; status: string; hostPort: number; publicAddr: string }
   >();
   if (appids.length > 0) {
     for (const s of db
@@ -88,19 +89,18 @@ export async function GET(req: Request) {
         status: hostedServers.status,
         hostPort: hostedServers.hostPort,
         publicAddr: hostedServers.publicAddr,
-        lanIp: hostedServers.lanIp,
       })
       .from(hostedServers)
       .where(inArray(hostedServers.appid, appids))
       .all()) {
       if (s.appid !== null && !serverByApp.has(s.appid)) {
+        const publicAddr = isPublicAddress(s.publicAddr) ? s.publicAddr.trim() : "";
         serverByApp.set(s.appid, {
           id: s.id,
           name: s.name,
           status: s.status,
           hostPort: s.hostPort,
-          publicAddr: s.publicAddr,
-          lanIp: s.lanIp,
+          publicAddr,
         });
       }
     }
@@ -162,7 +162,19 @@ export async function POST(req: Request) {
       );
     }
 
+    const clientIp = getTrustedClientIp(req);
     if (parsed.data.action === "create") {
+      const rl = checkRateLimit("vote-create", clientIp, {
+        limit: 10,
+        windowMs: 60_000,
+      });
+      if (!rl.ok) {
+        return NextResponse.json(
+          { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
+
       pruneExpiredVotes();
       const code = generateVoteCode();
       const now = Date.now();
@@ -177,6 +189,17 @@ export async function POST(req: Request) {
         .run();
 
       return NextResponse.json({ ok: true, code });
+    }
+
+    const rl = checkRateLimit("vote-cast", clientIp, {
+      limit: 60,
+      windowMs: 60_000,
+    });
+    if (!rl.ok) {
+      return NextResponse.json(
+        { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
     }
 
     const code = parsed.data.code.trim().toUpperCase();

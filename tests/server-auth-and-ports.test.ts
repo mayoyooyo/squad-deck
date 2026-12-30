@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   allocateServerPorts,
   generateDockerComposeSnippet,
@@ -225,6 +226,11 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
   });
 
   test("creates Thai-named MC server, rejects duplicate port, allocates 2nd MC cleanly", async () => {
+    // Pick a per-server RAM size where 1 server fits inside usable host RAM,
+    // and 2 running servers exceed it (works regardless of cached APP_CONFIG RAM default).
+    const usableRamMb = Math.max(0, APP_CONFIG.HOST_RAM_MB - APP_CONFIG.HOST_RAM_RESERVE_MB);
+    const guardedRamMb = Math.min(8192, Math.max(1024, Math.floor((usableRamMb * 0.6) / 512) * 512));
+
     const res1 = await createServer(
       new Request("http://localhost:3000/api/servers", {
         method: "POST",
@@ -232,7 +238,7 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
         body: JSON.stringify({
           catalogId: "minecraft",
           name: "เซิร์ฟเพื่อน",
-          ramLimitMb: 8192,
+          ramLimitMb: guardedRamMb,
           cpuLimit: 2,
           password: "secret: #1",
         }),
@@ -272,7 +278,7 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
         body: JSON.stringify({
           catalogId: "minecraft",
           name: "Second MC",
-          ramLimitMb: 8192,
+          ramLimitMb: guardedRamMb,
           cpuLimit: 2,
         }),
       })
@@ -310,7 +316,7 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
     );
     expect(patchRes.status).toBe(200);
 
-    // Start both 8 GB servers against default 16 GB host (14 GB usable) -> 2nd returns 409 Host RAM Guard!
+    // Start both guarded-size servers -> 1st fits, 2nd returns 409 Host RAM Guard!
     const start1 = await runAction(
       new Request(`http://localhost:3000/api/servers/${firstServerId}/action`, {
         method: "POST",
@@ -340,7 +346,7 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
     );
     expect(logsRes.status).toBe(200);
 
-    // Delete works cleanly
+    // Delete second server and stop first server so the rich autoStart server fits in host RAM
     const delRes = await runAction(
       new Request(`http://localhost:3000/api/servers/${created2.id}/action`, {
         method: "POST",
@@ -350,6 +356,16 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
       { params: Promise.resolve({ id: created2.id }) }
     );
     expect(delRes.status).toBe(200);
+
+    const stop1 = await runAction(
+      new Request(`http://localhost:3000/api/servers/${firstServerId}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: cookieHeader },
+        body: JSON.stringify({ action: "stop" }),
+      }),
+      { params: Promise.resolve({ id: firstServerId }) }
+    );
+    expect(stop1.status).toBe(200);
 
     // Rich gameplay config + autoStart + backup + command
     const richRes = await createServer(
@@ -428,7 +444,12 @@ describe("PIN-Gated Server API Flow (Create, Port Conflict, Edit, RAM Guard, Log
     );
     expect(cmdRes.status).toBe(200);
 
-    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
+    const pkgVersion = (
+      JSON.parse(
+        readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../package.json"), "utf8")
+      ) as { version: string }
+    ).version;
+    expect(APP_CONFIG.APP_VERSION).toBe(pkgVersion);
 
     // Lock clears session cookie
     const lockRes = await lockPin();

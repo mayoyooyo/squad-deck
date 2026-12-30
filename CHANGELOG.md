@@ -1,5 +1,54 @@
 # Changelog
 
+## v2.6.0 (2026-12-30)
+
+- **Security Hardening & Privacy Fixes:**
+  - Removed `lanIp` leak from `/api/vote` and `/vote/[code]`; enforced `isPublicAddress()` on `publicAddr`.
+  - Added `src/lib/security.ts` (`createBoundedCache`, `checkRateLimit`, `getTrustedClientIp`, `singleflight`, `assertAllowedHttpsUrl`, `readResponseTextWithLimit`) and `requireMemberAuth` / `requireSessionOrGuest` in `src/lib/auth.ts` with `assertSameOrigin` CSRF checks on cookie-auth mutations and a once-only production warning when `SQUAD_DECK_SESSION_SECRET` is unset.
+  - Hardened `next.config.ts`: stripped `'unsafe-eval'` from production CSP; added `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `X-DNS-Prefetch-Control`, and production-only `Strict-Transport-Security`.
+  - Locked down API routes with auth, rate limits, SSRF allowlisting (`mod.io` `api.mod.io` only, `redirect: "error"`), `singleflight`, response size caps, and `Cache-Control` headers across `modio`, `game-id`, `steam/sync`, `steam/import`, `enrich`, `games/[appid]`, `playtime`, `history`, `wishlist`, `free-games`, `free-games/claim`, `discover`, `vote`, `auth/guest`, `workshop-parse`, `tags`, and `servers/catalog`.
+  - Hardened `services/game-dock/server.ts` (`v2.0.0`): 1 MB streaming JSON body cap (`413`), strict backup path traversal checks (`..`, `/`, `\`, `\0`, `resolve()` containment), and `\r`/`\n`/`\0` env/config/RCON injection rejection (`400`).
+  - Added security env checks to `scripts/deploy-check.sh` (`SQUAD_DECK_SESSION_SECRET` >= 32 chars, non-empty/non-`123456` Admin PIN, `GAME_DOCK_AGENT_TOKEN` when `GAME_DOCK_AGENT_URL` is set).
+- **Performance & Database Tuning:**
+  - Added SQLite `PRAGMA mmap_size = 67108864`, `wal_autocheckpoint = 1000`, `journal_size_limit = 67108864`, and migration `006_perf_indexes` (`idx_games_last_played`, `idx_games_acquired_at`, `idx_night_history_appid_played`, `idx_family_members_user_id`).
+  - Synced `getAgentHealth()` with `getRuntimeSettings()` (fixing Host RAM Guard drift) and coalesced concurrent `getOverviewFromAgent()` requests.
+  - Dynamically imported `ServerFormModal` and `ServerModals` via `next/dynamic(..., { ssr: false })` (`-14 kB` `/servers` First Load JS: `200 kB` → `186 kB`) and added `decoding="async"` / `priority` support to `GameHeaderImg`.
+- **Bug Fixes, Cleanup & UI Polish:**
+  - Fixed `ServerFormModal` Step 2 → Step 3 premature submit (added distinct React `key`s on wizard footer buttons) and stripped duplicate `:latest:latest` image tag in modal subtitle.
+  - Wired `SpringModal` portal (`document.body`) into server modals; removed dead `HeroThreeCanvas`, `lib/i18n.tsx` (`I18nProvider`), and unused `gsap` dependency.
+  - Updated unit test suite (including `tests/security-perf.test.ts` — 55/55 passing), rewrote Playwright E2E suite for `v2.6.0`, and aligned `README.md`, `USER_GUIDE.md`, `DEPLOY_DEBIAN.md`, and SVG banners.
+- Bumped `APP_VERSION` and `package.json` to **`2.6.0`** (`services/game-dock/package.json` aligned to **`2.0.0`**).
+
+## v2.5.1 (2026-12-30)
+
+- **UI Alignment & Shimmer Loading States:**
+  - Aligned Tag Finder baselines in `TagFinderBar.tsx` and added `.shimmer` loading skeletons for Tag Finder and `/vote/[code]` (`570d767`).
+  - Added `.shimmer` loading states for KPI stats on `/` and `/status`, and removed the `Manage Family` hover scramble (`8eaf883`).
+- **Motion & Copy Refinements:**
+  - Animated every `SpringRollNumber` digit independently with explicit `em` height and double `requestAnimationFrame` strips, and updated hero taglines (`112784f`, `0d958d3`).
+- **Modal Stacking Fix (`d6e6b4c`, post-tag):**
+  - Removed the permanent `transform` on `.route-enter` (`transform: none` + `backwards` fill mode) and portaled `SpringModal` to `document.body` so modals always render above transformed route containers.
+- Bumped `APP_VERSION` and `package.json` to **`2.5.1`**.
+
+## v2.5.0 (2026-12-30)
+
+- **Floating Navbar & Motion Primitives:**
+  - Redesigned `Navbar.tsx` as a floating pill navbar and added `SpringRollNumber`, `DecryptedText`, and `ColorSwipeHeading` motion primitives across `/`, `/discover`, `/free`, `/login`, `/status`, and `/servers` (`96c05ba`).
+- **Removed `/settings` Page:**
+  - Deleted `src/app/settings/page.tsx` and `src/app/settings/loading.tsx`; runtime defaults remain headless via `.env`, SQLite `app_settings`, and the Admin PIN-gated `/api/app-settings` endpoint (`96c05ba`).
+- **UI & Auth Fixes:**
+  - Normalized badge/pill vertical alignment and Navbar Thai text line-height (`84287cb`).
+  - Upserted `accounts` before `users` inside the Steam OpenID 2.0 callback transaction to satisfy foreign key constraints on first login (`311dfc6`).
+- Bumped `APP_VERSION` and `package.json` to **`2.5.0`**.
+
+## v2.4.1 (2026-12-29)
+
+- **Typography & Visual Polish:**
+  - Restored self-hosted variable **Space Grotesk** and **Plus Jakarta Sans** `.woff2` fonts, added colorful telemetry bars, and smoothed GPU tab sliding across `Navbar`, `/discover`, `/status`, and `/servers` (`fb9cbb8`).
+  - Switched page wrappers to `min-h-[calc(100dvh-4rem)]` so the navbar no longer adds extra scroll (`6598081`).
+  - Aligned `README.md`, light/dark SVG banners, logos, and app icon with the Cobalt/Amber theme (`c90ca05`, `2026-12-30`).
+- Bumped `APP_VERSION` and `package.json` to **`2.4.1`**.
+
 ## v2.4.0 (2026-12-30)
 
 - **Steam Cobalt & Crisp Amber Accent System:**

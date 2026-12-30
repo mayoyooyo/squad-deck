@@ -9,6 +9,8 @@ import { NextResponse } from "next/server";
 import { eq, lt } from "drizzle-orm";
 import { db, getSqlite } from "@/db";
 import { accounts, families, familyMembers, sessions, users } from "@/db/schema";
+import { getLibraryCacheVersion } from "@/lib/cache";
+import { createBoundedCache } from "@/lib/security";
 
 export const ADMIN_COOKIE_NAME = "sd_admin_session";
 export const FRIEND_COOKIE_NAME = "sd_friend_session";
@@ -79,8 +81,23 @@ export function isAdminAuthRequired(): boolean {
   return isAdminPinConfigured() || process.env.NODE_ENV === "production";
 }
 
+const ownedGameCountCache = createBoundedCache<string, number>({
+  maxEntries: 200,
+  ttlMs: 60_000,
+});
+
+const gAuth = globalThis as typeof globalThis & {
+  __squadDeckSessionSecretWarned?: boolean;
+};
+
 function getSigningKey(role: "admin" | "friend" | "guest" = "admin"): string {
   const explicit = (process.env.SQUAD_DECK_SESSION_SECRET || "").trim();
+  if (!explicit && process.env.NODE_ENV === "production" && !gAuth.__squadDeckSessionSecretWarned) {
+    gAuth.__squadDeckSessionSecretWarned = true;
+    console.warn(
+      "[security] SQUAD_DECK_SESSION_SECRET is unset in production. Set a strong random secret (>=32 chars) in .env."
+    );
+  }
   const pin =
     role === "admin"
       ? getConfiguredAdminPin()
@@ -192,12 +209,17 @@ export function hasHost(): boolean {
 
 export function countOwnedGamesForSteamId(steamId: string | null): number {
   if (!steamId) return 0;
+  const cacheKey = `${getLibraryCacheVersion()}:${steamId}`;
+  const cached = ownedGameCountCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   try {
     const pattern = `%"${steamId}"%`;
     const row = getSqlite()
       .query("SELECT COUNT(*) AS cnt FROM games WHERE owner_steamids_json LIKE ?")
       .get(pattern) as { cnt: number } | null;
-    return Number(row?.cnt ?? 0);
+    const count = Number(row?.cnt ?? 0);
+    ownedGameCountCache.set(cacheKey, count);
+    return count;
   } catch {
     return 0;
   }
@@ -516,6 +538,51 @@ export function requireUserAuth(
       error: NextResponse.json(
         { error: "Guest view is read-only. Please sign in with Steam." },
         { status: 403 }
+      ),
+    };
+  }
+  return { user, error: null };
+}
+
+export function requireMemberAuth(
+  req: Request
+): { user: SessionUser; error: null } | { user: null; error: NextResponse } {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    const csrfError = assertSameOrigin(req);
+    if (csrfError) return { user: null, error: csrfError };
+  }
+  const user = getSessionUser(req);
+  if (!user) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Please sign in with Steam first.", authRequired: true },
+        { status: 401 }
+      ),
+    };
+  }
+  if (user.isGuest || user.isPending || (user.role !== "host" && user.role !== "member")) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Active family membership required for this action." },
+        { status: 403 }
+      ),
+    };
+  }
+  return { user, error: null };
+}
+
+export function requireSessionOrGuest(
+  req: Request
+): { user: SessionUser; error: null } | { user: null; error: NextResponse } {
+  const user = getSessionUser(req);
+  if (!user) {
+    return {
+      user: null,
+      error: NextResponse.json(
+        { error: "Please sign in with Steam or use Guest Quick View.", authRequired: true },
+        { status: 401 }
       ),
     };
   }

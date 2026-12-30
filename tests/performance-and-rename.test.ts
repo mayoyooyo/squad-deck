@@ -16,6 +16,9 @@ g.__squadDeckSqlite?.close();
 g.__squadDeckSqlite = undefined;
 g.__squadDeckDrizzle = undefined;
 
+const { db } = await import("../src/db");
+const { accounts, families, familyMembers, users } = await import("../src/db/schema");
+const { createUserSession, USER_COOKIE_NAME } = await import("../src/lib/auth");
 const { seedDemoLibrary, upsertLibraryApps } = await import(
   "../src/lib/steam/sync-service"
 );
@@ -47,6 +50,8 @@ afterAll(() => {
 });
 
 describe("Performance & Squad Deck Rename Checks", () => {
+  let userCookie = "";
+
   test("health endpoint reports Squad Deck branding and version", async () => {
     const res = await getHealth();
     const json = (await res.json()) as { ok: boolean; name: string; version: string };
@@ -118,8 +123,44 @@ describe("Performance & Squad Deck Rename Checks", () => {
   });
 
   test("GET /api/games supports limit/offset pagination and returns metadata", async () => {
+    const now = Date.now();
+    const famId = "fam-perf";
+    const userId = "user-perf";
+    const primarySteamId = "76561198000000001";
+    db.insert(families)
+      .values({
+        id: famId,
+        name: "Perf Squad",
+        inviteCode: "PERFTEST",
+        ownerUserId: userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(users)
+      .values({
+        id: userId,
+        username: "perf-host",
+        displayName: "Perf Host",
+        passwordHash: "unused",
+        role: "host",
+        familyGroupId: famId,
+        steamId: primarySteamId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(familyMembers)
+      .values({ familyId: famId, userId, role: "head", joinedAt: now })
+      .run();
+    db.update(accounts).set({ familyGroupId: famId }).run();
+    const { token } = createUserSession(userId, now);
+    userCookie = `${USER_COOKIE_NAME}=${token}`;
+
     const res1 = await getGames(
-      new Request("http://localhost:3000/api/games?limit=5&offset=0")
+      new Request("http://localhost:3000/api/games?limit=5&offset=0", {
+        headers: { cookie: userCookie },
+      })
     );
     const json1 = (await res1.json()) as {
       games: Array<{ appid: number }>;
@@ -134,7 +175,9 @@ describe("Performance & Squad Deck Rename Checks", () => {
     expect(json1.pagination.total).toBe(json1.stats.filteredCount);
 
     const res2 = await getGames(
-      new Request("http://localhost:3000/api/games?limit=5&offset=5")
+      new Request("http://localhost:3000/api/games?limit=5&offset=5", {
+        headers: { cookie: userCookie },
+      })
     );
     const json2 = (await res2.json()) as {
       games: Array<{ appid: number }>;
@@ -156,7 +199,7 @@ describe("Performance & Squad Deck Rename Checks", () => {
     await postHistory(
       new Request("http://localhost:3000/api/history", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", cookie: userCookie },
         body: JSON.stringify({ appid: 892970, players: ["Alex"], note: "Co-op night" }),
       })
     );
@@ -175,7 +218,7 @@ describe("Performance & Squad Deck Rename Checks", () => {
     await postWishlist(
       new Request("http://localhost:3000/api/wishlist", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", cookie: userCookie },
         body: JSON.stringify({ appid: 105600, reason: "need_extra_copy" }),
       })
     );

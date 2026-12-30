@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 import { MotionShell } from "@/components/motion/MotionShell";
@@ -41,15 +40,13 @@ export default function RootLayout({
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>
-          <I18nProvider>
-            <AuthProvider>
-              <MotionShell>
-                <TopRouteProgress />
-                <Navbar />
-                <main className="relative">{children}</main>
-              </MotionShell>
-            </AuthProvider>
-          </I18nProvider>
+          <AuthProvider>
+            <MotionShell>
+              <TopRouteProgress />
+              <Navbar />
+              <main className="relative">{children}</main>
+            </MotionShell>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

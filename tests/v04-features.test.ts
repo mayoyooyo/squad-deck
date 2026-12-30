@@ -22,7 +22,10 @@ g.__squadDeckSqlite = undefined;
 g.__squadDeckDrizzle = undefined;
 
 const { db } = await import("../src/db");
-const { freeGames } = await import("../src/db/schema");
+const { accounts, families, familyMembers, freeGames, users } = await import(
+  "../src/db/schema"
+);
+const { createUserSession, USER_COOKIE_NAME } = await import("../src/lib/auth");
 const { POST: toggleClaim } = await import("../src/app/api/free-games/claim/route");
 
 afterAll(() => {
@@ -104,13 +107,55 @@ describe("v0.4.0 Catalog, Free Games & Deals", () => {
   });
 
   test("toggles free game claim status cleanly", async () => {
+    const now = Date.now();
+    const famId = "fam-v04";
+    const userId = "user-v04";
+    const steamId = "76561198000000401";
+    db.insert(accounts)
+      .values({
+        steamId,
+        displayName: "Pim",
+        isPrimary: 1,
+        familyGroupId: famId,
+        isVerified: 1,
+      })
+      .run();
+    db.insert(families)
+      .values({
+        id: famId,
+        name: "V04 Squad",
+        inviteCode: "V04TEST1",
+        ownerUserId: userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(users)
+      .values({
+        id: userId,
+        username: "v04-member",
+        displayName: "Pim",
+        passwordHash: "unused",
+        role: "member",
+        familyGroupId: famId,
+        steamId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(familyMembers)
+      .values({ familyId: famId, userId, role: "member", joinedAt: now })
+      .run();
+    const { token } = createUserSession(userId, now);
+    const userCookie = `${USER_COOKIE_NAME}=${token}`;
+
     db.insert(freeGames)
       .values({
         id: "epic:test1",
         title: "Free Test",
         store: "epic",
         url: "https://store.epicgames.com",
-        fetchedAt: Date.now(),
+        fetchedAt: now,
       })
       .run();
 
@@ -118,7 +163,7 @@ describe("v0.4.0 Catalog, Free Games & Deals", () => {
       await toggleClaim(
         new Request("http://localhost:3000/api/free-games/claim", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", cookie: userCookie },
           body: JSON.stringify({ freeGameId: "epic:test1", claimerName: "Pim" }),
         })
       )
@@ -129,7 +174,7 @@ describe("v0.4.0 Catalog, Free Games & Deals", () => {
       await toggleClaim(
         new Request("http://localhost:3000/api/free-games/claim", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", cookie: userCookie },
           body: JSON.stringify({ freeGameId: "epic:test1", claimerName: "Pim" }),
         })
       )

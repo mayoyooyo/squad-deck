@@ -47,10 +47,66 @@ for p in 3080 25565 2456 8211 7777; do
   fi
 done
 
+read_env_val() {
+  local key="$1"
+  local current="${!key:-}"
+  if [ -n "$current" ]; then
+    printf '%s' "$current"
+    return
+  fi
+  if [ -f .env ]; then
+    local line
+    line=$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 || true)
+    line="${line#*=}"
+    line="${line%\"}"
+    line="${line#\"}"
+    line="${line%\'}"
+    line="${line#\'}"
+    printf '%s' "$line"
+  fi
+}
+
+SECURITY_ERRORS=0
 if [ ! -f .env ]; then
   echo "[WARN] .env file not found — copy .env.example to .env before starting!"
 else
   echo "[OK] .env file present"
+
+  SESSION_SECRET="$(read_env_val SQUAD_DECK_SESSION_SECRET)"
+  if [ "${#SESSION_SECRET}" -lt 32 ]; then
+    echo "[FAIL] SQUAD_DECK_SESSION_SECRET must be at least 32 characters (current: ${#SESSION_SECRET})"
+    SECURITY_ERRORS=$((SECURITY_ERRORS + 1))
+  else
+    echo "[OK] SQUAD_DECK_SESSION_SECRET length is ${#SESSION_SECRET}"
+  fi
+
+  ADMIN_PIN_VAL="$(read_env_val SQUAD_DECK_ADMIN_PIN)"
+  if [ -z "$ADMIN_PIN_VAL" ]; then
+    ADMIN_PIN_VAL="$(read_env_val ADMIN_PIN)"
+  fi
+  if [ -z "$ADMIN_PIN_VAL" ]; then
+    echo "[FAIL] SQUAD_DECK_ADMIN_PIN (or ADMIN_PIN) must not be empty"
+    SECURITY_ERRORS=$((SECURITY_ERRORS + 1))
+  elif [ "$ADMIN_PIN_VAL" = "123456" ]; then
+    echo "[FAIL] SQUAD_DECK_ADMIN_PIN (or ADMIN_PIN) must not use the weak default \"123456\""
+    SECURITY_ERRORS=$((SECURITY_ERRORS + 1))
+  else
+    echo "[OK] Admin PIN is configured"
+  fi
+
+  DOCK_URL="$(read_env_val GAME_DOCK_AGENT_URL)"
+  DOCK_TOKEN="$(read_env_val GAME_DOCK_AGENT_TOKEN)"
+  if [ -n "$DOCK_URL" ] && [ -z "$DOCK_TOKEN" ]; then
+    echo "[FAIL] GAME_DOCK_AGENT_TOKEN must be set when GAME_DOCK_AGENT_URL is configured"
+    SECURITY_ERRORS=$((SECURITY_ERRORS + 1))
+  elif [ -n "$DOCK_URL" ]; then
+    echo "[OK] GAME_DOCK_AGENT_TOKEN is set for GAME_DOCK_AGENT_URL"
+  fi
+fi
+
+if [ "$SECURITY_ERRORS" -gt 0 ]; then
+  echo "=== Pre-Flight Check FAILED (${SECURITY_ERRORS} security issue(s)) ==="
+  exit 1
 fi
 
 echo "=== Pre-Flight Check Complete ==="

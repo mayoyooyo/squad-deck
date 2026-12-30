@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const prevDb = process.env.DATABASE_PATH;
 const prevAdminPin = process.env.SQUAD_DECK_ADMIN_PIN;
@@ -30,12 +31,6 @@ const { GET: getStatus } = await import("../src/app/api/status/route");
 const { POST: wakeServer } = await import(
   "../src/app/api/status/[id]/wake/route"
 );
-const { GET: listTemplates, POST: createTemplate } = await import(
-  "../src/app/api/servers/templates/route"
-);
-const { DELETE: deleteTemplate } = await import(
-  "../src/app/api/servers/templates/[id]/route"
-);
 const { POST: restoreBackup } = await import(
   "../src/app/api/servers/[id]/backup/restore/route"
 );
@@ -55,16 +50,20 @@ afterAll(() => {
   }
 });
 
-describe("v0.3.0 Friend Wake, Custom Templates, Join Pack & Restore", () => {
+describe("v0.3.0 Friend Wake, Join Pack & Restore", () => {
   let adminCookie = "";
   let friendCookie = "";
-  let customTplId = "";
   let serverId = "";
 
-  test("version 0.9.0 defaults idle timeout to 15m and poll to 5m", () => {
-    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
+  test("current version defaults idle timeout to 15m and poll to 1m", () => {
+    const pkgVersion = (
+      JSON.parse(
+        readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../package.json"), "utf8")
+      ) as { version: string }
+    ).version;
+    expect(APP_CONFIG.APP_VERSION).toBe(pkgVersion);
     expect(APP_CONFIG.DEFAULT_IDLE_TIMEOUT_MINUTES).toBe(15);
-    expect(APP_CONFIG.AUTO_SLEEP_POLL_INTERVAL_MS).toBe(5 * 60 * 1000);
+    expect(APP_CONFIG.AUTO_SLEEP_POLL_INTERVAL_MS).toBe(60 * 1000);
   });
 
   test("separates Friend Wake PIN from Admin PIN strictly", async () => {
@@ -97,38 +96,13 @@ describe("v0.3.0 Friend Wake, Custom Templates, Join Pack & Restore", () => {
     expect(denied.status).toBe(401);
   });
 
-  test("creates custom Docker template, provisions server with joinPackUrl, friend can wake", async () => {
-    const tplRes = await createTemplate(
-      new Request("http://localhost:3000/api/servers/templates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", cookie: adminCookie },
-        body: JSON.stringify({
-          name: "7 Days to Die",
-          appid: 251570,
-          image: "vinanrra/7dtd-server:latest",
-          defaultPort: 26900,
-          protocol: "udp",
-          recommendedRamMb: 4096,
-          defaultCpu: 2,
-          versionPresets: ["latest", "alpha21"],
-          supportsMods: true,
-        }),
-      })
-    );
-    expect(tplRes.status).toBe(201);
-    const tplData = (await tplRes.json()) as { template: { id: string; isCustom: boolean } };
-    customTplId = tplData.template.id;
-    expect(tplData.template.isCustom).toBe(true);
-
-    const listRes = await (await listTemplates()).json();
-    expect(listRes.templates.length).toBe(1);
-
+  test("provisions server with joinPackUrl, hides password, and friend can wake", async () => {
     const srvRes = await createServer(
       new Request("http://localhost:3000/api/servers", {
         method: "POST",
         headers: { "Content-Type": "application/json", cookie: adminCookie },
         body: JSON.stringify({
-          catalogId: customTplId,
+          catalogId: "7-days-to-die",
           name: "7DTD Squad",
           ramLimitMb: 4096,
           cpuLimit: 2,
@@ -169,7 +143,7 @@ describe("v0.3.0 Friend Wake, Custom Templates, Join Pack & Restore", () => {
     expect(okWake.status).toBe(200);
   });
 
-  test("validates backup restore filename and deletes custom template", async () => {
+  test("validates backup restore filename", async () => {
     const badRestore = await restoreBackup(
       new Request(`http://localhost:3000/api/servers/${serverId}/backup/restore`, {
         method: "POST",
@@ -189,14 +163,5 @@ describe("v0.3.0 Friend Wake, Custom Templates, Join Pack & Restore", () => {
       { params: Promise.resolve({ id: serverId }) }
     );
     expect(okRestore.status).toBe(200);
-
-    const delTpl = await deleteTemplate(
-      new Request(`http://localhost:3000/api/servers/templates/${customTplId}`, {
-        method: "DELETE",
-        headers: { cookie: adminCookie },
-      }),
-      { params: Promise.resolve({ id: customTplId }) }
-    );
-    expect(delTpl.status).toBe(200);
   });
 });

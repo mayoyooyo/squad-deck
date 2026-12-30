@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import {
@@ -28,18 +29,38 @@ import { APP_CONFIG } from "@/lib/config";
 import { cn, isPublicAddress } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
-import { ServerFormModal, type ServerFormValues } from "./ServerFormModal";
-import {
-  BackupsModal,
-  ComposeYamlModal,
-  ConfirmDialogModal,
-  ConsoleModal,
-  DeleteConfirmModal,
-  type BackupModalState,
-  type ComposeModalState,
-  type ConfirmDialogState,
-  type ConsoleModalState,
+import type { ServerFormValues } from "./ServerFormModal";
+import type {
+  BackupModalState,
+  ComposeModalState,
+  ConfirmDialogState,
+  ConsoleModalState,
 } from "./ServerModals";
+
+const ServerFormModal = dynamic(
+  () => import("./ServerFormModal").then((m) => m.ServerFormModal),
+  { ssr: false }
+);
+const DeleteConfirmModal = dynamic(
+  () => import("./ServerModals").then((m) => m.DeleteConfirmModal),
+  { ssr: false }
+);
+const ComposeYamlModal = dynamic(
+  () => import("./ServerModals").then((m) => m.ComposeYamlModal),
+  { ssr: false }
+);
+const ConsoleModal = dynamic(
+  () => import("./ServerModals").then((m) => m.ConsoleModal),
+  { ssr: false }
+);
+const BackupsModal = dynamic(
+  () => import("./ServerModals").then((m) => m.BackupsModal),
+  { ssr: false }
+);
+const ConfirmDialogModal = dynamic(
+  () => import("./ServerModals").then((m) => m.ConfirmDialogModal),
+  { ssr: false }
+);
 import type {
   ActivityEntry,
   AgentHealthInfo,

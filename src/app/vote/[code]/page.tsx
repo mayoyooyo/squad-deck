@@ -34,7 +34,6 @@ interface VoteTallyItem {
     status: string;
     hostPort: number;
     publicAddr?: string;
-    lanIp?: string;
   } | null;
   upvotes: number;
   meh: number;

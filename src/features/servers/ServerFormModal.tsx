@@ -24,6 +24,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { SpringModal } from "@/components/motion/MotionPrimitives";
 import { cn, isPublicAddress } from "@/lib/utils";
 import type { CatalogEntry, HostBudget, HostedServerItem } from "./types";
 
@@ -785,24 +786,20 @@ export function ServerFormModal({
   );
 
   return (
-    <motion.div
+    <SpringModal
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-5"
+      aria-label={
+        isEdit
+          ? `Edit Server — ${editingServer?.name}`
+          : `Create ${currentCatalog.name.split(" (")[0]} Server`
+      }
+      onBackdropClick={onClose}
+      className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-2xl dark:border-[#252a34] dark:bg-[#111318]"
     >
-      <motion.form
+      <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        initial={{ opacity: 0, scale: 0.97, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 8 }}
-        transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        className="flex h-[min(780px,88vh)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-2xl dark:border-[#252a34] dark:bg-[#111318]"
+        className="flex h-full min-h-0 flex-1 flex-col"
       >
         {/* Top Modal Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e2e5ea] px-5 py-4 sm:px-6 dark:border-[#252a34]">
@@ -820,7 +817,7 @@ export function ServerFormModal({
               ) : null}
             </div>
             <p className="mt-0.5 truncate font-mono text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
-              {currentCatalog.image}:{version || "latest"}
+              {`${currentCatalog.image.replace(/:[^/]+$/, "")}:${version || "latest"}`}
             </p>
           </div>
 
@@ -2241,6 +2238,7 @@ export function ServerFormModal({
           <div className="flex items-center gap-2">
             {deployResult?.ok ? (
               <button
+                key="done-dashboard"
                 type="button"
                 onClick={onClose}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
@@ -2250,6 +2248,7 @@ export function ServerFormModal({
               </button>
             ) : isEdit ? (
               <button
+                key="edit-save"
                 type="submit"
                 disabled={submitting || !name.trim()}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
@@ -2263,6 +2262,7 @@ export function ServerFormModal({
               </button>
             ) : step < 3 ? (
               <button
+                key="next-step"
                 type="button"
                 onClick={goToNext}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb]"
@@ -2272,6 +2272,7 @@ export function ServerFormModal({
               </button>
             ) : (
               <button
+                key="deploy-server"
                 type="submit"
                 disabled={deploying || submitting || !name.trim()}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-5 text-xs font-semibold leading-none text-white shadow-sm shadow-blue-500/20 transition hover:bg-[#2563eb] disabled:opacity-50"
@@ -2292,7 +2293,7 @@ export function ServerFormModal({
             )}
           </div>
         </div>
-      </motion.form>
-    </motion.div>
+      </form>
+    </SpringModal>
   );
 }

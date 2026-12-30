@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { discoverCache, games, squadWishlist } from "@/db/schema";
 import { CURATED_DISCOVER_CATALOG } from "@/lib/steam/demo-seed";
 import { steamHeaderUrl } from "@/lib/utils";
+import { requireMemberAuth } from "@/lib/auth";
 
 const UpsertWishlistSchema = z.object({
   appid: z.number().int().positive(),
@@ -69,6 +70,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = requireMemberAuth(req);
+  if (auth.error) return auth.error;
+
   const body = await req.json();
   const parsed = UpsertWishlistSchema.safeParse(body);
   if (!parsed.success) {
@@ -99,6 +103,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const auth = requireMemberAuth(req);
+  if (auth.error) return auth.error;
+
   const { searchParams } = new URL(req.url);
   const appid = Number(searchParams.get("appid"));
   if (!Number.isFinite(appid) || appid <= 0) {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { accounts } from "@/db/schema";
+import { requireHostAuth } from "@/lib/auth";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/security";
 import { LiveSteamFamilyProvider } from "@/lib/steam/family";
 import {
   fetchPublicOwnedGames,
@@ -30,6 +32,20 @@ const SyncRequestSchema = z.discriminatedUnion("mode", [
 ]);
 
 export async function POST(req: Request) {
+  const auth = requireHostAuth(req);
+  if (auth.error) return auth.error;
+
+  const rl = checkRateLimit("steam-sync", getTrustedClientIp(req), {
+    limit: 5,
+    windowMs: 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Rate limit exceeded. Try again in ${rl.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
     const body = await req.json();
     const parsed = SyncRequestSchema.safeParse(body);

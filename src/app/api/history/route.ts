@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { games, nightHistory } from "@/db/schema";
 import { safeJsonParse, steamHeaderUrl } from "@/lib/utils";
+import { requireMemberAuth } from "@/lib/auth";
 
 const LogHistorySchema = z.object({
   appid: z.number().int().positive(),
@@ -54,6 +55,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const auth = requireMemberAuth(req);
+  if (auth.error) return auth.error;
+
   const body = await req.json();
   const parsed = LogHistorySchema.safeParse(body);
   if (!parsed.success) {

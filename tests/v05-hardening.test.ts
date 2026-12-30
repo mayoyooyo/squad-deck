@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import nextConfig from "../next.config";
 import {
   checkPinRateLimit,
@@ -33,7 +34,9 @@ g.__squadDeckDrizzle = undefined;
 
 const { APP_CONFIG } = await import("../src/lib/config");
 const { db } = await import("../src/db");
-const { games, voteBallots, voteSessions } = await import("../src/db/schema");
+const { accounts, families, familyMembers, games, users, voteBallots, voteSessions } =
+  await import("../src/db/schema");
+const { createUserSession, USER_COOKIE_NAME } = await import("../src/lib/auth");
 const { GET: getGames } = await import("../src/app/api/games/route");
 const { GET: getVote } = await import("../src/app/api/vote/route");
 
@@ -49,8 +52,13 @@ afterAll(() => {
 });
 
 describe("v0.5.0 Production Hardening & Performance", () => {
-  test("exports version 0.9.0 and Next.js security headers", async () => {
-    expect(APP_CONFIG.APP_VERSION).toBe("0.9.0");
+  test("exports current APP_VERSION matching package.json and Next.js security headers", async () => {
+    const pkgVersion = (
+      JSON.parse(
+        readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../package.json"), "utf8")
+      ) as { version: string }
+    ).version;
+    expect(APP_CONFIG.APP_VERSION).toBe(pkgVersion);
     expect(nextConfig.poweredByHeader).toBe(false);
     expect(nextConfig.compress).toBe(true);
     const headerRules = await nextConfig.headers?.();
@@ -94,11 +102,53 @@ describe("v0.5.0 Production Hardening & Performance", () => {
 
   test("invalidates /api/games snapshot cache immediately when bumped", async () => {
     const now = Date.now();
+    const famId = "fam-v05";
+    const userId = "user-v05";
+    const steamId = "76561198000000501";
+    db.insert(accounts)
+      .values({
+        steamId,
+        displayName: "V05 Host",
+        isPrimary: 1,
+        familyGroupId: famId,
+        isVerified: 1,
+      })
+      .run();
+    db.insert(families)
+      .values({
+        id: famId,
+        name: "V05 Squad",
+        inviteCode: "V05TEST1",
+        ownerUserId: userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(users)
+      .values({
+        id: userId,
+        username: "v05-host",
+        displayName: "V05 Host",
+        passwordHash: "unused",
+        role: "host",
+        familyGroupId: famId,
+        steamId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    db.insert(familyMembers)
+      .values({ familyId: famId, userId, role: "head", joinedAt: now })
+      .run();
+    const { token } = createUserSession(userId, now);
+    const userCookie = `${USER_COOKIE_NAME}=${token}`;
+
     db.insert(games)
       .values({
         appid: 900001,
         name: "Cache Check One",
         source: "own",
+        ownerSteamidsJson: JSON.stringify([steamId]),
         copyCount: 1,
         playtimeMinutes: 10,
         remotePlayTogether: 0,
@@ -108,7 +158,9 @@ describe("v0.5.0 Production Hardening & Performance", () => {
       .run();
     invalidateLibraryCache();
 
-    const firstRes = await getGames(new Request("http://localhost:3000/api/games"));
+    const firstRes = await getGames(
+      new Request("http://localhost:3000/api/games", { headers: { cookie: userCookie } })
+    );
     const firstJson = (await firstRes.json()) as { stats: { totalLibrary: number } };
     expect(firstJson.stats.totalLibrary).toBe(1);
 
@@ -118,6 +170,7 @@ describe("v0.5.0 Production Hardening & Performance", () => {
         appid: 900002,
         name: "Cache Check Two",
         source: "family",
+        ownerSteamidsJson: JSON.stringify([steamId]),
         copyCount: 2,
         playtimeMinutes: 0,
         remotePlayTogether: 1,
@@ -128,7 +181,9 @@ describe("v0.5.0 Production Hardening & Performance", () => {
     invalidateLibraryCache();
     expect(getLibraryCacheVersion()).toBe(beforeVer + 1);
 
-    const secondRes = await getGames(new Request("http://localhost:3000/api/games"));
+    const secondRes = await getGames(
+      new Request("http://localhost:3000/api/games", { headers: { cookie: userCookie } })
+    );
     const secondJson = (await secondRes.json()) as { stats: { totalLibrary: number } };
     expect(secondJson.stats.totalLibrary).toBe(2);
   });

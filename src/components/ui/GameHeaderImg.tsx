@@ -8,9 +8,15 @@ interface GameHeaderImgProps {
   src?: string | null;
   alt: string;
   className?: string;
+  priority?: boolean;
 }
 
-export function GameHeaderImg({ src, alt, className }: GameHeaderImgProps) {
+export function GameHeaderImg({
+  src,
+  alt,
+  className,
+  priority = false,
+}: GameHeaderImgProps) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -41,8 +47,9 @@ export function GameHeaderImg({ src, alt, className }: GameHeaderImgProps) {
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
       decoding="async"
+      fetchPriority={priority ? "high" : undefined}
       onError={() => setFailed(true)}
       className={cn("h-full w-full object-cover", className)}
     />

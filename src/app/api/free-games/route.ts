@@ -5,8 +5,10 @@ import { freeGameClaims, freeGames, games } from "@/db/schema";
 import { fetchEpicFreeGamesTH } from "@/lib/providers/epic-free";
 import { fetchCheapSharkFreeDeals } from "@/lib/providers/cheapshark";
 import { fetchGamerPowerFreeGames } from "@/lib/providers/gamerpower";
+import { checkRateLimit, singleflight } from "@/lib/security";
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const FREE_GAMES_CACHE_HEADER = "public, max-age=60, stale-while-revalidate=300";
 
 function normalizeTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -19,43 +21,46 @@ export async function GET(req: Request) {
 
     const existing = db.select().from(freeGames).all();
     const newestFetch = existing.reduce((max, r) => Math.max(max, r.fetchedAt), 0);
-    const shouldFetch = forceRefresh || existing.length === 0 || Date.now() - newestFetch > CACHE_TTL_MS;
+    let refreshCooldown = false;
+    let shouldFetch = existing.length === 0 || Date.now() - newestFetch > CACHE_TTL_MS;
+
+    if (forceRefresh) {
+      const rl = checkRateLimit("free-games-refresh", "global", {
+        limit: 1,
+        windowMs: 60_000,
+      });
+      if (rl.ok) {
+        shouldFetch = true;
+      } else {
+        refreshCooldown = true;
+        shouldFetch = false;
+      }
+    }
 
     if (shouldFetch) {
-      const [epicItems, sharkItems, gpItems] = await Promise.all([
-        fetchEpicFreeGamesTH().catch(() => []),
-        fetchCheapSharkFreeDeals().catch(() => []),
-        fetchGamerPowerFreeGames().catch(() => []),
-      ]);
-      const seenTitles = new Set<string>();
-      const merged = [...epicItems, ...sharkItems, ...gpItems].filter((item) => {
-        const key = `${item.store}:${item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 28)}`;
-        if (seenTitles.has(key)) return false;
-        seenTitles.add(key);
-        return true;
-      });
-      const now = Date.now();
+      await singleflight("free-games-refresh", async () => {
+        const [epicItems, sharkItems, gpItems] = await Promise.all([
+          fetchEpicFreeGamesTH().catch(() => []),
+          fetchCheapSharkFreeDeals().catch(() => []),
+          fetchGamerPowerFreeGames().catch(() => []),
+        ]);
+        const seenTitles = new Set<string>();
+        const merged = [...epicItems, ...sharkItems, ...gpItems].filter((item) => {
+          const key = `${item.store}:${item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 28)}`;
+          if (seenTitles.has(key)) return false;
+          seenTitles.add(key);
+          return true;
+        });
+        const now = Date.now();
 
-      if (merged.length > 0) {
-        db.transaction(() => {
-          for (const item of merged) {
-            db.insert(freeGames)
-              .values({
-                id: item.id,
-                title: item.title,
-                store: item.store,
-                url: item.url,
-                imageUrl: item.imageUrl,
-                isCoop: item.isCoop ? 1 : 0,
-                originalPriceText: item.originalPriceText,
-                startsAt: item.startsAt,
-                expiresAt: item.expiresAt,
-                fetchedAt: now,
-              })
-              .onConflictDoUpdate({
-                target: freeGames.id,
-                set: {
+        if (merged.length > 0) {
+          db.transaction(() => {
+            for (const item of merged) {
+              db.insert(freeGames)
+                .values({
+                  id: item.id,
                   title: item.title,
+                  store: item.store,
                   url: item.url,
                   imageUrl: item.imageUrl,
                   isCoop: item.isCoop ? 1 : 0,
@@ -63,12 +68,25 @@ export async function GET(req: Request) {
                   startsAt: item.startsAt,
                   expiresAt: item.expiresAt,
                   fetchedAt: now,
-                },
-              })
-              .run();
-          }
-        });
-      }
+                })
+                .onConflictDoUpdate({
+                  target: freeGames.id,
+                  set: {
+                    title: item.title,
+                    url: item.url,
+                    imageUrl: item.imageUrl,
+                    isCoop: item.isCoop ? 1 : 0,
+                    originalPriceText: item.originalPriceText,
+                    startsAt: item.startsAt,
+                    expiresAt: item.expiresAt,
+                    fetchedAt: now,
+                  },
+                })
+                .run();
+            }
+          });
+        }
+      });
     }
 
     const rows = db
@@ -121,10 +139,19 @@ export async function GET(req: Request) {
       claimedBy: claimsByGame.get(r.id) ?? [],
     }));
 
-    return NextResponse.json({
-      items,
-      lastFetchedAt: newestFetch || Date.now(),
-    });
+    const headers: Record<string, string> = {
+      "Cache-Control": FREE_GAMES_CACHE_HEADER,
+    };
+    if (refreshCooldown) {
+      headers["X-Refresh-Cooldown"] = "1";
+    }
+    return NextResponse.json(
+      {
+        items,
+        lastFetchedAt: newestFetch || Date.now(),
+      },
+      { headers }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to load free games" },

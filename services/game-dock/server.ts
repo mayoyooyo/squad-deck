@@ -38,8 +38,91 @@ const STATUS_CACHE_TTL_MS = 10_000;
 const STATS_CACHE_TTL_MS = 10_000;
 const OVERVIEW_CACHE_TTL_MS = 5_000;
 const DOCKER_VERSION_CACHE_TTL_MS = 60_000;
+const MAX_JSON_BODY_BYTES = 1024 * 1024; // 1 MB
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9-]{0,48}$/;
 const SAFE_BACKUP_NAME_RE = /^[a-z0-9][a-z0-9-]*-\d{4}-\d{2}-\d{2}T[\d-]+Z\.tar\.gz$/;
+
+function isSafeBackupFilename(name: string): boolean {
+  if (!name || name.includes("..") || name.includes("/") || name.includes("\\") || name.includes("\0")) {
+    return false;
+  }
+  return SAFE_BACKUP_NAME_RE.test(name);
+}
+
+function hasControlInjection(value: unknown): boolean {
+  return typeof value === "string" && /[\r\n\0]/.test(value);
+}
+
+function validateSpecConfig(spec: {
+  id?: string;
+  name?: string;
+  catalogId?: string;
+  config?: Record<string, string>;
+  composeYaml?: string;
+}): string | null {
+  if (spec.id && hasControlInjection(spec.id)) return "Invalid control characters in id";
+  if (spec.name && hasControlInjection(spec.name)) return "Invalid control characters in name";
+  if (spec.catalogId && hasControlInjection(spec.catalogId)) {
+    return "Invalid control characters in catalogId";
+  }
+  if (spec.composeYaml && spec.composeYaml.includes("\0")) {
+    return "Invalid null byte in composeYaml";
+  }
+  if (spec.config && typeof spec.config === "object") {
+    for (const [k, v] of Object.entries(spec.config)) {
+      if (hasControlInjection(k) || hasControlInjection(String(v ?? ""))) {
+        return `Invalid control characters in config entry "${k}"`;
+      }
+    }
+  }
+  return null;
+}
+
+async function readJsonBody<T>(
+  req: Request,
+  opts?: { allowEmpty?: boolean }
+): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
+  const clRaw = req.headers.get("content-length");
+  if (clRaw !== null) {
+    const cl = Number(clRaw);
+    if (Number.isFinite(cl) && cl > MAX_JSON_BODY_BYTES) {
+      return { ok: false, status: 413, error: "Request body exceeds 1 MB limit" };
+    }
+  }
+  if (!req.body) {
+    return opts?.allowEmpty
+      ? { ok: true, data: {} as T }
+      : { ok: false, status: 400, error: "Request body required" };
+  }
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_JSON_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: "Request body exceeds 1 MB limit" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, error: "Failed to read request body" };
+  }
+  if (total === 0) {
+    return opts?.allowEmpty
+      ? { ok: true, data: {} as T }
+      : { ok: false, status: 400, error: "Request body required" };
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  try {
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON body" };
+  }
+}
 const CORE_KEEPER_SESSION_RE = /Started session with info:\s*([A-Za-z0-9]{8,40})/;
 const CORE_KEEPER_CONNECT_RE = /Connected to userid:(\d+)/;
 const CORE_KEEPER_DISCONNECT_RE = /Disconnected from userid:(\d+)/;
@@ -1018,8 +1101,15 @@ async function handleRequest(req: Request): Promise<Response> {
     return json(overview);
   }
 
+  if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
+    const cl = Number(req.headers.get("content-length") || "0");
+    if (Number.isFinite(cl) && cl > MAX_JSON_BODY_BYTES) {
+      return json({ error: "Request body exceeds 1 MB limit" }, 413);
+    }
+  }
+
   if (req.method === "POST" && path === "/api/servers") {
-    const spec = (await req.json()) as {
+    const parsed = await readJsonBody<{
       id?: string;
       catalogId?: string;
       name?: string;
@@ -1033,10 +1123,14 @@ async function handleRequest(req: Request): Promise<Response> {
       idleTimeoutMinutes?: number;
       config?: Record<string, string>;
       composeYaml?: string;
-    };
+    }>(req);
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+    const spec = parsed.data;
     if (!spec.id || !SAFE_ID_RE.test(spec.id) || !spec.composeYaml) {
       return json({ error: "Invalid server spec (id / composeYaml required)" }, 400);
     }
+    const specErr = validateSpecConfig(spec);
+    if (specErr) return json({ error: specErr }, 400);
     const dir = getServerDir(spec.id);
     mkdirSync(join(dir, "srv-data", spec.id), { recursive: true });
     writeFileSync(
@@ -1135,15 +1229,19 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (req.method === "PATCH" && !sub) {
-    const spec = (await req.json()) as {
+    const parsed = await readJsonBody<{
       idleTimeoutMinutes?: number;
       queryPort?: number;
       queryProtocol?: string;
       stopGraceSeconds?: number;
       config?: Record<string, string>;
       composeYaml?: string;
-    };
+    }>(req);
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+    const spec = parsed.data;
     if (!spec.composeYaml) return json({ error: "composeYaml required" }, 400);
+    const specErr = validateSpecConfig(spec);
+    if (specErr) return json({ error: specErr }, 400);
     mkdirSync(join(dir, "srv-data", serverId), { recursive: true });
     writeFileSync(composeFile, rewriteBindMountForHost(spec.composeYaml, serverId), "utf8");
 
@@ -1372,9 +1470,12 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (req.method === "POST" && sub === "command") {
-    const body = (await req.json().catch(() => ({}))) as { command?: string };
-    const command = (body.command || "").trim();
-    if (!command || command.length > 240) return json({ error: "Invalid command" }, 400);
+    const parsed = await readJsonBody<{ command?: string }>(req, { allowEmpty: true });
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+    const command = (parsed.data.command || "").trim();
+    if (!command || command.length > 240 || hasControlInjection(command)) {
+      return json({ error: "Invalid command" }, 400);
+    }
 
     const execRes = await runCmd(["docker", "exec", `sd-${serverId}`, "rcon-cli", command]);
     if (execRes.ok) {
@@ -1409,8 +1510,9 @@ async function handleRequest(req: Request): Promise<Response> {
         507
       );
     }
-    const body = (await req.json().catch(() => ({}))) as { keep?: number };
-    const keep = Math.min(30, Math.max(1, Number(body.keep || 7)));
+    const parsed = await readJsonBody<{ keep?: number }>(req, { allowEmpty: true });
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+    const keep = Math.min(30, Math.max(1, Number(parsed.data.keep || 7)));
     const locked = await withServerLock(serverId, () => performBackup(serverId, keep));
     if (locked === "busy") return json({ error: "Server operation in progress" }, 409);
     if (!locked.ok) return json({ error: locked.error }, 500);
@@ -1440,8 +1542,12 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (req.method === "GET" && sub === "backups" && arg) {
-    if (!SAFE_BACKUP_NAME_RE.test(arg)) return json({ error: "Invalid backup filename" }, 400);
-    const archivePath = resolve(getBackupDir(serverId), arg);
+    if (!isSafeBackupFilename(arg)) return json({ error: "Invalid backup filename" }, 400);
+    const bDir = getBackupDir(serverId);
+    const archivePath = resolve(bDir, arg);
+    if (!archivePath.startsWith(`${bDir}${sep}`)) {
+      return json({ error: "Invalid backup path" }, 400);
+    }
     if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
     const file = readFileSync(archivePath);
     return new Response(file, {
@@ -1455,18 +1561,27 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (req.method === "DELETE" && sub === "backups" && arg) {
-    if (!SAFE_BACKUP_NAME_RE.test(arg)) return json({ error: "Invalid backup filename" }, 400);
-    const archivePath = resolve(getBackupDir(serverId), arg);
+    if (!isSafeBackupFilename(arg)) return json({ error: "Invalid backup filename" }, 400);
+    const bDir = getBackupDir(serverId);
+    const archivePath = resolve(bDir, arg);
+    if (!archivePath.startsWith(`${bDir}${sep}`)) {
+      return json({ error: "Invalid backup path" }, 400);
+    }
     if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
     rmSync(archivePath, { force: true });
     return json({ ok: true, deleted: arg });
   }
 
   if (req.method === "POST" && sub === "restore") {
-    const body = (await req.json().catch(() => ({}))) as { filename?: string };
-    const filename = (body.filename || "").trim();
-    if (!SAFE_BACKUP_NAME_RE.test(filename)) return json({ error: "Invalid backup filename" }, 400);
-    const archivePath = resolve(getBackupDir(serverId), filename);
+    const parsed = await readJsonBody<{ filename?: string }>(req, { allowEmpty: true });
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+    const filename = (parsed.data.filename || "").trim();
+    if (!isSafeBackupFilename(filename)) return json({ error: "Invalid backup filename" }, 400);
+    const bDir = getBackupDir(serverId);
+    const archivePath = resolve(bDir, filename);
+    if (!archivePath.startsWith(`${bDir}${sep}`)) {
+      return json({ error: "Invalid backup path" }, 400);
+    }
     if (!existsSync(archivePath)) return json({ error: "Backup archive not found" }, 404);
 
     const locked = await withServerLock(serverId, async () => {

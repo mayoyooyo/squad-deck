@@ -3,13 +3,17 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { freeGameClaims, freeGames } from "@/db/schema";
+import { requireMemberAuth } from "@/lib/auth";
 
 const ClaimSchema = z.object({
   freeGameId: z.string().min(1).max(160),
-  claimerName: z.string().trim().min(1, "Enter your nickname first").max(40),
+  claimerName: z.string().trim().max(40).optional(),
 });
 
 export async function POST(req: Request) {
+  const auth = requireMemberAuth(req);
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
     const parsed = ClaimSchema.safeParse(body);
@@ -20,7 +24,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const { freeGameId, claimerName } = parsed.data;
+    const freeGameId = parsed.data.freeGameId;
+    const claimerName = (auth.user.displayName || parsed.data.claimerName || "").trim();
+    if (!claimerName) {
+      return NextResponse.json(
+        { error: "Enter your nickname first" },
+        { status: 400 }
+      );
+    }
     const game = db
       .select({ id: freeGames.id })
       .from(freeGames)

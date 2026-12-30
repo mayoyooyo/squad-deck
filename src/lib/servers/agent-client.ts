@@ -1,5 +1,6 @@
 import { APP_CONFIG } from "@/lib/config";
 import type { AllocatedPortMapping } from "@/lib/servers/catalog";
+import { getRuntimeSettings } from "@/lib/settings";
 
 export type ServerAction = "start" | "stop" | "restart" | "pin" | "unpin" | "update";
 
@@ -114,12 +115,13 @@ function getAgentBaseUrl(): string {
 }
 
 export async function getAgentHealth(): Promise<AgentHealth> {
+  const runtime = getRuntimeSettings();
   if (!isLiveAgentConfigured()) {
     return {
       mode: "local_preview",
       reachable: false,
-      hostRamMb: APP_CONFIG.HOST_RAM_MB,
-      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+      hostRamMb: runtime.hostRamMb,
+      hostRamReserveMb: runtime.hostRamReserveMb,
     };
   }
 
@@ -132,8 +134,8 @@ export async function getAgentHealth(): Promise<AgentHealth> {
       return {
         mode: "live_agent",
         reachable: false,
-        hostRamMb: APP_CONFIG.HOST_RAM_MB,
-        hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+        hostRamMb: runtime.hostRamMb,
+        hostRamReserveMb: runtime.hostRamReserveMb,
       };
     }
     const data = (await res.json().catch(() => ({}))) as {
@@ -146,8 +148,8 @@ export async function getAgentHealth(): Promise<AgentHealth> {
     return {
       mode: "live_agent",
       reachable: true,
-      hostRamMb: data.hostRamMb ?? APP_CONFIG.HOST_RAM_MB,
-      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+      hostRamMb: data.hostRamMb ?? runtime.hostRamMb,
+      hostRamReserveMb: runtime.hostRamReserveMb,
       availableRamMb: data.availableRamMb,
       freeDiskMb: data.freeDiskMb ?? null,
       cpuCores: data.cpuCores,
@@ -157,8 +159,8 @@ export async function getAgentHealth(): Promise<AgentHealth> {
     return {
       mode: "live_agent",
       reachable: false,
-      hostRamMb: APP_CONFIG.HOST_RAM_MB,
-      hostRamReserveMb: APP_CONFIG.HOST_RAM_RESERVE_MB,
+      hostRamMb: runtime.hostRamMb,
+      hostRamReserveMb: runtime.hostRamReserveMb,
     };
   }
 }
@@ -678,6 +680,8 @@ export async function deleteServerBackupOnAgent(
   return { ok: true, mode: "live_agent", detail: `Deleted backup "${filename}".` };
 }
 
+const overviewInFlight = new Map<boolean, Promise<AgentOverview>>();
+
 export async function getOverviewFromAgent(
   forceRefresh = false
 ): Promise<AgentOverview> {
@@ -690,47 +694,57 @@ export async function getOverviewFromAgent(
     };
   }
 
-  try {
-    const qs = forceRefresh ? "?refresh=1" : "";
-    const res = await fetch(`${getAgentBaseUrl()}/api/overview${qs}`, {
-      headers: getAgentHeaders(),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) {
+  const existing = overviewInFlight.get(forceRefresh);
+  if (existing) return existing;
+
+  const task = (async (): Promise<AgentOverview> => {
+    try {
+      const qs = forceRefresh ? "?refresh=1" : "";
+      const res = await fetch(`${getAgentBaseUrl()}/api/overview${qs}`, {
+        headers: getAgentHeaders(),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        return {
+          ok: false,
+          mode: "live_agent",
+          host: null,
+          servers: {},
+        };
+      }
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        cachedAt?: number;
+        host?: HostMetrics | null;
+        servers?: Record<string, AgentServerSnapshot>;
+      } | null;
+      if (!data || !data.host) {
+        return {
+          ok: false,
+          mode: "live_agent",
+          host: null,
+          servers: {},
+        };
+      }
+      return {
+        ok: true,
+        mode: "live_agent",
+        cachedAt: data.cachedAt,
+        host: data.host,
+        servers: data.servers ?? {},
+      };
+    } catch {
       return {
         ok: false,
         mode: "live_agent",
         host: null,
         servers: {},
       };
+    } finally {
+      overviewInFlight.delete(forceRefresh);
     }
-    const data = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      cachedAt?: number;
-      host?: HostMetrics | null;
-      servers?: Record<string, AgentServerSnapshot>;
-    } | null;
-    if (!data || !data.host) {
-      return {
-        ok: false,
-        mode: "live_agent",
-        host: null,
-        servers: {},
-      };
-    }
-    return {
-      ok: true,
-      mode: "live_agent",
-      cachedAt: data.cachedAt,
-      host: data.host,
-      servers: data.servers ?? {},
-    };
-  } catch {
-    return {
-      ok: false,
-      mode: "live_agent",
-      host: null,
-      servers: {},
-    };
-  }
+  })();
+
+  overviewInFlight.set(forceRefresh, task);
+  return task;
 }

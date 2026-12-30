@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireHostAuth } from "@/lib/auth";
 import { parseLibraryImport } from "@/lib/steam/import";
 import { getEnrichProgress, upsertLibraryApps } from "@/lib/steam/sync-service";
+
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 const ImportSchema = z.object({
   content: z.string().min(2, "Import content is empty"),
@@ -9,8 +12,26 @@ const ImportSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const auth = requireHostAuth(req);
+  if (auth.error) return auth.error;
+
+  const contentLength = Number(req.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES) {
+    return NextResponse.json(
+      { error: "Import payload exceeds 2 MB limit." },
+      { status: 413 }
+    );
+  }
+
   try {
-    const body = await req.json();
+    const raw = await req.text();
+    if (Buffer.byteLength(raw, "utf8") > MAX_IMPORT_BYTES) {
+      return NextResponse.json(
+        { error: "Import payload exceeds 2 MB limit." },
+        { status: 413 }
+      );
+    }
+    const body = JSON.parse(raw);
     const parsed = ImportSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

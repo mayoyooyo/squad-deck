@@ -1,33 +1,43 @@
-# Squad Deck — คู่มือการใช้งานเว็บ (`v0.9.0`)
+# Squad Deck — คู่มือการใช้งานเว็บ (`v2.6.0`)
 
-คู่มือใช้งานครบทุกหน้าของ **Squad Deck (`Pick · Vote · Host`)** สำหรับทั้งเจ้าของเครื่อง (Host/Admin) และเพื่อนในแก๊ง
+คู่มือใช้งานครบทุกหน้าของ **Squad Deck** สำหรับเจ้าของเครื่อง (Host/Admin), สมาชิกใน Family, และ Guest
 
-> กดปุ่ม **`TH` / `EN`** มุมขวาบนเพื่อสลับภาษาหน้าเพื่อนใช้ (`/status`, เมนู) และปุ่ม **พระอาทิตย์/พระจันทร์** เพื่อสลับ Dark / Light mode
+> หน้าเว็บใช้ **ภาษาอังกฤษ** ทั้งแอป กดปุ่ม **พระอาทิตย์/พระจันทร์** บน Floating Navbar เพื่อสลับ Dark / Light mode
 
 ---
 
-## 1. เริ่มต้นครั้งแรก — เชื่อมคลัง Steam (`/settings`)
+## 1. เข้าสู่ระบบด้วย Steam OpenID 2.0 & Guest Quick View (`/login`, `/profile`)
 
-1. **Demo Mode (ลองเล่นทันที):** กด **Load Demo Library** เพื่อเติมเกมตัวอย่าง 14 เกมพร้อมแท็กและ Remote Play flag
-2. **Steam Family Mode (แนะนำ):**
-   - ล็อกอิน Steam บนเบราว์เซอร์ แล้วเปิด `https://store.steampowered.com/pointssummary/ajaxgetasyncconfig`
-   - คัดลอกค่า `webapi_token` มาวางในช่อง **Steam Family Mode** แล้วกด **Sync Steam Family Library**
-   - Token ใช้ในหน่วยความจำเท่านั้น ไม่ถูกบันทึกลง DB หรือ log
-3. **Squad Mode (Public SteamID64s):** วาง SteamID64 ของเพื่อนทีละบรรทัดเพื่อรวมคลังและนับจำนวน copy (ต้องตั้ง `STEAM_WEB_API_KEY` หรือกรอกในหน้านี้)
-4. **JSON / CSV Import:** วางไฟล์export หรือ CSV รูปแบบ `appid,name,copy_count,source`
-5. **Home Server Defaults (SQLite):** หลังปลดล็อก Admin PIN ใน `/servers` แล้ว สามารถแก้ default LAN IP, Tailscale IP, Public/playit.gg address, Host RAM Guard และ default Auto-Sleep timer จากหน้านี้ได้โดยไม่ต้องแก้ `.env`
+1. **Steam OpenID 2.0 (แนะนำ):**
+   - กด **Sign in with Steam** บน `/login` (ไม่มีระบบ username/password แล้ว)
+   - ผู้ใช้คนแรกที่ล็อกอินจะได้สิทธิ์ **`HOST`** อัตโนมัติ พร้อมสร้าง Family และซิงก์คลังเกม
+   - SteamID64 ที่ Host เพิ่มไว้ล่วงหน้าจะเข้าเป็น **`MEMBER`** ทันที
+   - บัญชี Steam ที่ยังไม่อยู่ใน Family จะเข้าสถานะ **`PENDING`** พร้อมปุ่ม **Copy SteamID64** เพื่อส่งให้ Host กดรับ
+2. **Guest Quick View (ดูคลังแบบอ่านอย่างเดียว):**
+   - วาง `SteamID64`, ลิงก์โปรไฟล์ Steam, หรือ vanity name ในช่อง Guest Quick View บน `/login`
+   - ได้สิทธิ์ **`GUEST`** แบบ read-only (`sd_guest_session`) — ดูคลังร่วมได้ แต่ปลุกเซิร์ฟเวอร์หรือจัดการ Family ไม่ได้
+3. **จัดการ Family ใน `/profile` (Host เท่านั้น):**
+   - เพิ่มเพื่อนได้ 3 วิธี: **Steam Friends Picker** (ค้นหา + เลือกหลายคน), วาง **SteamID64 / Profile URL** หลายบรรทัด, หรือเปิดแผง **Steam Family JWT Token** (พับเก็บได้)
+   - กด **Sync My Games** เพื่อรีเฟรชคลังเกมส่วนตัวและ Family
+   - การลบสมาชิกจะนำเกมที่ไม่มีใครอื่นถืออยู่ออกและตัดสิทธิ์ Guest ทันที
+
+> **Runtime Defaults (ไม่มีหน้า `/settings` แล้ว):** หน้า `/settings` ถูกถอดออกใน `v2.5.0` ค่าเริ่มต้นของระบบ (default public address, Host RAM Guard, idle auto-sleep timeout) ตั้งค่าแบบ headless ผ่าน `.env`, ตาราง SQLite `app_settings`, หรือ Admin PIN-gated endpoint `GET/PATCH /api/app-settings`
+>
+> **สิทธิ์การแก้ไขข้อมูล (Member/Host Auth):** ตั้งแต่ `v2.6.0` endpoint ที่แก้ไขข้อมูล (`PATCH /api/games/[appid]`, `POST /api/history`, `POST/DELETE /api/wishlist`, `POST /api/free-games/claim`) ต้องล็อกอินด้วยสิทธิ์ **`MEMBER`** หรือ **`HOST`** เท่านั้น (Guest Quick View ดูได้อย่างเดียว) ส่วน `POST /api/steam/sync`, `POST /api/steam/import`, และ `POST /api/enrich` จำกัดเฉพาะ **`HOST`**
 
 ---
 
 ## 2. คลังเกมรวม (`/`)
 
+- **จำกัดสิทธิ์ตาม Family:** ผู้ที่ยังไม่ล็อกอินจะเห็นหน้าประตูให้กด Sign In โดยไม่แสดงรายการเกม
 - **กรองเกมเล่นได้จริงคืนนี้:**
   - เลือกจำนวนคน (`Playable by 2 / 3 / 4 / 6 Tonight`)
-    - เกมที่มี **Remote Play Together** → 1 copy เล่นได้หลายคน
+    - เกมที่มี **Remote Play Together** → 1 copy เล่นได้หลายคน (จำกัดเพดานตาม `KNOWN_MAX_PLAYERS`)
     - เกม **Online Co-op** ปกติ → ต้องมีจำนวน copy ≥ จำนวนคน
   - กด **Self-Hostable** เพื่อดูเฉพาะเกมที่มี template เปิดเซิร์ฟเวอร์ในบ้านได้
-- **Tag Finder (ถ่วงน้ำหนัก):** คลิกแท็กเพื่อ Include (`AND` / `OR`) หรือ Exclude แท็กที่ไม่อยากเล่น
+- **Tag Finder (ถ่วงน้ำหนัก):** คลิกแท็กเพื่อ Include (`AND` / `OR`) หรือ Exclude แท็กที่ไม่อยากเล่น พร้อม shimmer skeleton ตอนโหลด
 - **Enrichment Queue:** กด **Auto-Enrich All** เพื่อดึงหมวดหมู่ Remote Play และแท็ก SteamSpy อัตโนมัติแบบหน่วงเวลาสุภาพ (กดหยุดได้ตลอด)
+- **KPI Stats & Scroll:** แสดงจำนวนเกม/สถิติด้วย `SpringRollNumber` และโหลดเพิ่มอัตโนมัติแบบ infinite scroll
 
 ---
 
@@ -35,43 +45,41 @@
 
 - กด **Launch in Steam** (`steam://run/<appid>`) เพื่อเปิดเกมทันที
 - กด **Host on Home Server** / **Manage Server** เพื่อกระโดดไปสร้างหรือจัดการเซิร์ฟเวอร์ของเกมนั้น
+- ดู **Who Owns This Game** และ **per-friend Steam playtime breakdown** ของสมาชิกใน Family
 - บันทึก **Play Status**, **Session Length**, และ **Persistent Server/Mod Notes** (ข้อมูลนี้ไม่หายตอน resync Steam)
-- กด **Check Deal** เพื่อเช็กราคาถูกสุดข้ามร้านผ่าน CheapShark
-- ดู **Play History** ของเกมนั้นย้อนหลัง
+- กด **Check Deal** เพื่อเช็กราคาถูกสุดข้ามร้านผ่าน CheapShark และดู **Play History** ของเกมนั้นย้อนหลัง
 
 ---
 
 ## 4. ค้นหาเกมที่ยังไม่มี & Wishlist (`/discover`)
 
-- **แท็บ Discover:** แนะนำเกมที่ *ยังไม่มีในคลัง Steam Family* โดยจับคู่จากแท็กยอดนิยมของแก๊ง พร้อมราคา THB และส่วนลด Steam
+- **แท็บ Discover:** ค้นหาเกม Steam แบบสด (debounced) และแนะนำเกมที่ *ยังไม่มีในคลัง Steam Family* จาก Specials / Top Sellers (cache 24 ชั่วโมง) พร้อมราคา THB และส่วนลด
   - กด **Check cheapest store** เพื่อเช็กราคาถูกสุดข้ามร้าน (Steam / GOG / Humble / Fanatical / Epic) ผ่าน CheapShark
 - **แท็บ 1-Copy Advisor:** ชี้เกม Online Co-op ที่มีแค่ 1 copy และไม่รองรับ Remote Play เผื่อเก็บไว้ซื้อเพิ่มช่วงลดราคา
-- **แท็บ Squad Wishlist:** เก็บเกมที่อยากซื้อหรืออยากซื้อ copy ที่ 2
+- **แท็บ Friends Wishlist:** แสดงเกมที่เพื่อนใน Family กด Wishlist ไว้บน Steam
 
 ---
 
 ## 5. เรดาร์เกมฟรี (`/free`)
 
-- ดึงเกมแจกฟรี 100% อัตโนมัติจาก **Epic Games Store (`TH`)** และ **CheapShark** (cache 6 ชั่วโมง, ไม่มีฟอร์มแจ้งเอง)
+- ดึงเกมแจกฟรี 100% อัตโนมัติจาก **GamerPower** (คัดเฉพาะเกมมูลค่า `>= $5` บน Steam / Epic / GOG), **Epic Games Store (`TH`)**, และ **CheapShark**
 - แสดง badge `Owned on Steam` ถ้ามีในคลังแล้ว
 - กรอกชื่อเล่นแล้วกด **I Claimed This** เพื่อติดตามว่าใครในแก๊งกดรับไปแล้วบ้าง
 
 ---
 
-## 6. สุ่มเกม & ห้องโหวต (`/picker`, `/vote/[code]`)
+## 6. ห้องโหวต (`/vote/[code]`)
 
-- เลือก preset (`Remote Play Night`, `4-Player Online Co-op`, `Unplayed Gems`, `Full Library`)
-- เปิด **Repeat Cooldown** เพื่อกันเกมที่เพิ่งเล่นไป 2 คืนล่าสุด
-- ปรับ shortlist 3–8 เกม แล้วกดหมุนวงล้อ **GSAP Roulette** หรือกด **Open Squad Vote Room**
 - ส่งลิงก์ `/vote/[code]` ให้เพื่อน (ไม่ต้องล็อกอิน แค่กรอกชื่อเล่นแล้วโหวต `Up` / `Meh` / `Veto`)
-- กด **Log Tonight's Play** เมื่อได้เกมผู้ชนะ เพื่อให้ cooldown ทำงานในคืนถัดไป
+- เส้นทาง `/picker` ถูกถอดออกแล้วและจะ redirect กลับไปที่ `/`
 
 ---
 
 ## 7. หน้าสถานะ & ปลุกเซิร์ฟเวอร์สำหรับเพื่อน (`/status`)
 
-- แชร์หน้านี้ให้เพื่อนได้อย่างปลอดภัย — **ไม่แสดงรหัสผ่าน, RCON, หรือ Compose YAML** และไม่สามารถแก้ไข/ปิด/ลบเซิร์ฟเวอร์ได้
-- เลือกมุมมอง IP (`public`, `tailscale`, `lan`) → กด **Copy IP** หรือ **Copy Join Guide**
+- **Public-Only IP Enforcement:** แสดงเฉพาะ public address ที่ผ่าน `isPublicAddress()` เท่านั้น — จะ **ไม่เปิดเผย LAN / private / Tailscale / loopback IP** บนหน้า `/status` หรือ API ที่เพื่อนเห็น
+- **Core Keeper Direct Join:** ถ้าไม่ได้ตั้ง public address สำหรับ Core Keeper การ์ดจะแสดง **`DIRECT JOIN` — `Join via Session Game ID (no IP required)`** พร้อม badge **Session Game ID** สดและปุ่ม Copy
+- **ไม่แสดงความลับ:** ไม่มีรหัสผ่านเซิร์ฟเวอร์, RCON, หรือ Compose YAML และไม่สามารถแก้ไข/ปิด/ลบเซิร์ฟเวอร์ได้
 - ถ้าเซิร์ฟเวอร์หลับอยู่: กรอก **Friend Wake PIN** (`SQUAD_DECK_FRIEND_PIN`) → กด **Wake Server**
   - ระบบจะขึ้นสถานะ **`Booting...`** และ poll ทุก 5 วินาทีจนพอร์ตเกมพร้อมเข้าจริง
 - เกม Valve / A2S (Valheim, L4D2, CS2, ARK, Rust, Barotrauma, 7DTD) จะมีปุ่ม **Join via Steam** (`steam://connect/...`) กดเข้าเกมได้ทันที
@@ -80,22 +88,22 @@
 
 ## 8. จัดการเซิร์ฟเวอร์สำหรับแอดมิน (`/servers`)
 
-ต้องปลดล็อกด้วย **Admin PIN (`SQUAD_DECK_ADMIN_PIN`)** (ผิด 5 ครั้งล็อก 60 วินาที)
+> **PIN-Only Gate:** ต้องปลดล็อกด้วย **Admin PIN (`SQUAD_DECK_ADMIN_PIN`)** เท่านั้น (การล็อกอิน Steam เพียงอย่างเดียวจะไม่ปลดล็อก `/servers`; ผิด 5 ครั้งล็อก 60 วินาที)
 
-- **Create / Configure Server (4 แท็บ):**
-  - **General:** เลือก template (17 เกมในตัว + Custom Docker Template), flavor, version preset (หรือ custom), RAM/CPU, port (กันชนอัตโนมัติ), auto-sleep (default 15 นาที)
-  - **Gameplay & Backups:** MOTD, difficulty, gamemode, PvP, password, whitelist, auto-update, auto-backup, retention count, PUID/PGID
-  - **Mods & Env:**
-    - Minecraft: ค้นหาม็อดสดจาก **Modrinth** แล้วกด Add ได้เลย
-    - เกม Steam Workshop: วางลิงก์ Collection แล้วกด **Extract IDs** เพื่อดึงรหัสม็อดอัตโนมัติ
-    - บันทึก/เรียกใช้ **Mod Presets** ซ้ำได้ข้ามเซิร์ฟเวอร์
-    - Custom Docker Env (`KEY=VALUE`) และ Join Pack URL
-  - **Network:** กำหนด Tailscale / LAN / Public IP รายเซิร์ฟเวอร์
+- **Host Resource Guard:** แสดง 4 มิเตอร์ (Real Host RAM, Reserved Limits, Swap, Disk) จาก `GET /api/servers/overview`
+- **Create / Configure Server (3-Step Wizard):**
+  - **1. Name & Resources:** เลือก template (17 เกมในตัว; Custom Templates ถูกถอดออกแล้ว), flavor, version preset (หรือ custom), RAM/CPU, port (กันชนอัตโนมัติ), auto-sleep (default 15 นาที)
+  - **2. World & Mods:**
+    - **Core Keeper:** ตั้งค่า World (`WORLD_NAME`, `WORLD_SEED`, `WORLD_MODE`, `SEASON`, `WORLD_INDEX`, `GAME_ID`, `DISCORD_WEBHOOK_URL`) และเลือกม็อดผ่าน **`mod.io` Compatibility Picker** พร้อมตัวกรอง `All` / `Server-Ready` / `Server + Client` / `Hide Client-Only` / `Version Match`, รูป thumbnail, pagination และคำเตือน `client-only` / `outdated`
+    - **Minecraft:** ค้นหาม็อดสดจาก **Modrinth** แล้วกด Add ได้เลย
+    - **Steam Workshop:** วางลิงก์ Collection แล้วกด **Extract IDs** เพื่อดึงรหัสม็อดอัตโนมัติ
+    - บันทึก/เรียกใช้ **Mod Presets** ซ้ำได้ข้ามเซิร์ฟเวอร์, ตั้งค่า Custom Docker Env (`KEY=VALUE`) และ Join Pack URL
+  - **3. Review & Deploy:** ตรวจสอบ summary และ deploy พร้อม live provisioning checklist
 - **การทำงานบน Server Card:**
-  - **Live Stats:** แสดง CPU %, RAM ใช้จริง/limit และ uptime เมื่อเซิร์ฟเวอร์กำลังรัน
+  - **Live Stats:** แสดง CPU %, RAM ใช้จริง/limit, uptime, auto-sleep countdown และ Core Keeper Game ID (กด Copy ได้)
   - **Update:** ดึง Docker image ล่าสุดพร้อมทำ `pre-update` backup อัตโนมัติ
   - **Console & Logs:** เปิด **Auto-tail** (สตรีม SSE สดเมื่อเชื่อม `game-dock`), filter คำ, copy/download `.log` และยิงคำสั่ง RCON
   - **Backups:** สร้าง snapshot, **Download `.tar.gz`**, **1-Click Restore** (มี `pre-restore` snapshot), และลบ backup เก่า
   - **Clone / Export JSON / Import JSON:** ก๊อปปี้ตั้งค่าเซิร์ฟเวอร์หรือย้ายเครื่องได้ง่าย (รหัสผ่านถูกตัดออกตอน export เสมอ)
-- **Backup DB:** ดาวน์โหลดไฟล์ `squad-deck.db` แบบ WAL-safe (`VACUUM INTO`) จาก header ด้านบน
+- **Backup DB:** ดาวน์โหลดไฟล์ `squad-deck.db` แบบ WAL-safe (`VACUUM INTO`) จากเมนูเครื่องมือ
 - **Audit Log Search & CSV:** ค้นหากิจกรรมย้อนหลังและกด export CSV ได้จากส่วน Recent Activity
