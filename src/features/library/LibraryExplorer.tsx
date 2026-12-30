@@ -63,6 +63,7 @@ export function LibraryExplorer() {
   const [games, setGames] = useState<LibraryGameItem[]>([]);
   const [stats, setStats] = useState<LibraryStats>(EMPTY_STATS);
   const [statsLoaded, setStatsLoaded] = useState(false);
+  const [tagsLoaded, setTagsLoaded] = useState(false);
   const [enrichProgress, setEnrichProgress] = useState<EnrichProgress>({
     done: 0,
     pending: 0,
@@ -114,6 +115,7 @@ export function LibraryExplorer() {
       if (!res.ok) return;
       const data = await res.json();
       setTagCloud(data.tags || []);
+      setTagsLoaded(true);
     } catch {
       // ignore transient errors
     }
@@ -1017,6 +1019,7 @@ export function LibraryExplorer() {
                   </div>
 
                   <TagFinderBar
+                    loading={authLoading || (canBrowseLibrary && !tagsLoaded)}
                     tagCloud={tagCloud}
                     includeTags={includeTags}
                     excludeTags={excludeTags}

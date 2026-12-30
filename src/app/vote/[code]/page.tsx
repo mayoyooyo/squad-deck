@@ -280,7 +280,7 @@ export default function VoteRoomPage() {
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-72 animate-pulse rounded-2xl bg-slate-200/50 dark:bg-slate-800/40"
+                className="shimmer h-72 rounded-2xl border border-[#e2e5ea] dark:border-[#252a34]"
               />
             ))}
           </div>
