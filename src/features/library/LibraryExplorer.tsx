@@ -24,7 +24,6 @@ import { useAuth } from "@/components/AuthProvider";
 import { MeshGradientBackdrop } from "@/components/visuals/MeshGradientBackdrop";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ColorSwipeHeading } from "@/components/motion/ColorSwipeHeading";
-import { DecryptedText } from "@/components/motion/DecryptedText";
 import { SpringRollNumber } from "@/components/motion/SpringRollNumber";
 import { cn } from "@/lib/utils";
 import { LibraryCard } from "./LibraryCard";
@@ -63,6 +62,7 @@ export function LibraryExplorer() {
 
   const [games, setGames] = useState<LibraryGameItem[]>([]);
   const [stats, setStats] = useState<LibraryStats>(EMPTY_STATS);
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [enrichProgress, setEnrichProgress] = useState<EnrichProgress>({
     done: 0,
     pending: 0,
@@ -195,7 +195,10 @@ export function LibraryExplorer() {
       }
       setGames(data.games || []);
       setHasMore(Boolean(data.pagination?.hasMore));
-      if (data.stats) setStats(data.stats);
+      if (data.stats) {
+        setStats(data.stats);
+        setStatsLoaded(true);
+      }
       if (Array.isArray(data.accounts)) setAccounts(data.accounts);
       if (data.enrichProgress) setEnrichProgress(data.enrichProgress);
     } catch (err) {
@@ -473,15 +476,25 @@ export function LibraryExplorer() {
                   <div className="truncate font-mono text-[11px] uppercase tracking-wider text-[#6b7280]">
                     Family Library
                   </div>
-                  <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {canBrowseLibrary ? <SpringRollNumber value={stats.totalLibrary} formatNumber /> : "—"}
+                  <div className="mt-1.5 flex h-9 items-center text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
+                    {authLoading || (canBrowseLibrary && !statsLoaded) ? (
+                      <span className="shimmer inline-block h-7 w-20 rounded-md" />
+                    ) : canBrowseLibrary ? (
+                      <SpringRollNumber value={stats.totalLibrary} formatNumber />
+                    ) : (
+                      "—"
+                    )}
                   </div>
-                  <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-                    {canBrowseLibrary
-                      ? `${stats.familySharedCount} shared from family`
-                      : isPending
-                        ? "Waiting for Host approval"
-                        : "Sign in to view games"}
+                  <div className="mt-1 flex h-4 items-center truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                    {authLoading || (canBrowseLibrary && !statsLoaded) ? (
+                      <span className="shimmer inline-block h-3 w-28 rounded" />
+                    ) : canBrowseLibrary ? (
+                      `${stats.familySharedCount} shared from family`
+                    ) : isPending ? (
+                      "Waiting for Host approval"
+                    ) : (
+                      "Sign in to view games"
+                    )}
                   </div>
                 </div>
 
@@ -490,8 +503,14 @@ export function LibraryExplorer() {
                     <Radio className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                     <span className="truncate">Remote Play</span>
                   </div>
-                  <div className="mt-1.5 text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
-                    {canBrowseLibrary ? <SpringRollNumber value={stats.remotePlayCount} formatNumber /> : "—"}
+                  <div className="mt-1.5 flex h-9 items-center text-2xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-3xl">
+                    {authLoading || (canBrowseLibrary && !statsLoaded) ? (
+                      <span className="shimmer inline-block h-7 w-16 rounded-md" />
+                    ) : canBrowseLibrary ? (
+                      <SpringRollNumber value={stats.remotePlayCount} formatNumber />
+                    ) : (
+                      "—"
+                    )}
                   </div>
                   <div className="mt-1 truncate text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     1 copy plays all night
@@ -504,13 +523,15 @@ export function LibraryExplorer() {
                       <div className="truncate font-mono text-[11px] uppercase tracking-wider text-[#6b7280]">
                         Squad Readiness
                       </div>
-                      <p className="mt-1 truncate text-xs text-[#4b5563] dark:text-[#9aa3b2]">
-                        {canBrowseLibrary ? (
-                          <>
+                      <div className="mt-1 flex h-5 items-center truncate text-xs text-[#4b5563] dark:text-[#9aa3b2]">
+                        {authLoading || (canBrowseLibrary && !statsLoaded) ? (
+                          <span className="shimmer inline-block h-3.5 w-44 rounded" />
+                        ) : canBrowseLibrary ? (
+                          <span className="inline-flex items-center gap-1.5">
                             <span className="font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                               <SpringRollNumber value={stats.onlineCoopCount} formatNumber /> Online Co-op
-                            </span>{" "}
-                            ·{" "}
+                            </span>
+                            <span>·</span>
                             <button
                               type="button"
                               onClick={() => setHostableOnly((v) => !v)}
@@ -518,20 +539,20 @@ export function LibraryExplorer() {
                             >
                               <SpringRollNumber value={stats.hostableCount ?? 0} /> Self-Hostable
                             </button>
-                          </>
+                          </span>
                         ) : isPending ? (
                           "Ask the Host to add your SteamID64 to the family"
                         ) : (
                           "Scoped strictly to your account & linked Family"
                         )}
-                      </p>
+                      </div>
                     </div>
                     {user?.familyRole === "head" ? (
                       <Link
                         href="/profile"
                         className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#e2e5ea] bg-white px-3 text-xs font-medium leading-none text-[#0f1115] transition-colors hover:border-[#cfd5de] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5] dark:hover:border-[#323946]"
                       >
-                        <DecryptedText text="Manage Family" trigger="hover" intervalMs={35} />
+                        Manage Family
                       </Link>
                     ) : user ? (
                       <Link

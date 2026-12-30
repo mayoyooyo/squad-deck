@@ -271,8 +271,16 @@ export default function StatusPage() {
               <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Active Servers
               </div>
-              <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                {loading ? "—" : <span className="inline-flex items-baseline gap-1"><SpringRollNumber value={onlineCount} /><span className="text-[#6b7280]">/</span><SpringRollNumber value={totalCount} /></span>}
+              <div className="mt-0.5 flex h-7 items-center font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                {loading ? (
+                  <span className="shimmer inline-block h-6 w-16 rounded-md" />
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <SpringRollNumber value={onlineCount} />
+                    <span className="text-[#6b7280]">/</span>
+                    <SpringRollNumber value={totalCount} />
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -285,8 +293,12 @@ export default function StatusPage() {
               <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Players Online
               </div>
-              <div className="font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                {loading ? "—" : <SpringRollNumber value={totalPlayers} />}
+              <div className="mt-0.5 flex h-7 items-center font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                {loading ? (
+                  <span className="shimmer inline-block h-6 w-10 rounded-md" />
+                ) : (
+                  <SpringRollNumber value={totalPlayers} />
+                )}
               </div>
             </div>
           </div>
@@ -299,8 +311,15 @@ export default function StatusPage() {
               <div className="truncate text-[11px] font-medium uppercase tracking-wider text-[#6b7280]">
                 Auto-Sleep Policy
               </div>
-              <div className="truncate font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                <><SpringRollNumber value={autoSleepMin} />m Idle</>
+              <div className="mt-0.5 flex h-7 items-center truncate font-mono text-xl font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                {loading ? (
+                  <span className="shimmer inline-block h-6 w-20 rounded-md" />
+                ) : (
+                  <span className="inline-flex items-center">
+                    <SpringRollNumber value={autoSleepMin} />
+                    <span>m Idle</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
