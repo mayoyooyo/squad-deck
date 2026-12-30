@@ -119,14 +119,14 @@ export function LibraryTable({ games, onTagClick }: LibraryTableProps) {
                                 key={t.name}
                                 type="button"
                                 onClick={() => onTagClick(t.name)}
-                                className="max-w-[140px] truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
+                                className="inline-flex h-[18px] max-w-[140px] items-center truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 text-[10px] font-medium leading-none text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
                               >
                                 {t.name}
                               </button>
                             ) : (
                               <span
                                 key={t.name}
-                                className="max-w-[140px] truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
+                                className="inline-flex h-[18px] max-w-[140px] items-center truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 text-[10px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                               >
                                 {t.name}
                               </span>
@@ -179,10 +179,10 @@ export function LibraryTable({ games, onTagClick }: LibraryTableProps) {
                 <td className="hidden max-w-[200px] px-3 py-3 align-middle md:table-cell">
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="inline-flex items-center gap-1.5">
-                      <span className="rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]">
+                      <span className="inline-flex h-5 items-center justify-center rounded border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 font-mono text-[11px] font-medium leading-none text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]">
                         {copyLabel}
                       </span>
-                      <span className="rounded border border-[#e2e5ea] bg-transparent px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase leading-none text-[#6b7280] dark:border-[#252a34] dark:text-[#9aa3b2]">
+                      <span className="inline-flex h-5 items-center justify-center rounded border border-[#e2e5ea] bg-transparent px-1.5 font-mono text-[10px] font-medium leading-none uppercase text-[#6b7280] dark:border-[#252a34] dark:text-[#9aa3b2]">
                         {g.source === "own" ? "OWN" : "FAMILY"}
                       </span>
                     </div>

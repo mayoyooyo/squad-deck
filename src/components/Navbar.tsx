@@ -125,7 +125,7 @@ export function Navbar() {
               <span className="truncate font-display text-base font-bold leading-tight tracking-tight">
                 {APP_CONFIG.APP_NAME}
               </span>
-              <span className="hidden rounded-md border border-blue-500/25 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-600 sm:inline dark:text-blue-400">
+              <span className="hidden h-[18px] items-center justify-center rounded-md border border-blue-500/25 bg-blue-500/10 px-1.5 font-mono text-[10px] font-semibold leading-none text-blue-600 sm:inline-flex dark:text-blue-400">
                 v{APP_CONFIG.APP_VERSION}
               </span>
             </div>
@@ -203,12 +203,12 @@ export function Navbar() {
                 ) : (
                   <UserIcon className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span className="hidden max-w-[110px] truncate sm:inline">
+                <span className="hidden max-w-[110px] truncate leading-[1.3] sm:inline">
                   {user.displayName}
                 </span>
                 <span
                   className={cn(
-                    "hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase sm:inline",
+                    "hidden h-[18px] shrink-0 items-center justify-center rounded px-1.5 font-mono text-[9px] font-semibold leading-none uppercase sm:inline-flex",
                     roleBadgeClass
                   )}
                 >

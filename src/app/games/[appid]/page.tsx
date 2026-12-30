@@ -306,7 +306,7 @@ export default function GameDetailPage() {
               <Users className="h-4 w-4 text-[#6b7280]" />
               <span>Who Owns This Game</span>
             </h2>
-            <span className="rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 py-0.5 font-mono text-xs font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+            <span className="inline-flex h-6 items-center justify-center rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 font-mono text-xs font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
               {game.copyCount} {game.copyCount === 1 ? "copy" : "copies"}
             </span>
           </div>
@@ -334,7 +334,7 @@ export default function GameDetailPage() {
                     <span className="flex items-center gap-1.5 truncate font-medium text-[#0f1115] dark:text-[#f0f2f5]">
                       {owner.displayName}
                       {owner.isPrimary ? (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-700 dark:text-amber-400">
+                        <span className="inline-flex h-[18px] shrink-0 items-center justify-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-1 font-mono text-[9px] font-medium leading-none text-amber-700 dark:text-amber-400">
                           <Crown className="h-2.5 w-2.5" />
                           HEAD
                         </span>

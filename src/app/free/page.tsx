@@ -251,17 +251,17 @@ export default function FreeGamesPage() {
                       />
                     ) : null}
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      <span className="rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-[#f0f2f5]">
+                      <span className="inline-flex h-5 items-center justify-center rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2 font-mono text-[10px] font-medium leading-none uppercase text-[#f0f2f5]">
                         {item.store}
                       </span>
                       {item.ownedOnSteam ? (
-                        <span className="rounded-md border border-white/10 bg-[#171a21]/90 px-2 py-0.5 font-mono text-[10px] font-medium text-[#f0f2f5]">
+                        <span className="inline-flex h-5 items-center justify-center rounded-md border border-white/10 bg-[#171a21]/90 px-2 font-mono text-[10px] font-medium leading-none text-[#f0f2f5]">
                           Owned on Steam
                         </span>
                       ) : null}
                     </div>
                     {item.originalPriceText ? (
-                      <span className="absolute top-2.5 right-2.5 rounded-md bg-emerald-500 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0a0b0e] line-through">
+                      <span className="absolute top-2.5 right-2.5 inline-flex h-5 items-center justify-center rounded-md bg-emerald-500 px-2 font-mono text-[10px] font-semibold leading-none text-[#0a0b0e] line-through">
                         {item.originalPriceText}
                       </span>
                     ) : null}

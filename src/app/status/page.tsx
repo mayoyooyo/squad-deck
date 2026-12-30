@@ -371,7 +371,7 @@ export default function StatusPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                            "inline-flex h-5 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] font-semibold leading-none uppercase tracking-wider",
                             online
                               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : booting
@@ -409,7 +409,7 @@ export default function StatusPage() {
 
                     <span
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide",
+                        "inline-flex h-6 shrink-0 items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] font-semibold leading-none uppercase tracking-wide",
                         online && !s.pinAwake && s.playerCount === 0 && remainingSec !== null
                           ? "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-400"
                           : "border-[#e2e5ea] bg-[#f3f4f6] text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"

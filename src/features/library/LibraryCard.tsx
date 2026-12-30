@@ -39,10 +39,10 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0b0e]/80 via-transparent to-transparent" />
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-          <span className="rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2 py-0.5 font-mono text-[11px] font-medium leading-tight text-[#f0f2f5]">
+          <span className="inline-flex h-5 items-center justify-center rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2 font-mono text-[11px] font-medium leading-none text-[#f0f2f5]">
             {game.copyCount} {game.copyCount === 1 ? "copy" : "copies"}
           </span>
-          <span className="rounded-md border border-white/10 bg-[#171a21]/90 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase leading-tight text-[#f0f2f5]">
+          <span className="inline-flex h-5 items-center justify-center rounded-md border border-white/10 bg-[#171a21]/90 px-1.5 font-mono text-[10px] font-medium leading-none uppercase text-[#f0f2f5]">
             {game.source === "own" ? "OWN" : "FAMILY"}
           </span>
         </div>
@@ -96,7 +96,7 @@ export function LibraryCard({ game, onTagClick }: LibraryCardProps) {
               key={t.name}
               type="button"
               onClick={() => onTagClick(t.name)}
-              className="max-w-[160px] truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 text-[11px] font-medium leading-tight text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
+              className="inline-flex h-5 max-w-[160px] items-center truncate rounded border border-[#e2e5ea] bg-[#f3f4f6] px-2 text-[11px] font-medium leading-none text-[#4b5563] transition-colors hover:border-[#cfd5de] hover:text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2] dark:hover:border-[#323946] dark:hover:text-[#f0f2f5]"
             >
               {t.name}
             </button>

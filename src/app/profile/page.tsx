@@ -412,7 +412,7 @@ function ProfileContent() {
   const roleBadge = (role: "head" | "member" | "guest" | "pending") => {
     if (role === "head") {
       return (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-600 dark:text-amber-400">
+        <span className="inline-flex h-5 shrink-0 items-center justify-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/15 px-2 font-mono text-[10px] font-semibold leading-none uppercase text-amber-600 dark:text-amber-400">
           <Crown className="h-3 w-3" />
           HOST
         </span>
@@ -420,20 +420,20 @@ function ProfileContent() {
     }
     if (role === "pending") {
       return (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
+        <span className="inline-flex h-5 shrink-0 items-center justify-center gap-1 rounded-md bg-amber-500/12 px-2 font-mono text-[10px] font-semibold leading-none uppercase text-amber-700 dark:text-amber-400">
           PENDING
         </span>
       );
     }
     if (role === "guest") {
       return (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+        <span className="inline-flex h-5 shrink-0 items-center justify-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[10px] font-semibold leading-none uppercase text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
           GUEST &middot; READ-ONLY
         </span>
       );
     }
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+      <span className="inline-flex h-5 shrink-0 items-center justify-center gap-1 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[10px] font-semibold leading-none uppercase text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
         MEMBER
       </span>
     );
@@ -577,18 +577,18 @@ function ProfileContent() {
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {user.steamVerified ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <span className="inline-flex h-5 items-center justify-center gap-1 rounded-md bg-emerald-500/12 px-1.5 font-mono text-[10px] font-medium leading-none text-emerald-700 dark:text-emerald-400">
                           <CheckCircle2 className="h-3 w-3" />
                           Verified
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                        <span className="inline-flex h-5 items-center justify-center gap-1 rounded-md bg-amber-500/12 px-1.5 font-mono text-[10px] font-medium leading-none text-amber-700 dark:text-amber-400">
                           <ShieldAlert className="h-3 w-3" />
                           Unverified
                         </span>
                       )}
                       {user.steamVisibilityState !== null && user.steamVisibilityState !== 3 ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                        <span className="inline-flex h-5 items-center justify-center gap-1 rounded-md bg-amber-500/12 px-1.5 font-mono text-[10px] font-medium leading-none text-amber-700 dark:text-amber-400">
                           <EyeOff className="h-3 w-3" />
                           Private
                         </span>
@@ -806,7 +806,7 @@ function ProfileContent() {
                 <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
                   <Users className="h-4 w-4 text-[#6b7280]" />
                   <span>{family?.name || "Family Members"}</span>
-                  <span className="rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                  <span className="inline-flex h-5 items-center justify-center rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[11px] font-medium leading-none text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                     {family?.memberCount ?? 0}
                   </span>
                 </h2>
@@ -860,7 +860,7 @@ function ProfileContent() {
                               </span>
                               {roleBadge(m.role)}
                               {!m.hasLoggedIn ? (
-                                <span className="rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21]">
+                                <span className="inline-flex h-[18px] items-center justify-center rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-1.5 font-mono text-[9px] font-medium leading-none text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21]">
                                   ADDED BY HOST
                                 </span>
                               ) : null}
@@ -927,7 +927,7 @@ function ProfileContent() {
                     <span className="truncate">
                       Games Owned by {selectedLabel || "Member"}
                     </span>
-                    <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                    <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[11px] font-medium leading-none text-[#6b7280] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                       {gamesTotal}
                     </span>
                   </h2>

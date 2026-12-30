@@ -1126,7 +1126,7 @@ export function ServerFormModal({
                       </span>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
+                          "inline-flex h-5 shrink-0 items-center justify-center rounded-full px-2 font-mono text-[11px] font-semibold leading-none",
                           ramZone === "danger"
                             ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
                             : ramZone === "warn"
@@ -1211,7 +1211,7 @@ export function ServerFormModal({
                       </span>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
+                          "inline-flex h-5 shrink-0 items-center justify-center rounded-full px-2 font-mono text-[11px] font-semibold leading-none",
                           cpuZone === "danger"
                             ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
                             : cpuZone === "warn"
@@ -1298,7 +1298,7 @@ export function ServerFormModal({
                     <label className={LABEL_CLS}>Assigned Port</label>
                     <div className="flex h-10 items-center justify-between gap-2 overflow-hidden rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3.5 font-mono text-xs font-semibold leading-none text-[#0f1115] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]">
                       <span className="truncate">:{hostPort || currentCatalog.defaultPort}</span>
-                      <span className="shrink-0 rounded bg-[#e2e5ea] px-1.5 py-0.5 text-[10px] uppercase text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]">
+                      <span className="inline-flex h-5 shrink-0 items-center justify-center rounded bg-[#e2e5ea] px-1.5 text-[10px] leading-none uppercase text-[#4b5563] dark:bg-[#252a34] dark:text-[#9aa3b2]">
                         {currentCatalog.protocol}
                       </span>
                     </div>
@@ -2167,7 +2167,7 @@ export function ServerFormModal({
                         Live Provisioning Checklist
                       </span>
                       {deployResult?.ok ? (
-                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        <span className="inline-flex h-5 items-center justify-center rounded-full bg-emerald-500/15 px-2.5 font-mono text-[10px] font-semibold leading-none text-emerald-700 dark:text-emerald-400">
                           Complete
                         </span>
                       ) : deploying ? (

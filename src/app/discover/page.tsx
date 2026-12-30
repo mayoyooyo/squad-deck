@@ -490,11 +490,11 @@ export default function DiscoverPage() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0b0e]/80 via-transparent to-transparent" />
                         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                           {item.discountPct > 0 ? (
-                            <span className="rounded-md bg-emerald-500 px-2 py-0.5 font-mono text-xs font-semibold text-[#0a0b0e]">
+                            <span className="inline-flex h-5 items-center justify-center rounded-md bg-emerald-500 px-2 font-mono text-xs font-semibold leading-none text-[#0a0b0e]">
                               -{item.discountPct}%
                             </span>
                           ) : null}
-                          <span className="rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2.5 py-0.5 font-mono text-xs font-medium text-[#f0f2f5]">
+                          <span className="inline-flex h-5 items-center justify-center rounded-md border border-white/10 bg-[#0a0b0e]/85 px-2.5 font-mono text-xs font-medium leading-none text-[#f0f2f5]">
                             {formatThb(item.priceThb)}
                           </span>
                         </div>
@@ -540,7 +540,7 @@ export default function DiscoverPage() {
                           {item.tags.slice(0, 4).map((tag) => (
                             <span
                               key={tag}
-                              className="rounded border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 text-[11px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
+                              className="inline-flex h-5 items-center justify-center rounded border border-[#e2e5ea] bg-[#f3f4f6] px-2 text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
                             >
                               {tag}
                             </span>
@@ -747,7 +747,7 @@ export default function DiscoverPage() {
                           <h3 className="truncate text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {fw.name}
                           </h3>
-                          <span className="shrink-0 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
+                          <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[10px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
                             {fw.friendCount} {fw.friendCount > 1 ? "friends" : "friend"}
                           </span>
                         </div>
@@ -787,7 +787,7 @@ export default function DiscoverPage() {
                           <h3 className="truncate text-[15px] font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                             {item.name}
                           </h3>
-                          <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-amber-700 dark:text-amber-400">
+                          <span className="inline-flex h-5 shrink-0 items-center justify-center rounded border border-amber-500/30 bg-amber-500/10 px-2 font-mono text-[10px] font-medium leading-none uppercase text-amber-700 dark:text-amber-400">
                             {item.reason === "need_extra_copy" ? "2nd Copy" : "New Game"}
                           </span>
                         </div>

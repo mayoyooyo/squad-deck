@@ -398,7 +398,7 @@ export function ServerCard({
           {srv.playerCount}/{srv.maxPlayers} players
         </span>
         {showAutoSleepCountdown ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-400">
+          <span className="inline-flex h-5 items-center justify-center gap-1 rounded-full bg-amber-500/12 px-2 font-medium leading-none text-amber-700 dark:text-amber-400">
             <Clock className="h-3 w-3" />
             {formatCountdown(srv.autoSleepRemainingSec!)}
           </span>
@@ -454,7 +454,7 @@ export function ServerCard({
           {srv.mods.slice(0, 5).map((m) => (
             <span
               key={m}
-              className="max-w-full truncate rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 py-0.5 font-mono text-[10px] font-medium text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
+              className="inline-flex h-5 max-w-full items-center truncate rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2 font-mono text-[10px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]"
             >
               {m}
             </span>

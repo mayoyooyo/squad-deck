@@ -1084,7 +1084,7 @@ export function ServersWorkspace() {
                   <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4b5563] dark:text-[#9aa3b2]">
                     <span className="truncate">Reserved Limits</span>
                     {reservedOverUsable ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="inline-flex h-5 shrink-0 items-center justify-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 font-mono text-[10px] font-semibold leading-none text-amber-700 dark:text-amber-400">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         Over
                       </span>
@@ -1125,7 +1125,7 @@ export function ServersWorkspace() {
                       <span className="truncate">Swap Memory</span>
                     </span>
                     {swapDanger ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-400">
+                      <span className="inline-flex h-5 shrink-0 items-center justify-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 font-mono text-[10px] font-semibold leading-none text-rose-700 dark:text-rose-400">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         {swapPct}%
                       </span>
@@ -1179,7 +1179,7 @@ export function ServersWorkspace() {
                     {diskCritical || diskLow ? (
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold",
+                          "inline-flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-semibold leading-none",
                           diskCritical
                             ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
                             : "bg-amber-500/15 text-amber-700 dark:text-amber-400"
@@ -1338,7 +1338,7 @@ export function ServersWorkspace() {
                         className="flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-lg border border-[#e2e5ea] bg-[#f8f9fb] px-3 py-2 text-xs dark:border-[#252a34] dark:bg-[#171a21]"
                       >
                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                          <span className="shrink-0 rounded border border-[#e2e5ea] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-[#4b5563] dark:border-[#323946] dark:bg-[#111318] dark:text-[#9aa3b2]">
+                          <span className="inline-flex h-5 shrink-0 items-center justify-center rounded border border-[#e2e5ea] bg-white px-1.5 font-mono text-[10px] font-medium leading-none uppercase text-[#4b5563] dark:border-[#323946] dark:bg-[#111318] dark:text-[#9aa3b2]">
                             {act.action}
                           </span>
                           <span className="truncate font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">

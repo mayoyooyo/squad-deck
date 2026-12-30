@@ -470,7 +470,7 @@ export default function SettingsPage() {
                   <span className="font-display text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     Squad Mode (API Key)
                   </span>
-                  <span className="rounded-full bg-[#0f1115] px-2 py-0.5 text-[10px] font-medium text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]">
+                  <span className="inline-flex h-5 items-center justify-center rounded-full bg-[#0f1115] px-2 text-[10px] font-medium leading-none text-white dark:bg-[#f0f2f5] dark:text-[#0a0b0e]">
                     Recommended
                   </span>
                 </div>
@@ -497,7 +497,7 @@ export default function SettingsPage() {
                   <span className="font-display text-sm font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
                     Steam Family (token)
                   </span>
-                  <span className="rounded-full border border-[#e2e5ea] px-2 py-0.5 text-[10px] font-medium text-[#6b7280] dark:border-[#252a34] dark:text-[#9aa3b2]">
+                  <span className="inline-flex h-5 items-center justify-center rounded-full border border-[#e2e5ea] px-2 text-[10px] font-medium leading-none text-[#6b7280] dark:border-[#252a34] dark:text-[#9aa3b2]">
                     Advanced
                   </span>
                 </div>
