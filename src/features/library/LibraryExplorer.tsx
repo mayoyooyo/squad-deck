@@ -395,7 +395,7 @@ export function LibraryExplorer() {
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex h-7 max-w-full items-center gap-2 rounded-md border border-[#e2e5ea] bg-[#f8f9fb] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#9aa3b2]">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                  <span className="truncate">Steam Family · Remote Play Together · Squad Library</span>
+                  <span className="truncate">Steam Family · Library Hub · Server Deck</span>
                 </div>
                 {isGuest ? (
                   <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#e2e5ea] bg-[#f3f4f6] px-2.5 font-mono text-[11px] font-medium leading-none text-[#4b5563] dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#9aa3b2]">
@@ -410,12 +410,12 @@ export function LibraryExplorer() {
                 accent="cobalt"
                 className="mt-4 text-3xl font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5] sm:text-4xl lg:text-[42px] lg:leading-[1.1]"
               >
-                Pick tonight&apos;s co-op game in seconds.
+                All your family games &amp; servers, in one deck.
               </ColorSwipeHeading>
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2] sm:text-[15px]">
-                Unify owned and Steam Family shared titles, filter 1-copy Remote Play Together
-                games, and launch or host dedicated servers directly.
+                Browse owned and Steam Family shared games, check who owns what,
+                track Steam deals, and spin up dedicated game servers anytime.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -575,7 +575,7 @@ export function LibraryExplorer() {
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4b5563] dark:text-[#9aa3b2]">
               Libraries are private to your Steam Family. Sign in with Steam to browse and sync
-              shared co-op games. Or use Guest Quick View with your SteamID.
+              your shared library, or use Guest Quick View with your SteamID.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link

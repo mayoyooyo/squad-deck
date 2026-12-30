@@ -1,7 +1,7 @@
 export const APP_CONFIG = {
   APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "Squad Deck",
   APP_VERSION: "2.5.0",
-  TAGLINE: "Steam Family Library, Remote Play Together & Self-Hosted Server Deck",
+  TAGLINE: "Your Steam Family library hub & self-hosted game server deck",
   APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || "https://ggame.3513100.xyz",
   DB_PATH: process.env.DATABASE_PATH || "./data/squad-deck.db",
   ENRICH_TTL_MS: 7 * 24 * 60 * 60 * 1000, // 7 days

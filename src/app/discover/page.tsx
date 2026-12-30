@@ -289,7 +289,7 @@ export default function DiscoverPage() {
               </ColorSwipeHeading>
               <p className="mt-2 max-w-2xl text-sm text-[#4b5563] dark:text-[#9aa3b2]">
                 Taste-matched from your family library&apos;s top tags with every already-owned
-                AppID excluded, plus live Thailand (THB) sale tracking and a Single-Copy Co-op Advisor.
+                AppID excluded, with live Thailand (THB) Steam deals and curated recommendations.
               </p>
             </div>
 
