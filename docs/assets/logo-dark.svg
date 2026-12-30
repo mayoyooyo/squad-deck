@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <radialGradient id="sd-ld-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(128 32) rotate(90) scale(160 180)">
+      <stop stop-color="#3b82f6" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="sd-ld-amber" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(216 228) rotate(135) scale(120)">
+      <stop stop-color="#f59e0b" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Matte Carbon Dark outer tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#0a0b0e" />
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sd-ld-glow)" />
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sd-ld-amber)" />
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" stroke="#252a34" stroke-width="3" />
+
+  <!-- Subtle stacked server deck plates -->
+  <rect x="58" y="168" width="140" height="28" rx="10" fill="#111318" stroke="#252a34" stroke-width="2" />
+  <circle cx="76" cy="182" r="4" fill="#34d399" />
+  <rect x="90" y="179" width="54" height="6" rx="3" fill="#323946" />
+  <rect x="154" y="179" width="28" height="6" rx="3" fill="#1f242e" />
+
+  <rect x="46" y="140" width="164" height="30" rx="11" fill="#171a21" stroke="#323946" stroke-width="2" />
+  <circle cx="65" cy="155" r="4" fill="#3b82f6" />
+  <rect x="79" y="152" width="68" height="6" rx="3" fill="#323946" />
+  <rect x="157" y="152" width="35" height="6" rx="3" fill="#252a34" />
+
+  <!-- Matte Cobalt-rimmed gamepad deck -->
+  <rect x="40" y="56" width="176" height="90" rx="45" fill="#111318" stroke="#3b82f6" stroke-width="5" />
+
+  <!-- D-pad (Crisp Cobalt) -->
+  <rect x="83" y="83" width="13" height="36" rx="4" fill="#f0f2f5" />
+  <rect x="71.5" y="94.5" width="36" height="13" rx="4" fill="#f0f2f5" />
+
+  <!-- Center pill -->
+  <rect x="118" y="98" width="20" height="6" rx="3" fill="#323946" />
+
+  <!-- Action buttons (Steam Cobalt, Crisp Amber, Emerald) -->
+  <circle cx="164" cy="87" r="7.5" fill="#3b82f6" />
+  <circle cx="182" cy="101" r="7.5" fill="#fbbf24" />
+  <circle cx="164" cy="115" r="7.5" fill="#34d399" />
+  <circle cx="146" cy="101" r="7.5" fill="#9aa3b2" />
+</svg>
