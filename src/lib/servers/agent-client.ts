@@ -1,3 +1,4 @@
+import type { PlayitStatus } from "@/lib/servers/playit";
 import { APP_CONFIG } from "@/lib/config";
 import type { AllocatedPortMapping } from "@/lib/servers/catalog";
 import { getRuntimeSettings } from "@/lib/settings";
@@ -747,4 +748,108 @@ export async function getOverviewFromAgent(
 
   overviewInFlight.set(forceRefresh, task);
   return task;
+}
+
+
+const PLAYIT_COMPOSE_HINT =
+  "PLAYIT_SECRET=<your_secret> docker compose --profile host --profile tunnel up -d playit";
+
+export async function getPlayitStatusFromAgent(): Promise<PlayitStatus> {
+  const fallback = (mode: "live_agent" | "local_preview", detail?: string): PlayitStatus => ({
+    available: false,
+    exists: false,
+    running: false,
+    status: "unavailable",
+    startedAt: null,
+    restartCount: 0,
+    networkMode: null,
+    hasSecretKey: false,
+    agentId: null,
+    accountStatus: null,
+    tunnelCount: 0,
+    pendingTunnelCount: 0,
+    disabledTunnelCount: 0,
+    claimUrl: null,
+    lastError: null,
+    connected: false,
+    dashboardUrl: "https://playit.gg/account/agents",
+    checkedAt: Date.now(),
+    mode,
+    composeHint: PLAYIT_COMPOSE_HINT,
+    detail,
+  });
+
+  if (!isLiveAgentConfigured()) {
+    return fallback("local_preview", "game-dock agent is not configured.");
+  }
+
+  try {
+    const res = await fetch(`${getAgentBaseUrl()}/api/playit/status`, {
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return fallback("live_agent", `game-dock returned HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as Partial<PlayitStatus>;
+    return {
+      available: true,
+      exists: Boolean(data.exists),
+      running: Boolean(data.running),
+      status: data.status || "unknown",
+      startedAt: data.startedAt ?? null,
+      restartCount: Number(data.restartCount ?? 0),
+      networkMode: data.networkMode ?? null,
+      hasSecretKey: Boolean(data.hasSecretKey),
+      agentId: data.agentId ?? null,
+      accountStatus: data.accountStatus ?? null,
+      tunnelCount: Number(data.tunnelCount ?? 0),
+      pendingTunnelCount: Number(data.pendingTunnelCount ?? 0),
+      disabledTunnelCount: Number(data.disabledTunnelCount ?? 0),
+      claimUrl: data.claimUrl ?? null,
+      lastError: data.lastError ?? null,
+      connected: Boolean(data.connected),
+      dashboardUrl: data.dashboardUrl || "https://playit.gg/account/agents",
+      checkedAt: Date.now(),
+      mode: "live_agent",
+      composeHint: PLAYIT_COMPOSE_HINT,
+    };
+  } catch (err) {
+    return fallback(
+      "live_agent",
+      err instanceof Error ? err.message : "Failed to reach game-dock."
+    );
+  }
+}
+
+export async function restartPlayitOnAgent(): Promise<{ ok: boolean; detail: string }> {
+  if (!isLiveAgentConfigured()) {
+    return { ok: false, detail: "game-dock agent is not configured." };
+  }
+  try {
+    const res = await fetch(`${getAgentBaseUrl()}/api/playit/restart`, {
+      method: "POST",
+      headers: getAgentHeaders(),
+      signal: AbortSignal.timeout(15000),
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      message?: string;
+      error?: string;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        detail: data?.error || `Failed to restart playit-agent (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true, detail: data.message || "Restarted playit-agent." };
+  } catch (err) {
+    return {
+      ok: false,
+      detail: err instanceof Error ? err.message : "Failed to reach game-dock.",
+    };
+  }
 }

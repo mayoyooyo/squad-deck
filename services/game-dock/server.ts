@@ -1095,6 +1095,128 @@ async function handleRequest(req: Request): Promise<Response> {
     return json({ error: "Unauthorized" }, 401);
   }
 
+  if (req.method === "GET" && path === "/api/playit/status") {
+    const PLAYIT_CONTAINER = "playit-agent";
+    const redactPlayit = (input: string) =>
+      input
+        .replace(/\b(SECRET_KEY|secret_key|secret|api_key|token|authorization)\s*[=:]\s*([^\s"',;]+)/gi, "$1=REDACTED")
+        .replace(/\b[0-9a-f]{48,}\b/gi, "REDACTED");
+
+    const insp = await runCmd([
+      "docker",
+      "inspect",
+      PLAYIT_CONTAINER,
+      "--format",
+      "{{json .State}}|{{.HostConfig.NetworkMode}}|{{range .Config.Env}}{{println .}}{{end}}",
+    ]);
+
+    if (!insp.ok) {
+      return json({
+        ok: true,
+        exists: false,
+        running: false,
+        status: "not_installed",
+        startedAt: null,
+        restartCount: 0,
+        networkMode: null,
+        hasSecretKey: false,
+        agentId: null,
+        accountStatus: null,
+        tunnelCount: 0,
+        pendingTunnelCount: 0,
+        disabledTunnelCount: 0,
+        claimUrl: null,
+        lastError: null,
+        connected: false,
+        dashboardUrl: "https://playit.gg/account/agents",
+      });
+    }
+
+    const firstPipe = insp.stdout.indexOf("|");
+    const secondPipe = insp.stdout.indexOf("|", firstPipe + 1);
+    const stateJson = firstPipe >= 0 ? insp.stdout.slice(0, firstPipe) : "{}";
+    const networkMode =
+      firstPipe >= 0 && secondPipe > firstPipe
+        ? insp.stdout.slice(firstPipe + 1, secondPipe).trim() || null
+        : null;
+    const envBlock = secondPipe >= 0 ? insp.stdout.slice(secondPipe + 1) : "";
+    const hasSecretKey = /^SECRET_KEY=.+/m.test(envBlock);
+
+    let running = false;
+    let status = "unknown";
+    let startedAt: string | null = null;
+    let restartCount = 0;
+    try {
+      const st = JSON.parse(stateJson) as {
+        Running?: boolean;
+        Status?: string;
+        StartedAt?: string;
+        RestartCount?: number;
+      };
+      running = Boolean(st.Running);
+      status = st.Status || (running ? "running" : "stopped");
+      startedAt = st.StartedAt || null;
+      restartCount = Number(st.RestartCount ?? 0);
+    } catch {
+      // ignore malformed inspect output
+    }
+
+    const logsRes = await runCmd(["docker", "logs", "--tail", "100", PLAYIT_CONTAINER]);
+    const rawLogs = [logsRes.stdout, logsRes.stderr].filter(Boolean).join("\n");
+
+    const agentIdMatch = rawLogs.match(/agent_id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    const statusMatch = rawLogs.match(/account_status="([^"]+)"/i);
+    const tunnelMatch = rawLogs.match(/tunnel_count=(\d+)/i);
+    const pendingMatch = rawLogs.match(/pending_tunnel_count=(\d+)/i);
+    const disabledMatch = rawLogs.match(/disabled_tunnel_count=(\d+)/i);
+    const claimMatches = Array.from(rawLogs.matchAll(/https:\/\/playit\.gg\/claim\/[A-Za-z0-9_-]+/g));
+    const claimUrl = claimMatches.length > 0 ? claimMatches[claimMatches.length - 1][0] : null;
+    const connected = running && /playit connected; tunnels loaded/i.test(rawLogs);
+
+    const logLines = rawLogs.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let lastError: string | null = null;
+    for (let i = logLines.length - 1; i >= 0; i--) {
+      if (/\bERROR\b/i.test(logLines[i])) {
+        lastError = redactPlayit(logLines[i]).slice(0, 260);
+        break;
+      }
+    }
+
+    const agentId = agentIdMatch ? agentIdMatch[1] : null;
+    return json({
+      ok: true,
+      exists: true,
+      running,
+      status,
+      startedAt,
+      restartCount,
+      networkMode,
+      hasSecretKey,
+      agentId,
+      accountStatus: statusMatch ? statusMatch[1] : null,
+      tunnelCount: tunnelMatch ? Number(tunnelMatch[1]) : 0,
+      pendingTunnelCount: pendingMatch ? Number(pendingMatch[1]) : 0,
+      disabledTunnelCount: disabledMatch ? Number(disabledMatch[1]) : 0,
+      claimUrl,
+      lastError,
+      connected,
+      dashboardUrl: agentId
+        ? `https://playit.gg/account/agents/${encodeURIComponent(agentId)}`
+        : "https://playit.gg/account/agents",
+    });
+  }
+
+  if (req.method === "POST" && path === "/api/playit/restart") {
+    const res = await runCmd(["docker", "restart", "playit-agent"]);
+    if (!res.ok) {
+      return json(
+        { ok: false, error: res.stderr || "Failed to restart playit-agent container." },
+        500
+      );
+    }
+    return json({ ok: true, message: "Restarted playit-agent container." });
+  }
+
   if (req.method === "GET" && path === "/api/overview") {
     const forceRefresh = url.searchParams.get("refresh") === "1";
     const overview = await getOverview(forceRefresh);

@@ -70,7 +70,9 @@ interface MinecraftTuningPanelProps {
   modsText: string;
   onChange: (patch: Partial<ServerConfigData>, markCustom?: boolean) => void;
   onApplyPreset: (presetId: Exclude<MinecraftTuningPresetId, "custom">) => void;
-  onAddPerfMods: (slugs: string[]) => void;
+  hideModsGroup?: boolean;
+  onOpenModsTab?: () => void;
+  onAddPerfMods?: (slugs: string[]) => void;
 }
 
 function BoolToggle({
@@ -151,6 +153,8 @@ export function MinecraftTuningPanel({
   flavor,
   config,
   modsText,
+  hideModsGroup = false,
+  onOpenModsTab,
   onChange,
   onApplyPreset,
   onAddPerfMods,
@@ -500,6 +504,30 @@ export function MinecraftTuningPanel({
       </div>
 
       {/* Group 4: Mods & Dependencies */}
+      {hideModsGroup ? (
+        onOpenModsTab ? (
+          <button
+            type="button"
+            onClick={onOpenModsTab}
+            className="flex w-full items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-blue-500/[0.05] px-4 py-3 text-left transition hover:border-blue-500/55"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Package className="h-4 w-4 shrink-0 text-blue-500" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                  {flavorKey === "PAPER" ? "Plugins" : "Mods"} moved to dedicated tab
+                </div>
+                <div className="text-[11px] text-[#6b7280] dark:text-[#9aa3b2]">
+                  Browse Modrinth live, check compatibility &amp; required deps, and install in 1 click.
+                </div>
+              </div>
+            </div>
+            <span className="shrink-0 font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+              Open Tab &rarr;
+            </span>
+          </button>
+        ) : null
+      ) : (
       <div className="overflow-hidden rounded-xl border border-[#e2e5ea] dark:border-[#252a34]">
         <GroupHeader
           icon={Package}
@@ -523,7 +551,7 @@ export function MinecraftTuningPanel({
                 <button
                   type="button"
                   disabled={missingPerfMods.length === 0}
-                  onClick={() => onAddPerfMods(perfMods)}
+                  onClick={() => onAddPerfMods?.(perfMods)}
                   className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-[11px] font-semibold leading-none text-white transition hover:bg-[#2563eb] disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -556,6 +584,7 @@ export function MinecraftTuningPanel({
           </div>
         ) : null}
       </div>
+      )}
 
       {/* Group 5: Network & Branding */}
       <div className="overflow-hidden rounded-xl border border-[#e2e5ea] dark:border-[#252a34]">

@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.8.0 (2026-12-31)
+
+- **Minecraft Catalog Enabled:**
+  - Moved `minecraft` into `READY_IDS` in `CatalogSection.tsx` (fixing missing `Create Server` button after `v2.7.0`).
+- **Dedicated Minecraft `Mods` / `Plugins` Tab (Modrinth API v2):**
+  - Converted `ServerFormModal` to a dynamic step wizard (`basics` → `tuning` → `mods` → `deploy`) showing a dedicated **`Plugins`** tab for `Paper` and **`Mods`** tab for `Fabric` / `NeoForge` / `Forge` (hidden for `Vanilla`).
+  - Upgraded `GET /api/servers/mods/search` with `requireAdminAuth`, rate limiting, `api.modrinth.com` SSRF allowlist, bounded cache, `singleflight`, pagination, sort, category filters, and server/client compatibility classification (`Server Only`, `Server Ready`, `Client + Server`, `Client Only`).
+  - Added `GET /api/servers/mods/modrinth/deps` to resolve compatible builds and required/incompatible dependencies with 1-click **`Add Required`** warnings.
+  - Created `MinecraftModsTab.tsx` with live search, shimmer skeletons, 1-click Add/Remove, removable selected pills, live RAM advisor feedback, `+ Add Perf Mods/Plugins`, and collapsible quick paste.
+  - Simplified `MinecraftTuningPanel.tsx` by hiding the duplicate Mods group when the dedicated tab is active.
+- **In-Web `playit.gg` Tunnel Setup Helper:**
+  - Added read-only `GET /api/playit/status` and fixed-container `POST /api/playit/restart` in `services/game-dock/server.ts` (strict secret redaction, `Bun.spawn` arg arrays).
+  - Added `GET`/`POST /api/servers/playit` and `src/lib/servers/playit.ts` parser helpers.
+  - Created `PlayitSetupModal.tsx` wired to a new **`Tunnel`** button (with live status dot) on `/servers` toolbar and a post-deploy shortcut in `ServerFormModal`: displays live agent status, claim/dashboard links, per-server copy-paste local target (`127.0.0.1:<port>`), public address saver (`PATCH /api/servers/[id]`), restart button, and Cloudflare Grey Cloud tip.
+- Added unit tests in `tests/modrinth-and-playit.test.ts`.
+- Bumped `APP_VERSION` and `package.json` to **`2.8.0`**.
+
 ## v2.7.0 (2026-12-31)
 
 - **Minecraft Pro Tuning (`itzg/minecraft-server`):**

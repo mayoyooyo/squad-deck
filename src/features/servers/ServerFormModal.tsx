@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Globe,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -34,10 +35,11 @@ import {
   type ServerConfigData,
 } from "@/lib/servers/catalog";
 import { cn, isPublicAddress } from "@/lib/utils";
+import { MinecraftModsTab } from "./MinecraftModsTab";
 import { MinecraftTuningPanel } from "./MinecraftTuningPanel";
 import type { CatalogEntry, HostBudget, HostedServerItem } from "./types";
 
-type WizardStep = 1 | 2 | 3;
+type WizardStep = "basics" | "tuning" | "mods" | "deploy";
 type ModSideFilter = "all" | "server" | "both" | "hide-client" | "compatible";
 
 interface ModioModHit {
@@ -270,6 +272,7 @@ interface ServerFormModalProps {
   submitting: boolean;
   error: string | null;
   onClose: () => void;
+  onOpenPlayit?: () => void;
   onSubmit: (values: ServerFormValues) => Promise<SubmitResult>;
 }
 
@@ -286,6 +289,7 @@ export function ServerFormModal({
   defaultPublicAddr = "",
   submitting,
   error,
+  onOpenPlayit,
   onClose,
   onSubmit,
 }: ServerFormModalProps) {
@@ -299,9 +303,9 @@ export function ServerFormModal({
   const isCoreKeeper = currentCatalog.id === "core-keeper";
   const isMinecraft = currentCatalog.id === "minecraft";
 
-  const [step, setStep] = useState<WizardStep>(1);
+  const [step, setStep] = useState<WizardStep>("basics");
   const [direction, setDirection] = useState<1 | -1>(1);
-  const [maxVisitedStep, setMaxVisitedStep] = useState<WizardStep>(isEdit ? 3 : 1);
+  const [maxVisitedIdx, setMaxVisitedIdx] = useState<number>(isEdit ? 99 : 0);
 
   const [showTips, setShowTips] = useState(false);
   const [showAdvancedResources, setShowAdvancedResources] = useState(false);
@@ -389,6 +393,27 @@ export function ServerFormModal({
       mcPreset: presetId,
     }));
   };
+
+  const hasMinecraftModsTab =
+    isMinecraft && flavor.trim().toUpperCase() !== "VANILLA";
+  const isMcPaper = flavor.trim().toUpperCase() === "PAPER";
+
+  const handleRemoveModSlug = (slug: string) => {
+    const target = slug.trim().toLowerCase();
+    setModsText((prev) =>
+      prev
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter((s) => s && s.toLowerCase() !== target)
+        .join(", ")
+    );
+  };
+
+  useEffect(() => {
+    if (!hasMinecraftModsTab && step === "mods") {
+      setStep("tuning");
+    }
+  }, [hasMinecraftModsTab, step]);
 
   const handleAddMcPerfMods = (slugs: string[]) => {
     setModsText((prev) => {
@@ -675,47 +700,76 @@ export function ServerFormModal({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
-      id: 1,
+      id: "basics",
       title: "Name & Resources",
       subtitle: "Version, RAM, CPU, sleep",
       icon: Sliders,
     },
     {
-      id: 2,
-      title: "World & Mods",
-      subtitle: isCoreKeeper ? "World, mod.io & env" : "Gameplay & mods",
-      icon: Package,
+      id: "tuning",
+      title: hasMinecraftModsTab ? "World & Tuning" : "World & Mods",
+      subtitle: isCoreKeeper
+        ? "World, mod.io & env"
+        : hasMinecraftModsTab
+          ? "JVM flags & gameplay"
+          : "Gameplay & mods",
+      icon: hasMinecraftModsTab ? Sliders : Package,
     },
+    ...(hasMinecraftModsTab
+      ? [
+          {
+            id: "mods" as WizardStep,
+            title: isMcPaper ? "Plugins" : "Mods",
+            subtitle: isMcPaper ? "Modrinth plugins" : "Modrinth mods & deps",
+            icon: Package,
+          },
+        ]
+      : []),
     {
-      id: 3,
+      id: "deploy",
       title: isEdit ? "Review & Save" : "Review & Deploy",
       subtitle: isEdit ? "Confirm changes" : "Summary & live deploy",
       icon: Rocket,
     },
   ];
 
+  const currentStepIdx = Math.max(0, steps.findIndex((s) => s.id === step));
+  const isFirstStep = currentStepIdx === 0;
+  const isLastStep = currentStepIdx === steps.length - 1;
+
   const canGoToStep = (target: WizardStep) => {
     if (deploying) return false;
     if (isEdit) return true;
-    return target <= maxVisitedStep;
+    const idx = steps.findIndex((s) => s.id === target);
+    return idx >= 0 && idx <= maxVisitedIdx;
+  };
+
+  const goToStep = (target: WizardStep) => {
+    const targetIdx = steps.findIndex((s) => s.id === target);
+    if (targetIdx < 0 || target === step) return;
+    setLocalError(null);
+    setDirection(targetIdx > currentStepIdx ? 1 : -1);
+    setStep(target);
+    if (targetIdx > maxVisitedIdx) setMaxVisitedIdx(targetIdx);
   };
 
   const goToNext = () => {
     setLocalError(null);
-    if (step === 1 && name.trim().length < 2) {
+    if (step === "basics" && name.trim().length < 2) {
       setLocalError("Please enter a server name (at least 2 characters).");
       return;
     }
-    const next = Math.min(3, step + 1) as WizardStep;
+    const nextIdx = Math.min(steps.length - 1, currentStepIdx + 1);
     setDirection(1);
-    setStep(next);
-    if (next > maxVisitedStep) setMaxVisitedStep(next);
+    setStep(steps[nextIdx].id);
+    if (nextIdx > maxVisitedIdx) setMaxVisitedIdx(nextIdx);
   };
 
   const goToPrev = () => {
     setLocalError(null);
+    const prevIdx = Math.max(0, currentStepIdx - 1);
     setDirection(-1);
-    setStep(Math.max(1, step - 1) as WizardStep);
+    setStep(steps[prevIdx].id);
   };
 
   const buildPayload = (): ServerFormValues => {
@@ -778,7 +832,7 @@ export function ServerFormModal({
 
     if (name.trim().length < 2) {
       setLocalError("Please enter a server name (at least 2 characters).");
-      setStep(1);
+      setStep("basics");
       return;
     }
 
@@ -959,10 +1013,10 @@ export function ServerFormModal({
           {/* Left Stepper / Sidebar */}
           <aside className="flex shrink-0 flex-col border-b border-[#e2e5ea] bg-[#f8f9fb] p-3 md:w-56 md:border-r md:border-b-0 md:p-4 dark:border-[#252a34] dark:bg-[#0d0f13]">
             <nav className="flex gap-1.5 overflow-x-auto md:flex-col md:overflow-visible">
-              {steps.map((s) => {
+              {steps.map((s, idx) => {
                 const Icon = s.icon;
                 const active = step === s.id;
-                const completed = !isEdit && step > s.id && !deployResult?.error;
+                const completed = !isEdit && currentStepIdx > idx && !deployResult?.error;
                 const allowed = canGoToStep(s.id);
                 return (
                   <button
@@ -971,9 +1025,7 @@ export function ServerFormModal({
                     disabled={!allowed}
                     onClick={() => {
                       if (allowed && s.id !== step) {
-                        setLocalError(null);
-                        setDirection(s.id > step ? 1 : -1);
-                        setStep(s.id);
+                        goToStep(s.id);
                       }
                     }}
                     className={cn(
@@ -1109,7 +1161,7 @@ export function ServerFormModal({
                 transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               >
             {/* STEP 1: NAME & RESOURCES */}
-            {step === 1 ? (
+            {step === "basics" ? (
               <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
@@ -1534,7 +1586,7 @@ export function ServerFormModal({
             ) : null}
 
             {/* STEP 2: WORLD & MODS */}
-            {step === 2 ? (
+            {step === "tuning" ? (
               <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
@@ -2078,21 +2130,29 @@ export function ServerFormModal({
                   </div>
                 ) : currentCatalog.supportsMods ? (
                   <div className="space-y-4">
-                    <div className="min-w-0">
-                      <label className={LABEL_CLS}>Mods (comma-separated)</label>
-                      <input
-                        type="text"
-                        value={modsText}
-                        onChange={(e) => setModsText(e.target.value)}
-                        placeholder={currentCatalog.modHint || ""}
-                        className={cn(INPUT_CLS, "font-mono")}
-                      />
-                    </div>
+                    {!hasMinecraftModsTab ? (
+                      <div className="min-w-0">
+                        <label className={LABEL_CLS}>Mods (comma-separated)</label>
+                        <input
+                          type="text"
+                          value={modsText}
+                          onChange={(e) => setModsText(e.target.value)}
+                          placeholder={currentCatalog.modHint || ""}
+                          className={cn(INPUT_CLS, "font-mono")}
+                        />
+                      </div>
+                    ) : null}
                     {isMinecraft ? (
                       <MinecraftTuningPanel
                         flavor={flavor}
                         config={mcConfig}
                         modsText={modsText}
+                        hideModsGroup={hasMinecraftModsTab}
+                        onOpenModsTab={
+                          hasMinecraftModsTab
+                            ? () => goToStep("mods")
+                            : undefined
+                        }
                         onChange={handleMcConfigChange}
                         onApplyPreset={handleApplyMcPreset}
                         onAddPerfMods={handleAddMcPerfMods}
@@ -2163,12 +2223,41 @@ export function ServerFormModal({
               </div>
             ) : null}
 
-            {/* STEP 3: REVIEW & DEPLOY */}
-            {step === 3 ? (
+            {/* DEDICATED MINECRAFT MODS / PLUGINS TAB */}
+            {step === "mods" && hasMinecraftModsTab ? (
               <div className="space-y-5">
                 <div>
                   <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
-                    {isEdit ? "3. Review Changes" : "3. Review & Deploy"}
+                    {currentStepIdx + 1}. {isMcPaper ? "Plugins" : "Mods"} (Modrinth)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
+                    Browse server-compatible {isMcPaper ? "plugins" : "mods"} for{" "}
+                    <span className="font-mono font-medium text-[#0f1115] dark:text-[#f0f2f5]">
+                      {flavor} {version}
+                    </span>
+                    , check required dependencies, and add them in one click.
+                  </p>
+                </div>
+                <MinecraftModsTab
+                  flavor={flavor}
+                  version={version}
+                  modsText={modsText}
+                  config={mcConfig}
+                  recommendedRamMb={mcSizing?.recommendedRamMb ?? null}
+                  onModsTextChange={setModsText}
+                  onAddSlugs={handleAddMcPerfMods}
+                  onRemoveSlug={handleRemoveModSlug}
+                  onConfigChange={handleMcConfigChange}
+                />
+              </div>
+            ) : null}
+
+            {/* FINAL STEP: REVIEW & DEPLOY */}
+            {step === "deploy" ? (
+              <div className="space-y-5">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                    {isEdit ? `${currentStepIdx + 1}. Review Changes` : `${currentStepIdx + 1}. Review & Deploy`}
                   </h3>
                   <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
                     {isEdit
@@ -2366,6 +2455,24 @@ export function ServerFormModal({
                         </div>
                       ))}
                     </div>
+                    {deployResult?.ok && onOpenPlayit ? (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/25 bg-blue-500/[0.06] px-3 py-2.5">
+                        <span className="text-[11px] text-[#4b5563] dark:text-[#9aa3b2]">
+                          Behind a private home IP (CGNAT)? Map a public address via <span className="font-mono font-semibold text-[#0f1115] dark:text-[#f0f2f5]">playit.gg</span>.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenPlayit();
+                          }}
+                          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3 text-[11px] font-semibold leading-none text-white transition hover:bg-[#2563eb]"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          <span>Setup Tunnel</span>
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -2380,10 +2487,10 @@ export function ServerFormModal({
           <button
             type="button"
             disabled={deploying}
-            onClick={step === 1 || isEdit || deployResult?.ok ? onClose : goToPrev}
+            onClick={isFirstStep || isEdit || deployResult?.ok ? onClose : goToPrev}
             className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-4 text-xs font-medium leading-none text-[#4b5563] transition hover:bg-[#f3f4f6] disabled:opacity-50 dark:border-[#252a34] dark:bg-[#171a21] dark:text-[#f0f2f5]"
           >
-            {step === 1 || isEdit || deployResult?.ok ? (
+            {isFirstStep || isEdit || deployResult?.ok ? (
               <span>{deployResult?.ok ? "Close" : "Cancel"}</span>
             ) : (
               <>
@@ -2418,7 +2525,7 @@ export function ServerFormModal({
                 )}
                 <span>{submitting ? "Saving..." : "Save Changes"}</span>
               </button>
-            ) : step < 3 ? (
+            ) : !isLastStep ? (
               <button
                 key="next-step"
                 type="button"

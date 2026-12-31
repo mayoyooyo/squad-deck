@@ -11,6 +11,7 @@ import {
   Cpu,
   Database,
   Download,
+  Globe,
   HardDrive,
   Loader2,
   Lock,
@@ -29,6 +30,7 @@ import { APP_CONFIG } from "@/lib/config";
 import { cn, isPublicAddress } from "@/lib/utils";
 import { CatalogSection } from "./CatalogSection";
 import { ServerCard } from "./ServerCard";
+import type { PlayitStatus } from "@/lib/servers/playit";
 import type { ServerFormValues } from "./ServerFormModal";
 import type {
   BackupModalState,
@@ -39,6 +41,10 @@ import type {
 
 const ServerFormModal = dynamic(
   () => import("./ServerFormModal").then((m) => m.ServerFormModal),
+  { ssr: false }
+);
+const PlayitSetupModal = dynamic(
+  () => import("./PlayitSetupModal").then((m) => m.PlayitSetupModal),
   { ssr: false }
 );
 const DeleteConfirmModal = dynamic(
@@ -162,6 +168,8 @@ export function ServersWorkspace() {
   const [pinError, setPinError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
+  const [showPlayit, setShowPlayit] = useState(false);
+  const [playitStatus, setPlayitStatus] = useState<PlayitStatus | null>(null);
   const [editingServer, setEditingServer] = useState<HostedServerItem | null>(null);
   const [initialCatalogId, setInitialCatalogId] = useState("core-keeper");
   const [submitting, setSubmitting] = useState(false);
@@ -302,6 +310,20 @@ export function ServersWorkspace() {
     }
   }, [initialCreateId, catalog, auth.authRequired, auth.authenticated]);
 
+  useEffect(() => {
+    if (auth.authRequired && !auth.authenticated) return;
+    let cancelled = false;
+    fetch("/api/servers/playit", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: PlayitStatus | null) => {
+        if (!cancelled && d) setPlayitStatus(d);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.authRequired, auth.authenticated]);
+
   // Close menus & modals on Escape / outside click
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -313,6 +335,7 @@ export function ServersWorkspace() {
       setConsoleModal(null);
       setBackupModal(null);
       setShowForm(false);
+      setShowPlayit(false);
     };
     const onMouseDown = (e: MouseEvent) => {
       if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
@@ -389,6 +412,8 @@ export function ServersWorkspace() {
     setServers([]);
     setActivity([]);
     setShowForm(false);
+    setShowPlayit(false);
+    setPlayitStatus(null);
     await loadAll(false);
   };
 
@@ -848,6 +873,26 @@ export function ServersWorkspace() {
               >
                 <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", refreshing && "animate-spin")} />
                 <span className="hidden sm:inline">Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPlayit(true)}
+                title="Public tunnel setup (playit.gg)"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5ea] bg-white px-3.5 text-xs font-medium leading-none text-[#0f1115] transition hover:bg-[#f3f4f6] dark:border-[#252a34] dark:bg-[#111318] dark:text-[#f0f2f5] dark:hover:bg-[#171a21]"
+              >
+                <Globe className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                <span className="hidden sm:inline">Tunnel</span>
+                <span
+                  className={cn(
+                    "h-2 w-2 shrink-0 rounded-full",
+                    playitStatus?.connected
+                      ? "bg-emerald-500"
+                      : playitStatus?.running
+                        ? "bg-amber-400"
+                        : "bg-zinc-400"
+                  )}
+                />
               </button>
 
               {/* More Tools Dropdown */}
@@ -1398,8 +1443,18 @@ export function ServersWorkspace() {
           defaultPublicAddr={defaultPublicAddr}
           submitting={submitting}
           error={formError}
+          onOpenPlayit={() => setShowPlayit(true)}
           onClose={() => setShowForm(false)}
           onSubmit={handleFormSubmit}
+        />
+      ) : null}
+
+      {showPlayit ? (
+        <PlayitSetupModal
+          servers={servers}
+          onClose={() => setShowPlayit(false)}
+          onStatusChange={setPlayitStatus}
+          onServerAddressSaved={() => loadAll(true)}
         />
       ) : null}
 
