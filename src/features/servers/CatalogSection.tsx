@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Cpu, Gamepad2, HardDrive, Pickaxe, Plus, Wrench } from "lucide-react";
+import { Box, Cpu, Gamepad2, HardDrive, Pickaxe, Plus, Wrench } from "lucide-react";
 import type { CatalogEntry } from "./types";
 
-const READY_IDS = ["core-keeper"];
+const READY_IDS = ["core-keeper", "minecraft"];
 
 interface CatalogSectionProps {
   catalog: CatalogEntry[];
@@ -14,6 +14,7 @@ interface CatalogSectionProps {
 
 function getGameIcon(id: string) {
   if (id === "core-keeper") return Pickaxe;
+  if (id === "minecraft") return Box;
   if (id.includes("valheim") || id.includes("terraria") || id.includes("palworld")) {
     return Gamepad2;
   }
@@ -38,14 +39,14 @@ export function CatalogSection({
 
   return (
     <div className="mt-10 space-y-8">
-      {/* Section 1: Ready (Core Keeper) */}
+      {/* Section 1: Ready (Core Keeper & Minecraft) */}
       <section>
         <div className="min-w-0">
           <h2 className="font-display text-lg font-semibold tracking-tight text-[#0f1115] dark:text-[#f0f2f5]">
             Ready to Deploy
           </h2>
           <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#9aa3b2]">
-            Verified dedicated server profile with Session Game ID parsing, auto-sleep, backups, and mod.io compatibility checks.
+            Verified dedicated server profiles with tailored tuning, JVM/RAM sizing, auto-sleep, backups, and mod compatibility checks.
           </p>
         </div>
 
