@@ -1,4 +1,4 @@
-# Squad Deck — คู่มือการใช้งานเว็บ (`v2.7.0`)
+# Squad Deck — คู่มือการใช้งานเว็บ (`v2.4.0`)
 
 คู่มือใช้งานครบทุกหน้าของ **Squad Deck** สำหรับเจ้าของเครื่อง (Host/Admin), สมาชิกใน Family, และ Guest
 
@@ -21,9 +21,9 @@
    - กด **Sync My Games** เพื่อรีเฟรชคลังเกมส่วนตัวและ Family
    - การลบสมาชิกจะนำเกมที่ไม่มีใครอื่นถืออยู่ออกและตัดสิทธิ์ Guest ทันที
 
-> **Runtime Defaults (ไม่มีหน้า `/settings` แล้ว):** หน้า `/settings` ถูกถอดออกใน `v2.5.0` ค่าเริ่มต้นของระบบ (default public address, Host RAM Guard, idle auto-sleep timeout) ตั้งค่าแบบ headless ผ่าน `.env`, ตาราง SQLite `app_settings`, หรือ Admin PIN-gated endpoint `GET/PATCH /api/app-settings`
+> **Runtime Defaults (ไม่มีหน้า `/settings` แล้ว):** หน้า `/settings` ถูกถอดออกใน `v2.2.2` ค่าเริ่มต้นของระบบ (default public address, Host RAM Guard, idle auto-sleep timeout) ตั้งค่าแบบ headless ผ่าน `.env`, ตาราง SQLite `app_settings`, หรือ Admin PIN-gated endpoint `GET/PATCH /api/app-settings`
 >
-> **สิทธิ์การแก้ไขข้อมูล (Member/Host Auth):** ตั้งแต่ `v2.6.0` endpoint ที่แก้ไขข้อมูล (`PATCH /api/games/[appid]`, `POST /api/history`, `POST/DELETE /api/wishlist`, `POST /api/free-games/claim`) ต้องล็อกอินด้วยสิทธิ์ **`MEMBER`** หรือ **`HOST`** เท่านั้น (Guest Quick View ดูได้อย่างเดียว) ส่วน `POST /api/steam/sync`, `POST /api/steam/import`, และ `POST /api/enrich` จำกัดเฉพาะ **`HOST`**
+> **สิทธิ์การแก้ไขข้อมูล (Member/Host Auth):** ตั้งแต่ `v2.3.0` endpoint ที่แก้ไขข้อมูล (`PATCH /api/games/[appid]`, `POST /api/history`, `POST/DELETE /api/wishlist`, `POST /api/free-games/claim`) ต้องล็อกอินด้วยสิทธิ์ **`MEMBER`** หรือ **`HOST`** เท่านั้น (Guest Quick View ดูได้อย่างเดียว) ส่วน `POST /api/steam/sync`, `POST /api/steam/import`, และ `POST /api/enrich` จำกัดเฉพาะ **`HOST`**
 
 ---
 
@@ -114,7 +114,7 @@
 
 ### ทำไม JVM Heap ต้องตั้ง ~75% ของ Container RAM?
 - ถ้าตั้ง `MEMORY` เท่ากับ 100% ของ `ramLimitMb` ตัว JVM จะใช้ heap + metaspace + direct buffers + native memory เกิน cgroup limit จนโดน kernel **`OOMKilled` (exit 137)**
-- Squad Deck (`v2.7.0`) คำนวณ `INIT_MEMORY` และ `MAX_MEMORY` เท่ากันที่ **~75%** (ปรับได้ `60–85%`) โดยกัน headroom อย่างน้อย **512 MB** ไว้ให้ OS/JVM overhead เสมอ และ **ไม่เปิด `ENABLE_AUTOPAUSE`** เพื่อไม่ให้ชนกับ auto-sleep ของ `game-dock`
+- Squad Deck (`v2.4.0`) คำนวณ `INIT_MEMORY` และ `MAX_MEMORY` เท่ากันที่ **~75%** (ปรับได้ `60–85%`) โดยกัน headroom อย่างน้อย **512 MB** ไว้ให้ OS/JVM overhead เสมอ และ **ไม่เปิด `ENABLE_AUTOPAUSE`** เพื่อไม่ให้ชนกับ auto-sleep ของ `game-dock`
 
 ### ตารางกะสเปก RAM & vCPU เบื้องต้น
 

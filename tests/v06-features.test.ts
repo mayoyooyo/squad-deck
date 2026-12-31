@@ -166,7 +166,7 @@ describe("v0.6.0 Ops, Security, Steam Connect & game-dock Integration", () => {
         probeHost: string;
         hostDataRoot: string;
       };
-      expect(health.version).toBe("2.0.0");
+      expect(health.version).toBe("2.1.0");
       expect(health.probeHost).toBe("host.docker.internal");
       expect(health.hostDataRoot).toBe("/host/srv/squad-deck");
 

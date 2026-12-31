@@ -20,7 +20,7 @@ const DEPS_CACHE = createBoundedCache<string, ModrinthDepsResult>({
   ttlMs: 15 * 60 * 1000,
 });
 
-const MODRINTH_UA = "squad-deck/2.8.0 (https://github.com/mayoyooyo/squad-deck)";
+const MODRINTH_UA = "squad-deck/2.4.0 (https://github.com/mayoyooyo/squad-deck)";
 const MAX_MODRINTH_BYTES = 1024 * 1024;
 
 interface RawVersion {

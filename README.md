@@ -18,7 +18,7 @@
 
 **Self-hosted Steam Family library explorer, Steam OpenID 2.0 squad portal, friend wake status page, and Docker dedicated game server control plane.**
 
-[![Version](https://img.shields.io/badge/version-v2.7.0-3b82f6?style=flat-square&labelColor=0a0b0e)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v2.4.0-3b82f6?style=flat-square&labelColor=0a0b0e)](./CHANGELOG.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-171a21?style=flat-square&logo=nextdotjs&logoColor=f0f2f5&labelColor=0a0b0e)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-3b82f6?style=flat-square&logo=react&logoColor=60a5fa&labelColor=111318)](https://react.dev/)
 [![Bun](https://img.shields.io/badge/Bun-1.4-f59e0b?style=flat-square&logo=bun&logoColor=fbbf24&labelColor=111318)](https://bun.sh/)
@@ -45,9 +45,9 @@
 | **Friend Status & Wake** | `/status` | Public-only address enforcement (no private LAN leaks), live **Core Keeper Game ID** Direct Join badge + Copy, `steam://connect` links, `Booting...` polling, and **Friend Wake PIN** |
 | **Home Server Deck** | `/servers` | Strictly **PIN-gated** (`SQUAD_DECK_ADMIN_PIN`) control plane with **17 built-in Docker templates**, **mod.io** compatibility picker (server-ready / client-only / version match, thumbnails & pagination), **Modrinth** search, **Workshop Collection ID extractor**, live `docker stats`, 1-click **Pull & Update**, **Console SSE stream**, backup create/download/delete/restore, **Clone & Export/Import JSON**, **Backup DB** (`VACUUM INTO`), and **Audit Log CSV** |
 
-> **Headless Runtime Defaults:** The `/settings` page was removed in `v2.5.0`. Configure runtime defaults (public address, Host RAM Guard, idle auto-sleep timeout) via `.env`, SQLite `app_settings`, or the Admin PIN-gated `GET/PATCH /api/app-settings` endpoint.
+> **Headless Runtime Defaults:** The `/settings` page was removed in `v2.2.2`. Configure runtime defaults (public address, Host RAM Guard, idle auto-sleep timeout) via `.env`, SQLite `app_settings`, or the Admin PIN-gated `GET/PATCH /api/app-settings` endpoint.
 
-> **Design System (`v2.7.0`):** Matte Carbon Dark (`#0a0b0e` / `#111318` / `#171a21`) & Crisp Paper Light (`#f8f9fb` / `#ffffff` / `#e2e5ea`) with **Steam Cobalt (`#3b82f6`)** & **Crisp Amber (`#f59e0b`)** accents, self-hosted variable **Space Grotesk / Plus Jakarta Sans / JetBrains Mono** fonts, **Floating Navbar**, **Framer Motion** primitives (`SpringRollNumber`, `DecryptedText`, `ColorSwipeHeading`, `SpringModal` portaled to `body`), and `.shimmer` loading skeletons (including KPI stats, Tag Finder, and vote pages).
+> **Design System (`v2.4.0`):** Matte Carbon Dark (`#0a0b0e` / `#111318` / `#171a21`) & Crisp Paper Light (`#f8f9fb` / `#ffffff` / `#e2e5ea`) with **Steam Cobalt (`#3b82f6`)** & **Crisp Amber (`#f59e0b`)** accents, self-hosted variable **Space Grotesk / Plus Jakarta Sans / JetBrains Mono** fonts, **Floating Navbar**, **Framer Motion** primitives (`SpringRollNumber`, `DecryptedText`, `ColorSwipeHeading`, `SpringModal` portaled to `body`), and `.shimmer` loading skeletons (including KPI stats, Tag Finder, and vote pages).
 
 ---
 
@@ -75,7 +75,7 @@
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#111318', 'primaryTextColor': '#f0f2f5', 'primaryBorderColor': '#3b82f6', 'lineColor': '#3b82f6', 'secondaryColor': '#171a21', 'tertiaryColor': '#0a0b0e', 'edgeLabelBackground': '#0a0b0e'}}}%%
 flowchart LR
-  Users["Host / Member / Guest Browser"] -->|"HTTPS / :3080"| Web["squad-deck v2.7.0<br/>(Next.js 15 + Bun)"]
+  Users["Host / Member / Guest Browser"] -->|"HTTPS / :3080"| Web["squad-deck v2.4.0<br/>(Next.js 15 + Bun)"]
   Web --> DB[("SQLite WAL<br/>data/squad-deck.db")]
   Web -->|"Bearer Token<br/>squad-internal"| Dock["game-dock Sidecar<br/>(:4090)"]
   Dock --> Sock["/var/run/docker.sock"]

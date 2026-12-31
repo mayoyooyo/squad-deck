@@ -5,7 +5,7 @@
       <stop offset="1" stop-color="#3b82f6" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <!-- Matte Carbon Dark rounded icon with Cobalt rim (matches v2.4.1 theme) -->
+  <!-- Matte Carbon Dark rounded icon with Cobalt rim (matches v2.2.1 theme) -->
   <rect width="128" height="128" rx="30" fill="#0a0b0e" />
   <rect width="128" height="128" rx="30" fill="url(#sd-appicon-glow)" />
   <rect x="2" y="2" width="124" height="124" rx="28" stroke="#252a34" stroke-width="4" />

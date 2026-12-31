@@ -772,7 +772,7 @@ export function extractCookieValue(
 }
 
 /**
- * v2.3.0 /servers policy: PIN-ONLY!
+ * v2.1.0 /servers policy: PIN-ONLY!
  * A Steam login alone does NOT unlock Server Deck management.
  */
 export function isRequestAdminAuthenticated(req: Request): boolean {

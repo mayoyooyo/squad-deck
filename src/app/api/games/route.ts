@@ -267,7 +267,7 @@ export async function GET(req: Request) {
     const offsetParam = Number(searchParams.get("offset") || "0");
     const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
 
-    // v2.3.0: Steam-only auth + Guest Quick View + Pending Stranger handling
+    // v2.1.0: Steam-only auth + Guest Quick View + Pending Stranger handling
     const sessionUser = getSessionUser(req);
     const emptyStats = {
       totalLibrary: 0,

@@ -43,7 +43,7 @@ async function expectNoTransformedModalAncestors(dialog: Locator) {
   expect(metrics.height).toBeGreaterThanOrEqual(metrics.vh - 1);
 }
 
-test.describe("Squad Deck v2.7.0 End-to-End", () => {
+test.describe("Squad Deck v2.4.0 End-to-End", () => {
   test("signed-out home gate, theme toggle, no /settings nav link, and /picker redirect", async ({
     page,
   }) => {
@@ -114,7 +114,7 @@ test.describe("Squad Deck v2.7.0 End-to-End", () => {
     await page.getByRole("button", { name: "Unlock Server Deck" }).click();
     await expect(page.getByText("Incorrect Admin PIN.")).toBeVisible();
 
-    // Correct PIN unlocks Server Deck v2.7.0
+    // Correct PIN unlocks Server Deck v2.4.0
     await page.getByPlaceholder("Enter Server PIN...").fill("123456");
     await page.getByRole("button", { name: "Unlock Server Deck" }).click();
     await expect(page.getByRole("heading", { name: "Home Server Deck" })).toBeVisible();

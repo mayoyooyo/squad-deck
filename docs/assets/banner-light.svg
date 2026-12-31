@@ -42,7 +42,7 @@
     <g transform="translate(72, 74)">
       <rect width="232" height="30" rx="8" fill="#ffffff" stroke="#e2e5ea" stroke-width="1.2" />
       <circle cx="17" cy="15" r="4" fill="#22c55e" />
-      <text x="30" y="19.5" fill="#0f1115" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" letter-spacing="0.05em">v2.7.0</text>
+      <text x="30" y="19.5" fill="#0f1115" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" letter-spacing="0.05em">v2.4.0</text>
       <text x="86" y="19.5" fill="#9ca3af" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">·</text>
       <text x="102" y="19.5" fill="#d97706" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" letter-spacing="0.06em">HOST &amp; SQUAD</text>
     </g>

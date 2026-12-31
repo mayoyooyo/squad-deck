@@ -13,7 +13,7 @@ import { connect } from "node:net";
 import { cpus, freemem, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
 
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 const PORT = Math.max(1, Number(process.env.PORT || 4090));
 const AGENT_TOKEN = (process.env.GAME_DOCK_AGENT_TOKEN || "").trim();
 const DATA_ROOT = resolve(process.env.GAME_DOCK_DATA_ROOT || "/srv/squad-deck");

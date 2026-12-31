@@ -1,12 +1,12 @@
-# Squad Deck — คู่มือติดตั้งและดูแลบน Debian Home Server (`v2.6.0`)
+# Squad Deck — คู่มือติดตั้งและดูแลบน Debian Home Server (`v2.4.0`)
 
 ## 1. สถาปัตยกรรม (2 Services + Optional Profiles)
 
 1. **`squad-deck` (Next.js 15 + Bun + SQLite WAL):**
    - รันบนพอร์ต `3080` → **ไม่ mount `/var/run/docker.sock`** เพื่อแยกหน้าผู้ใช้ (`/`, `/status`, `/vote`, `/free`) ออกจากสิทธิ์ Docker
    - แยกสิทธิ์ชัดเจนระหว่าง **Steam OpenID 2.0** (`HOST` / `MEMBER` / `PENDING`), **Guest Quick View** (read-only), และ **PIN-only `/servers`** (`SQUAD_DECK_ADMIN_PIN`)
-   - ไม่มีหน้า `/settings` แล้ว (ถอดออกใน `v2.5.0`) — ค่า runtime defaults ตั้งผ่าน `.env`, ตาราง SQLite `app_settings`, หรือ Admin PIN-gated `GET/PATCH /api/app-settings`
-2. **`game-dock` (`v2.0.0`, `--profile host`, เครือข่ายภายใน `squad-internal`):**
+   - ไม่มีหน้า `/settings` แล้ว (ถอดออกใน `v2.2.2`) — ค่า runtime defaults ตั้งผ่าน `.env`, ตาราง SQLite `app_settings`, หรือ Admin PIN-gated `GET/PATCH /api/app-settings`
+2. **`game-dock` (`v2.1.0`, `--profile host`, เครือข่ายภายใน `squad-internal`):**
    - ตัวคุม Docker ผ่าน `Bearer GAME_DOCK_AGENT_TOKEN` (`timingSafeEqual`)
    - Auto-sleep daemon (poll ทุก **60 วินาที**, ปิดหลังว่าง 15 นาที, ใช้ `mc-slp` / `A2S_INFO` ยิงผ่าน `host.docker.internal` และ `core-keeper-logs` สำหรับ Core Keeper)
    - `GET /api/overview` (cache 5s, batch `docker stats --no-stream`) อ่านค่า cgroup v2 RAM/swap และพื้นที่ดิสก์จริง
@@ -54,7 +54,7 @@ RCLONE_DEST=remote:squad-deck-backups docker compose --profile host --profile ba
 
 ```bash
 curl http://localhost:3080/api/health
-# คาดหวัง: {"ok":true,"name":"Squad Deck","version":"2.6.0","db":"ok","gameDock":"ok"}
+# คาดหวัง: {"ok":true,"name":"Squad Deck","version":"2.4.0","db":"ok","gameDock":"ok"}
 ```
 
 ---

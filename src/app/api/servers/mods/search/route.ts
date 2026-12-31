@@ -47,7 +47,7 @@ const ALLOWED_SIDES = new Set<ModrinthSideFilter>([
   "all",
 ]);
 
-const MODRINTH_UA = "squad-deck/2.8.0 (https://github.com/mayoyooyo/squad-deck)";
+const MODRINTH_UA = "squad-deck/2.4.0 (https://github.com/mayoyooyo/squad-deck)";
 const MAX_MODRINTH_BYTES = 2 * 1024 * 1024;
 
 export async function GET(req: Request) {
