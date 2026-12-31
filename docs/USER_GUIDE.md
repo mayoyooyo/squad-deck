@@ -1,4 +1,4 @@
-# Squad Deck — คู่มือการใช้งานเว็บ (`v2.6.0`)
+# Squad Deck — คู่มือการใช้งานเว็บ (`v2.7.0`)
 
 คู่มือใช้งานครบทุกหน้าของ **Squad Deck** สำหรับเจ้าของเครื่อง (Host/Admin), สมาชิกใน Family, และ Guest
 
@@ -107,3 +107,46 @@
   - **Clone / Export JSON / Import JSON:** ก๊อปปี้ตั้งค่าเซิร์ฟเวอร์หรือย้ายเครื่องได้ง่าย (รหัสผ่านถูกตัดออกตอน export เสมอ)
 - **Backup DB:** ดาวน์โหลดไฟล์ `squad-deck.db` แบบ WAL-safe (`VACUUM INTO`) จากเมนูเครื่องมือ
 - **Audit Log Search & CSV:** ค้นหากิจกรรมย้อนหลังและกด export CSV ได้จากส่วน Recent Activity
+
+---
+
+## 9. Minecraft Tuning & Mod Sizing Matrix (`itzg/minecraft-server`)
+
+### ทำไม JVM Heap ต้องตั้ง ~75% ของ Container RAM?
+- ถ้าตั้ง `MEMORY` เท่ากับ 100% ของ `ramLimitMb` ตัว JVM จะใช้ heap + metaspace + direct buffers + native memory เกิน cgroup limit จนโดน kernel **`OOMKilled` (exit 137)**
+- Squad Deck (`v2.7.0`) คำนวณ `INIT_MEMORY` และ `MAX_MEMORY` เท่ากันที่ **~75%** (ปรับได้ `60–85%`) โดยกัน headroom อย่างน้อย **512 MB** ไว้ให้ OS/JVM overhead เสมอ และ **ไม่เปิด `ENABLE_AUTOPAUSE`** เพื่อไม่ให้ชนกับ auto-sleep ของ `game-dock`
+
+### ตารางกะสเปก RAM & vCPU เบื้องต้น
+
+| Flavor | Base RAM | ต่อผู้เล่น (>2 คน) | ต่อม็อด | ม็อดแนะนำ (`+ Add Perf Mods`) |
+|---|---|---|---|---|
+| **Paper** | `2560 MB` | `+180 MB` | `+25 MB` | `spark`, `chunky` |
+| **Fabric** | `3072 MB` | `+220 MB` | `+55 MB` | `lithium`, `ferrite-core`, `krypton`, `c2me-fabric` |
+| **Forge / NeoForge** | `4096 MB` | `+280 MB` | `+85 MB` | `ferrite-core`, `modernfix`, `spark`, `chunky` |
+| **Vanilla** | `2560 MB` | `+200 MB` | — | — |
+
+- ม็อดหนัก (เช่น `create`, `terralith`, `cobblemon`, `distant-horizons`, `c2me`, `chunky`, `bluemap`, `mekanism`) บวกเพิ่ม `+512 MB` ต่อม็อด (cap `+2048 MB`) และระยะ `view > 10` หรือ `simulation > 8` บวกเพิ่มตามระยะ chunk — กดปุ่ม **`Apply Recommended`** ใน wizard เพื่อคำนวณให้อัตโนมัติ
+
+### แนวทางเลือก GC Flags & Preset
+- **`Balanced` (`MeowIce`):** ค่าแนะนำทั่วไป ใช้ `USE_MEOWICE_FLAGS=true`, `view 10 / sim 6`, `heap 75%`, `syncChunkWrites=false`
+- **`Low-RAM` (`Aikar`):** เครื่อง RAM จำกัด (`<= 4 GB`), `view 8 / sim 5`, `heap 70%`, `entityBroadcast 75%`
+- **`Modded` (`Aikar`):** เซิร์ฟลงม็อดหนัก/แพ็กใหญ่, `allowFlight=true`, `maxTickTime=120000`, `MODRINTH_DOWNLOAD_DEPENDENCIES=required`
+- **`ZGC` (Generational ZGC):** เครื่อง RAM เหลือเฟือ (`>= 8 GB`), เน้น pause ต่ำมาก (`USE_MEOWICE_ZGC_FLAGS=true`), `view 10 / sim 8`, `heap 78%`
+
+### เคล็ดลับลดอาการแลคตอนสำรวจแผนที่
+- หลังเปิดโลกใหม่ แนะนำให้รันคำสั่ง **pre-generate** ด้วย `chunky` (เช่นตั้ง **`chunky radius 2000`** แล้วสั่ง `chunky start`) ตอนยังไม่มีคนเล่น เพื่อลดภาระ CPU สร้าง chunk ใหม่ระหว่างเล่นจริง
+
+---
+
+## 10. ทางเลือกเปิดเซิร์ฟออกเน็ตแทน `playit.gg`
+
+> **คำเตือนสำคัญ (Cloudflare Orange Cloud):** โหมด Proxy สีส้มของ Cloudflare (Free plan) ส่งได้เฉพาะ HTTP/HTTPS **ไม่รองรับ raw TCP/UDP ของเกม** เช่น Minecraft `25565` — หากใช้โดเมนบน Cloudflare ให้ตั้งเป็น **DNS Only (เมฆสีเทา)** เสมอ
+
+| วิธี | เหมาะกับ | ข้อดี | ข้อควรระวัง |
+|---|---|---|---|
+| **Public IPv4 บ้าน + Port Forward + DDNS (`SRV` record)** | บ้านที่ได้ Public IPv4 (ไม่ใช่ CGNAT) | เร็วสุด ping ต่ำสุด ฟรี 100% ตั้งโดเมน `play.example.com` ด้วย DNS Grey Cloud + `SRV` ได้ | ต้องเปิด router port `25565/tcp` และเช็ก IPv4 ว่าไม่ติด CGNAT |
+| **Oracle Always Free / VPS + `frp` หรือ WireGuard** | ติด CGNAT แต่อยากได้ IP/โดเมนถาวร | ควบคุมเองได้เต็มที่ ping ขึ้นอยู่กับ region (เช่น Singapore) | ต้องตั้งค่า VPS/firewall เพิ่ม และระวัง policy free tier |
+| **Minekube Connect** | Minecraft (Java/Bedrock) โดยเฉพาะ | ต่อออกเน็ตได้โดยไม่เปิด port บ้าน ใช้งานง่าย | รองรับเฉพาะโปรโตคอล Minecraft |
+| **`playit.gg` (`--profile tunnel`)** | ติด CGNAT ต้องการตั้งง่ายสุด | พร้อมใช้ใน `docker-compose.yml` ของ Squad Deck | อาจมี latency/jitter ตาม relay ฟรี |
+| **Tailscale / ZeroTier** | เล่นเฉพาะเพื่อนในกลุ่มปิด | เข้ารหัส ปลอดภัย ฟรี ไม่ต้องเปิด port สาธารณะ | เพื่อนทุกคนต้องลงแอปและเข้า network เดียวกัน |
+| **Pinggy / Portmap / Ngrok** | เปิดลองเล่นชั่วคราว | เร็ว ขึ้นได้ในไม่กี่นาที | free tier มักจำกัดเวลา/port เปลี่ยน/แบนด์วิดท์ |

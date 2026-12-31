@@ -7,8 +7,10 @@ import {
   customTemplateToCatalogEntry,
   generateDockerComposeSnippet,
   getCatalogById,
+  MINECRAFT_CONFIG_KEYS,
   resolveQueryPort,
   SAFE_ENV_KEY_RE,
+  validateMinecraftConfig,
   type AllocatedPortMapping,
   type ServerConfigData,
 } from "@/lib/servers/catalog";
@@ -42,6 +44,42 @@ const PatchServerSchema = z.object({
   joinPackUrl: z.string().trim().max(500).optional(),
   customEnv: z.record(z.string(), z.string().max(300)).optional(),
   publicAddr: z.string().trim().max(120).optional(),
+  mcPreset: z.string().max(40).optional(),
+  mcGcMode: z.string().max(40).optional(),
+  mcHeapPct: z.string().max(20).optional(),
+  mcViewDistance: z.string().max(20).optional(),
+  mcSimulationDistance: z.string().max(20).optional(),
+  mcSyncChunkWrites: z.string().max(20).optional(),
+  mcEntityBroadcastRange: z.string().max(20).optional(),
+  mcNetworkCompression: z.string().max(20).optional(),
+  mcMaxTickTime: z.string().max(20).optional(),
+  mcRegionCompression: z.string().max(40).optional(),
+  mcHardcore: z.string().max(20).optional(),
+  mcLevelType: z.string().max(80).optional(),
+  mcForceGamemode: z.string().max(20).optional(),
+  mcAllowFlight: z.string().max(20).optional(),
+  mcAllowNether: z.string().max(20).optional(),
+  mcSpawnProtection: z.string().max(20).optional(),
+  mcSpawnAnimals: z.string().max(20).optional(),
+  mcSpawnMonsters: z.string().max(20).optional(),
+  mcSpawnNpcs: z.string().max(20).optional(),
+  mcEnableCommandBlock: z.string().max(20).optional(),
+  mcFunctionPermLevel: z.string().max(20).optional(),
+  mcOnlineMode: z.string().max(20).optional(),
+  mcEnforceWhitelist: z.string().max(20).optional(),
+  mcOps: z.string().max(1000).optional(),
+  mcHideOnlinePlayers: z.string().max(20).optional(),
+  mcEnableStatus: z.string().max(20).optional(),
+  mcPreventProxy: z.string().max(20).optional(),
+  mcEnforceSecureProfile: z.string().max(20).optional(),
+  mcPlayerIdleTimeout: z.string().max(20).optional(),
+  mcModrinthDeps: z.string().max(40).optional(),
+  mcModrinthChannel: z.string().max(40).optional(),
+  mcIconUrl: z.string().max(500).optional(),
+  mcEnableQuery: z.string().max(20).optional(),
+  mcRateLimit: z.string().max(20).optional(),
+  mcResourcePack: z.string().max(500).optional(),
+  mcRequireResourcePack: z.string().max(20).optional(),
 });
 
 export async function PATCH(
@@ -106,6 +144,27 @@ export async function PATCH(
     if (input.backupKeep !== undefined) nextConfig.backupKeep = String(input.backupKeep);
     if (input.puid !== undefined) nextConfig.puid = String(input.puid);
     if (input.pgid !== undefined) nextConfig.pgid = String(input.pgid);
+
+    for (const key of MINECRAFT_CONFIG_KEYS) {
+      const rawVal = input[key];
+      if (rawVal === undefined) continue;
+      if (/[\r\n\0]/.test(rawVal)) {
+        return NextResponse.json(
+          { error: `Invalid control character in ${key}.` },
+          { status: 400 }
+        );
+      }
+      const trimmed = rawVal.trim();
+      if (trimmed) nextConfig[key] = trimmed;
+      else delete nextConfig[key];
+    }
+
+    if (catalog.id === "minecraft") {
+      const mcError = validateMinecraftConfig(nextConfig);
+      if (mcError) {
+        return NextResponse.json({ error: mcError }, { status: 400 });
+      }
+    }
 
     if (input.customEnv !== undefined) {
       const cleanEnv: Record<string, string> = {};

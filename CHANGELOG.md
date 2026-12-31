@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.7.0 (2026-12-31)
+
+- **Minecraft Pro Tuning (`itzg/minecraft-server`):**
+  - Fixed the 100% RAM OOM trap by replacing `MEMORY` with equal `INIT_MEMORY` / `MAX_MEMORY` derived from `computeMinecraftJvmHeapMb()` (clamped 60–85%, default **75%**, always reserving `>= 512 MB` container headroom against `OOMKilled`).
+  - Added **Dynamic RAM/CPU Mod Sizing Advisor** (`recommendMinecraftResources()` + `isHeavyMinecraftMod()`) with 1-click **`Apply Recommended`**, accounting for flavor (`Paper` / `Fabric` / `Forge` / `NeoForge` / `Vanilla`), player count, mod count, heavy mods (`Create`, `Terralith`, `Cobblemon`, `Distant Horizons`, `C2ME`, `Chunky`, `BlueMap`, etc.), and view/simulation distance.
+  - Added 1-click **Perf Presets** (`Balanced` [MeowIce], `Low-RAM` [Aikar], `Modded` [Aikar + `allowFlight` + `maxTickTime 120000`], `ZGC` [Generational ZGC]).
+  - Added **5 collapsible Minecraft tuning groups** (Performance/JVM, World/Gameplay, Access/Security, Mods, Network/Branding) with strict server-side validation (`validateMinecraftConfig()` rejecting `\r\n\0`, out-of-range ints, invalid enums, and non-HTTPS URLs).
+  - Added **`+ Add Perf Mods`** presets (`MINECRAFT_PERF_MOD_PRESETS`) and automatic **`MODRINTH_DOWNLOAD_DEPENDENCIES: "required"`** when mods are selected.
+  - Guaranteed `ENABLE_AUTOPAUSE` is never emitted so `itzg` pause never conflicts with Squad Deck / `game-dock` auto-sleep.
+- **Documentation:**
+  - Added **Minecraft Tuning & Mod Sizing Matrix** (Paper/Fabric/NeoForge sizing, JVM heap headroom, GC guide, `chunky radius 2000` tip) and **playit.gg alternatives** (Home IPv4 + Port Forward + DDNS/SRV, Oracle/VPS + `frp`/WireGuard, Minekube Connect, Tailscale/ZeroTier, Pinggy/Portmap/Ngrok, Cloudflare Orange Cloud warning) to `docs/USER_GUIDE.md`.
+- Bumped `APP_VERSION` and `package.json` to **`2.7.0`** (`services/game-dock/package.json` kept at **`2.0.0`**).
+
 ## v2.6.0 (2026-12-30)
 
 - **Security Hardening & Privacy Fixes:**

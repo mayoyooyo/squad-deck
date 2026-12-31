@@ -25,7 +25,16 @@ import {
 } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { SpringModal } from "@/components/motion/MotionPrimitives";
+import {
+  computeMinecraftJvmHeapMb,
+  MINECRAFT_CONFIG_KEYS,
+  MINECRAFT_TUNING_PRESETS,
+  recommendMinecraftResources,
+  type MinecraftTuningPresetId,
+  type ServerConfigData,
+} from "@/lib/servers/catalog";
 import { cn, isPublicAddress } from "@/lib/utils";
+import { MinecraftTuningPanel } from "./MinecraftTuningPanel";
 import type { CatalogEntry, HostBudget, HostedServerItem } from "./types";
 
 type WizardStep = 1 | 2 | 3;
@@ -55,7 +64,7 @@ interface ModioModHit {
   updatedAt: string | null;
 }
 
-export interface ServerFormValues {
+export type ServerFormValues = {
   catalogId: string;
   name: string;
   flavor: string;
@@ -83,7 +92,7 @@ export interface ServerFormValues {
   mods: string[];
   customEnv: Record<string, string>;
   publicAddr: string;
-}
+} & Partial<Pick<ServerConfigData, (typeof MINECRAFT_CONFIG_KEYS)[number]>>;
 
 export interface SubmitResult {
   ok: boolean;
@@ -288,6 +297,7 @@ export function ServerFormModal({
     catalog[0];
   const selectedCatalogId = currentCatalog.id;
   const isCoreKeeper = currentCatalog.id === "core-keeper";
+  const isMinecraft = currentCatalog.id === "minecraft";
 
   const [step, setStep] = useState<WizardStep>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -346,6 +356,91 @@ export function ServerFormModal({
     const initial = editingServer?.publicAddr ?? defaultPublicAddr;
     return isPublicAddress(initial || "") ? (initial || "").trim() : "";
   });
+  const [mcConfig, setMcConfig] = useState<Partial<ServerConfigData>>(() => {
+    const initial: Partial<ServerConfigData> = isEdit
+      ? {}
+      : { ...MINECRAFT_TUNING_PRESETS.balanced.config };
+    for (const key of MINECRAFT_CONFIG_KEYS) {
+      const val = cfg[key];
+      if (typeof val === "string" && val.length > 0) {
+        initial[key] = val;
+      }
+    }
+    return initial;
+  });
+
+  const handleMcConfigChange = (
+    patch: Partial<ServerConfigData>,
+    markCustom = true
+  ) => {
+    setMcConfig((prev) => ({
+      ...prev,
+      ...patch,
+      ...(markCustom && patch.mcPreset === undefined ? { mcPreset: "custom" } : {}),
+    }));
+  };
+
+  const handleApplyMcPreset = (
+    presetId: Exclude<MinecraftTuningPresetId, "custom">
+  ) => {
+    setMcConfig((prev) => ({
+      ...prev,
+      ...MINECRAFT_TUNING_PRESETS[presetId].config,
+      mcPreset: presetId,
+    }));
+  };
+
+  const handleAddMcPerfMods = (slugs: string[]) => {
+    setModsText((prev) => {
+      const list = prev
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const seen = new Set(list.map((s) => s.toLowerCase()));
+      for (const slug of slugs) {
+        if (!seen.has(slug.toLowerCase())) {
+          list.push(slug);
+          seen.add(slug.toLowerCase());
+        }
+      }
+      return list.join(", ");
+    });
+  };
+
+  const parsedModsList = useMemo(
+    () =>
+      modsText
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [modsText]
+  );
+
+  const mcHeapPreview = useMemo(() => {
+    if (!isMinecraft) return null;
+    const pct = Number(mcConfig.mcHeapPct) || 75;
+    return computeMinecraftJvmHeapMb(ramLimitMb, pct);
+  }, [isMinecraft, ramLimitMb, mcConfig.mcHeapPct]);
+
+  const mcSizing = useMemo(() => {
+    if (!isMinecraft) return null;
+    return recommendMinecraftResources({
+      flavor,
+      mods: parsedModsList,
+      maxPlayers: Math.min(64, Math.max(2, Number(maxPlayers) || 10)),
+      viewDistance: Number(mcConfig.mcViewDistance) || undefined,
+      simulationDistance: Number(mcConfig.mcSimulationDistance) || undefined,
+      heapPct: Number(mcConfig.mcHeapPct) || undefined,
+    });
+  }, [
+    isMinecraft,
+    flavor,
+    parsedModsList,
+    maxPlayers,
+    mcConfig.mcViewDistance,
+    mcConfig.mcSimulationDistance,
+    mcConfig.mcHeapPct,
+  ]);
 
   // Live Docker Hub tags
   const [liveTags, setLiveTags] = useState<string[]>([]);
@@ -635,6 +730,16 @@ export function ServerFormModal({
     const parsedIdle = Math.min(1440, Math.max(5, Number(idleTimeout) || 15));
     const sanitizedPublic = isPublicAddress(publicAddr) ? publicAddr.trim() : "";
 
+    const mcPayload: Partial<Pick<ServerConfigData, (typeof MINECRAFT_CONFIG_KEYS)[number]>> = {};
+    if (isMinecraft) {
+      for (const key of MINECRAFT_CONFIG_KEYS) {
+        const val = mcConfig[key];
+        if (typeof val === "string" && val.trim().length > 0) {
+          mcPayload[key] = val.trim();
+        }
+      }
+    }
+
     return {
       catalogId: selectedCatalogId,
       name: name.trim(),
@@ -663,6 +768,7 @@ export function ServerFormModal({
       mods,
       customEnv: parseCustomEnvLines(customEnvText),
       publicAddr: sanitizedPublic,
+      ...mcPayload,
     };
   };
 
@@ -1187,6 +1293,14 @@ export function ServerFormModal({
                             : "—"}
                         </span>
                       </div>
+                      {mcHeapPreview ? (
+                        <div className="mt-1 flex justify-between gap-2 border-t border-[#e2e5ea] pt-1 text-emerald-700 dark:border-[#252a34] dark:text-emerald-400">
+                          <span>JVM Heap / Headroom</span>
+                          <span className="shrink-0 font-semibold">
+                            {mcHeapPreview.heapLabel} / {mcHeapPreview.headroomMb}M
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -1249,6 +1363,38 @@ export function ServerFormModal({
                     </div>
                   </div>
                 </div>
+
+                {/* Minecraft Dynamic RAM/CPU Mod Sizing Advisor */}
+                {isMinecraft && mcSizing ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-blue-500/[0.06] p-4">
+                    <div className="min-w-0 flex-1 text-xs">
+                      <div className="font-semibold text-[#0f1115] dark:text-[#f0f2f5]">
+                        Mod Sizing Advisor: {formatGb(mcSizing.recommendedRamMb)} GB RAM (JVM{" "}
+                        <span className="font-mono">{mcSizing.heapLabel}</span>,{" "}
+                        <span className="font-mono">{mcSizing.headroomMb}M</span> headroom) ·{" "}
+                        {mcSizing.recommendedCpu} vCPU
+                      </div>
+                      {mcSizing.heavyMods.length > 0 ? (
+                        <div className="mt-1 truncate font-mono text-[10px] text-amber-700 dark:text-amber-400">
+                          Heavy mods detected: {mcSizing.heavyMods.join(", ")}
+                        </div>
+                      ) : null}
+                      <div className="mt-0.5 truncate text-[10px] text-[#6b7280] dark:text-[#9aa3b2]">
+                        {mcSizing.reasons.slice(0, 3).join(" · ")}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRamLimitMb(mcSizing.recommendedRamMb);
+                        setCpuLimit(mcSizing.recommendedCpu);
+                      }}
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6] px-3.5 text-xs font-semibold leading-none text-white transition hover:bg-[#2563eb]"
+                    >
+                      Apply Recommended
+                    </button>
+                  </div>
+                ) : null}
 
                 {/* Max Players, Auto-Sleep, Assigned Port */}
                 <div className="grid gap-4 sm:grid-cols-3">
@@ -1931,15 +2077,27 @@ export function ServerFormModal({
                     ) : null}
                   </div>
                 ) : currentCatalog.supportsMods ? (
-                  <div className="min-w-0">
-                    <label className={LABEL_CLS}>Mods (comma-separated)</label>
-                    <input
-                      type="text"
-                      value={modsText}
-                      onChange={(e) => setModsText(e.target.value)}
-                      placeholder={currentCatalog.modHint || ""}
-                      className={cn(INPUT_CLS, "font-mono")}
-                    />
+                  <div className="space-y-4">
+                    <div className="min-w-0">
+                      <label className={LABEL_CLS}>Mods (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={modsText}
+                        onChange={(e) => setModsText(e.target.value)}
+                        placeholder={currentCatalog.modHint || ""}
+                        className={cn(INPUT_CLS, "font-mono")}
+                      />
+                    </div>
+                    {isMinecraft ? (
+                      <MinecraftTuningPanel
+                        flavor={flavor}
+                        config={mcConfig}
+                        modsText={modsText}
+                        onChange={handleMcConfigChange}
+                        onApplyPreset={handleApplyMcPreset}
+                        onAddPerfMods={handleAddMcPerfMods}
+                      />
+                    ) : null}
                   </div>
                 ) : null}
 

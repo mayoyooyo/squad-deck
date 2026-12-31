@@ -11,8 +11,10 @@ import {
   generateDockerComposeSnippet,
   generateFullStackCompose,
   getCatalogById,
+  MINECRAFT_CONFIG_KEYS,
   resolveQueryPort,
   SAFE_ENV_KEY_RE,
+  validateMinecraftConfig,
   type AllocatedPortMapping,
   type ProvisionedServerSummary,
   type ServerCatalogEntry,
@@ -45,6 +47,42 @@ const ServerConfigFields = {
   pgid: z.number().int().min(0).max(65535).optional(),
   joinPackUrl: z.string().trim().max(500).optional(),
   customEnv: z.record(z.string(), z.string().max(2000)).optional(),
+  mcPreset: z.string().max(40).optional(),
+  mcGcMode: z.string().max(40).optional(),
+  mcHeapPct: z.string().max(20).optional(),
+  mcViewDistance: z.string().max(20).optional(),
+  mcSimulationDistance: z.string().max(20).optional(),
+  mcSyncChunkWrites: z.string().max(20).optional(),
+  mcEntityBroadcastRange: z.string().max(20).optional(),
+  mcNetworkCompression: z.string().max(20).optional(),
+  mcMaxTickTime: z.string().max(20).optional(),
+  mcRegionCompression: z.string().max(40).optional(),
+  mcHardcore: z.string().max(20).optional(),
+  mcLevelType: z.string().max(80).optional(),
+  mcForceGamemode: z.string().max(20).optional(),
+  mcAllowFlight: z.string().max(20).optional(),
+  mcAllowNether: z.string().max(20).optional(),
+  mcSpawnProtection: z.string().max(20).optional(),
+  mcSpawnAnimals: z.string().max(20).optional(),
+  mcSpawnMonsters: z.string().max(20).optional(),
+  mcSpawnNpcs: z.string().max(20).optional(),
+  mcEnableCommandBlock: z.string().max(20).optional(),
+  mcFunctionPermLevel: z.string().max(20).optional(),
+  mcOnlineMode: z.string().max(20).optional(),
+  mcEnforceWhitelist: z.string().max(20).optional(),
+  mcOps: z.string().max(1000).optional(),
+  mcHideOnlinePlayers: z.string().max(20).optional(),
+  mcEnableStatus: z.string().max(20).optional(),
+  mcPreventProxy: z.string().max(20).optional(),
+  mcEnforceSecureProfile: z.string().max(20).optional(),
+  mcPlayerIdleTimeout: z.string().max(20).optional(),
+  mcModrinthDeps: z.string().max(40).optional(),
+  mcModrinthChannel: z.string().max(40).optional(),
+  mcIconUrl: z.string().max(500).optional(),
+  mcEnableQuery: z.string().max(20).optional(),
+  mcRateLimit: z.string().max(20).optional(),
+  mcResourcePack: z.string().max(500).optional(),
+  mcRequireResourcePack: z.string().max(20).optional(),
 };
 
 const CreateServerSchema = z.object({
@@ -322,6 +360,19 @@ export async function POST(req: Request) {
     if (input.puid !== undefined) configObj.puid = String(input.puid);
     if (input.pgid !== undefined) configObj.pgid = String(input.pgid);
     if (input.joinPackUrl) configObj.joinPackUrl = input.joinPackUrl;
+    for (const key of MINECRAFT_CONFIG_KEYS) {
+      const val = input[key];
+      if (val !== undefined && val !== "") configObj[key] = val;
+    }
+    if (catalog.id === "minecraft") {
+      const mcError = validateMinecraftConfig(configObj);
+      if (mcError) {
+        return NextResponse.json({ error: mcError }, { status: 400 });
+      }
+      for (const key of MINECRAFT_CONFIG_KEYS) {
+        if (configObj[key] !== undefined) configObj[key] = configObj[key]!.trim();
+      }
+    }
     const customEnv = sanitizeCustomEnv(input.customEnv);
     if (Object.keys(customEnv).length > 0) {
       configObj.customEnv = JSON.stringify(customEnv);

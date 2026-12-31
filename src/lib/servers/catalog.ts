@@ -691,7 +691,416 @@ export interface ServerConfigData {
   pgid?: string;
   joinPackUrl?: string; // Steam Workshop Collection / Modrinth .mrpack / Google Drive link
   customEnv?: string; // JSON-encoded Record<string, string>
+  // Minecraft Pro Tuning — Perf / JVM
+  mcPreset?: string;
+  mcGcMode?: string;
+  mcHeapPct?: string;
+  mcViewDistance?: string;
+  mcSimulationDistance?: string;
+  mcSyncChunkWrites?: string;
+  mcEntityBroadcastRange?: string;
+  mcNetworkCompression?: string;
+  mcMaxTickTime?: string;
+  mcRegionCompression?: string;
+  // Minecraft Pro Tuning — World / Gameplay
+  mcHardcore?: string;
+  mcLevelType?: string;
+  mcForceGamemode?: string;
+  mcAllowFlight?: string;
+  mcAllowNether?: string;
+  mcSpawnProtection?: string;
+  mcSpawnAnimals?: string;
+  mcSpawnMonsters?: string;
+  mcSpawnNpcs?: string;
+  mcEnableCommandBlock?: string;
+  mcFunctionPermLevel?: string;
+  // Minecraft Pro Tuning — Access / Security
+  mcOnlineMode?: string;
+  mcEnforceWhitelist?: string;
+  mcOps?: string;
+  mcHideOnlinePlayers?: string;
+  mcEnableStatus?: string;
+  mcPreventProxy?: string;
+  mcEnforceSecureProfile?: string;
+  mcPlayerIdleTimeout?: string;
+  // Minecraft Pro Tuning — Mods
+  mcModrinthDeps?: string;
+  mcModrinthChannel?: string;
+  // Minecraft Pro Tuning — Network / Branding
+  mcIconUrl?: string;
+  mcEnableQuery?: string;
+  mcRateLimit?: string;
+  mcResourcePack?: string;
+  mcRequireResourcePack?: string;
   [key: string]: string | undefined;
+}
+
+export type MinecraftTuningPresetId =
+  | "balanced"
+  | "low-ram"
+  | "modded"
+  | "zgc"
+  | "custom";
+
+export type MinecraftGcMode = "meowice" | "aikar" | "zgc" | "default";
+
+export const MINECRAFT_CONFIG_KEYS = [
+  "mcPreset",
+  "mcGcMode",
+  "mcHeapPct",
+  "mcViewDistance",
+  "mcSimulationDistance",
+  "mcSyncChunkWrites",
+  "mcEntityBroadcastRange",
+  "mcNetworkCompression",
+  "mcMaxTickTime",
+  "mcRegionCompression",
+  "mcHardcore",
+  "mcLevelType",
+  "mcForceGamemode",
+  "mcAllowFlight",
+  "mcAllowNether",
+  "mcSpawnProtection",
+  "mcSpawnAnimals",
+  "mcSpawnMonsters",
+  "mcSpawnNpcs",
+  "mcEnableCommandBlock",
+  "mcFunctionPermLevel",
+  "mcOnlineMode",
+  "mcEnforceWhitelist",
+  "mcOps",
+  "mcHideOnlinePlayers",
+  "mcEnableStatus",
+  "mcPreventProxy",
+  "mcEnforceSecureProfile",
+  "mcPlayerIdleTimeout",
+  "mcModrinthDeps",
+  "mcModrinthChannel",
+  "mcIconUrl",
+  "mcEnableQuery",
+  "mcRateLimit",
+  "mcResourcePack",
+  "mcRequireResourcePack",
+] as const satisfies ReadonlyArray<keyof ServerConfigData>;
+
+export const MINECRAFT_TUNING_PRESETS: Record<
+  Exclude<MinecraftTuningPresetId, "custom">,
+  { label: string; description: string; config: Partial<ServerConfigData> }
+> = {
+  balanced: {
+    label: "Balanced",
+    description: "MeowIce flags, 75% heap, view 10 / sim 6, async chunk writes.",
+    config: {
+      mcPreset: "balanced",
+      mcGcMode: "meowice",
+      mcViewDistance: "10",
+      mcSimulationDistance: "6",
+      mcHeapPct: "75",
+      mcSyncChunkWrites: "false",
+      mcMaxTickTime: "60000",
+    },
+  },
+  "low-ram": {
+    label: "Low RAM",
+    description: "Aikar flags, 70% heap, view 8 / sim 5, tighter entity range.",
+    config: {
+      mcPreset: "low-ram",
+      mcGcMode: "aikar",
+      mcViewDistance: "8",
+      mcSimulationDistance: "5",
+      mcHeapPct: "70",
+      mcEntityBroadcastRange: "75",
+    },
+  },
+  modded: {
+    label: "Modded",
+    description: "Aikar flags, longer tick watchdog, flight on, auto Modrinth deps.",
+    config: {
+      mcPreset: "modded",
+      mcGcMode: "aikar",
+      mcViewDistance: "8",
+      mcSimulationDistance: "6",
+      mcHeapPct: "75",
+      mcAllowFlight: "true",
+      mcMaxTickTime: "120000",
+      mcModrinthDeps: "required",
+    },
+  },
+  zgc: {
+    label: "ZGC (Low Latency)",
+    description: "Generational ZGC for 8 GB+ hosts with higher sim distance.",
+    config: {
+      mcPreset: "zgc",
+      mcGcMode: "zgc",
+      mcViewDistance: "10",
+      mcSimulationDistance: "8",
+      mcHeapPct: "78",
+      mcMaxTickTime: "60000",
+    },
+  },
+};
+
+export const MINECRAFT_PERF_MOD_PRESETS: Record<string, string[]> = {
+  PAPER: ["spark", "chunky"],
+  FABRIC: ["lithium", "ferrite-core", "krypton", "c2me-fabric"],
+  NEOFORGE: ["ferrite-core", "modernfix", "spark", "chunky"],
+  FORGE: ["ferrite-core", "modernfix", "spark", "chunky"],
+  VANILLA: [],
+};
+
+const HEAVY_MC_MOD_KEYWORDS = [
+  "create",
+  "terralith",
+  "biomes-o-plenty",
+  "alexs-mobs",
+  "cobblemon",
+  "distant-horizons",
+  "c2me",
+  "chunky",
+  "bluemap",
+  "dynmap",
+  "applied-energistics",
+  "mekanism",
+  "industrial",
+  "thermal",
+  "ars-nouveau",
+];
+
+export function isHeavyMinecraftMod(slug: string): boolean {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return false;
+  return HEAVY_MC_MOD_KEYWORDS.some((kw) => normalized.includes(kw));
+}
+
+export function computeMinecraftJvmHeapMb(
+  ramLimitMb: number,
+  heapPct = 75
+): { heapMb: number; headroomMb: number; heapLabel: string } {
+  const safeRam = Math.max(512, Math.floor(Number.isFinite(ramLimitMb) ? ramLimitMb : 2048));
+  const rawPct = Number.isFinite(heapPct) ? heapPct : 75;
+  const clampedPct = Math.min(85, Math.max(60, rawPct));
+  const maxAllowedHeap = Math.max(512, safeRam - 512);
+  const rawHeap = (safeRam * clampedPct) / 100;
+  const stepped = Math.floor(Math.min(rawHeap, maxAllowedHeap) / 256) * 256;
+  const heapMb = Math.max(512, stepped);
+  const headroomMb = Math.max(0, safeRam - heapMb);
+  return {
+    heapMb,
+    headroomMb,
+    heapLabel: `${heapMb}M`,
+  };
+}
+
+export function recommendMinecraftResources(input: {
+  flavor: string;
+  mods: string[];
+  maxPlayers: number;
+  viewDistance?: number;
+  simulationDistance?: number;
+  heapPct?: number;
+}): {
+  recommendedRamMb: number;
+  heapMb: number;
+  headroomMb: number;
+  heapLabel: string;
+  recommendedCpu: number;
+  heavyMods: string[];
+  reasons: string[];
+} {
+  const flavor = (input.flavor || "PAPER").toUpperCase();
+  const isForgeLike = flavor === "FORGE" || flavor === "NEOFORGE";
+  const isFabric = flavor === "FABRIC";
+  const isVanilla = flavor === "VANILLA";
+
+  const baseRam = isForgeLike ? 4096 : isFabric ? 3072 : 2560;
+  const perPlayer = isForgeLike ? 280 : isFabric ? 220 : isVanilla ? 200 : 180;
+  const perMod = isForgeLike ? 85 : isFabric ? 55 : isVanilla ? 0 : 25;
+
+  const mods = (input.mods || []).map((m) => m.trim()).filter(Boolean);
+  const extraPlayers = Math.max(0, Math.floor(input.maxPlayers) - 2);
+  const heavyMods = mods.filter((m) => isHeavyMinecraftMod(m));
+  const heavyBonus = Math.min(2048, heavyMods.length * 512);
+
+  const viewDistance = input.viewDistance ?? 10;
+  const simulationDistance = input.simulationDistance ?? 6;
+  const viewSteps = Math.max(0, Math.ceil((viewDistance - 10) / 2));
+  const simSteps = Math.max(0, Math.ceil((simulationDistance - 8) / 2));
+  const chunkStepMb = isForgeLike ? 768 : 512;
+  const chunkBonus = (viewSteps + simSteps) * chunkStepMb;
+
+  const rawTotal =
+    baseRam + extraPlayers * perPlayer + mods.length * perMod + heavyBonus + chunkBonus;
+  const recommendedRamMb = Math.min(
+    32768,
+    Math.max(2048, Math.ceil(rawTotal / 512) * 512)
+  );
+  const { heapMb, headroomMb, heapLabel } = computeMinecraftJvmHeapMb(
+    recommendedRamMb,
+    input.heapPct
+  );
+
+  let recommendedCpu = 2;
+  if (input.maxPlayers > 20 || mods.length > 80 || heavyMods.length >= 4) {
+    recommendedCpu = 4;
+  } else if (input.maxPlayers > 10 || mods.length > 30 || heavyMods.length >= 2) {
+    recommendedCpu = 3;
+  }
+
+  const reasons: string[] = [`${flavor} base ${(baseRam / 1024).toFixed(1)} GB`];
+  if (extraPlayers > 0) {
+    reasons.push(`+${extraPlayers} extra players (+${extraPlayers * perPlayer} MB)`);
+  }
+  if (mods.length > 0 && perMod > 0) {
+    reasons.push(`${mods.length} mod(s) (+${mods.length * perMod} MB)`);
+  }
+  if (heavyBonus > 0) {
+    reasons.push(
+      `${heavyMods.length} heavy mod(s) (+${heavyBonus} MB, cap 2048 MB)`
+    );
+  }
+  if (chunkBonus > 0) {
+    reasons.push(`view ${viewDistance} / sim ${simulationDistance} (+${chunkBonus} MB)`);
+  }
+
+  return {
+    recommendedRamMb,
+    heapMb,
+    headroomMb,
+    heapLabel,
+    recommendedCpu,
+    heavyMods,
+    reasons,
+  };
+}
+
+function isSafeHttpsUrl(raw: string): boolean {
+  if (/[\r\n\0]/.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+const MC_BOOL_KEYS: ReadonlyArray<keyof ServerConfigData> = [
+  "mcSyncChunkWrites",
+  "mcHardcore",
+  "mcForceGamemode",
+  "mcAllowFlight",
+  "mcAllowNether",
+  "mcSpawnAnimals",
+  "mcSpawnMonsters",
+  "mcSpawnNpcs",
+  "mcEnableCommandBlock",
+  "mcOnlineMode",
+  "mcEnforceWhitelist",
+  "mcHideOnlinePlayers",
+  "mcEnableStatus",
+  "mcPreventProxy",
+  "mcEnforceSecureProfile",
+  "mcEnableQuery",
+  "mcRequireResourcePack",
+];
+
+const MC_INT_RANGES: Array<[keyof ServerConfigData, number, number, string]> = [
+  ["mcHeapPct", 60, 85, "JVM heap percentage"],
+  ["mcViewDistance", 4, 32, "View distance"],
+  ["mcSimulationDistance", 4, 16, "Simulation distance"],
+  ["mcEntityBroadcastRange", 50, 200, "Entity broadcast range"],
+  ["mcNetworkCompression", 64, 1024, "Network compression threshold"],
+  ["mcSpawnProtection", 0, 64, "Spawn protection"],
+  ["mcFunctionPermLevel", 1, 4, "Function permission level"],
+  ["mcPlayerIdleTimeout", 0, 120, "Player idle timeout"],
+  ["mcRateLimit", 0, 1000, "Rate limit"],
+];
+
+const MC_ENUMS: Array<[keyof ServerConfigData, ReadonlySet<string>, string]> = [
+  ["mcPreset", new Set(["balanced", "low-ram", "modded", "zgc", "custom"]), "Tuning preset"],
+  ["mcGcMode", new Set(["meowice", "aikar", "zgc", "default"]), "GC mode"],
+  ["mcRegionCompression", new Set(["deflate", "lz4", "none"]), "Region compression"],
+  [
+    "mcLevelType",
+    new Set([
+      "default",
+      "normal",
+      "flat",
+      "large_biomes",
+      "amplified",
+      "single_biome_surface",
+      "minecraft:normal",
+      "minecraft:flat",
+      "minecraft:large_biomes",
+      "minecraft:amplified",
+      "minecraft:single_biome_surface",
+    ]),
+    "Level type",
+  ],
+  ["mcModrinthDeps", new Set(["none", "required", "optional"]), "Modrinth dependencies"],
+  ["mcModrinthChannel", new Set(["release", "beta", "alpha"]), "Modrinth channel"],
+];
+
+export function validateMinecraftConfig(
+  cfg: Partial<ServerConfigData>
+): string | null {
+  for (const key of MINECRAFT_CONFIG_KEYS) {
+    const val = cfg[key];
+    if (val === undefined) continue;
+    if (/[\r\n\0]/.test(val)) {
+      return `Invalid control character in ${key}.`;
+    }
+  }
+
+  for (const [key, min, max, label] of MC_INT_RANGES) {
+    const raw = cfg[key];
+    if (raw === undefined || raw === "") continue;
+    if (!/^-?\d+$/.test(raw.trim())) {
+      return `${label} must be an integer.`;
+    }
+    const n = Number(raw.trim());
+    if (n < min || n > max) {
+      return `${label} must be between ${min} and ${max}.`;
+    }
+  }
+
+  if (cfg.mcMaxTickTime !== undefined && cfg.mcMaxTickTime !== "") {
+    if (!/^-?\d+$/.test(cfg.mcMaxTickTime.trim())) {
+      return "Max tick time must be an integer.";
+    }
+    const n = Number(cfg.mcMaxTickTime.trim());
+    if (n !== -1 && (n < 10000 || n > 600000)) {
+      return "Max tick time must be -1 or between 10000 and 600000.";
+    }
+  }
+
+  for (const [key, allowed, label] of MC_ENUMS) {
+    const raw = cfg[key];
+    if (raw === undefined || raw === "") continue;
+    if (!allowed.has(raw.trim().toLowerCase())) {
+      return `Invalid ${label}: "${raw}".`;
+    }
+  }
+
+  for (const key of MC_BOOL_KEYS) {
+    const raw = cfg[key];
+    if (raw === undefined || raw === "") continue;
+    if (raw !== "true" && raw !== "false") {
+      return `${key} must be "true" or "false".`;
+    }
+  }
+
+  for (const [key, label] of [
+    ["mcIconUrl", "Server icon URL"],
+    ["mcResourcePack", "Resource pack URL"],
+  ] as const) {
+    const raw = cfg[key];
+    if (raw === undefined || raw === "") continue;
+    if (!isSafeHttpsUrl(raw.trim())) {
+      return `${label} must be a valid https:// URL without embedded credentials.`;
+    }
+  }
+
+  return null;
 }
 
 export interface CustomTemplateRow {
@@ -846,20 +1255,77 @@ function buildServiceYamlLines(
     envMap.EULA = "TRUE";
     envMap.TYPE = server.flavor;
     envMap.VERSION = server.version;
-    envMap.MEMORY = `${Math.max(1, Math.floor(server.ramLimitMb / 1024))}G`;
+    const parsedHeapPct = cfg.mcHeapPct ? Number(cfg.mcHeapPct) : 75;
+    const { heapLabel } = computeMinecraftJvmHeapMb(server.ramLimitMb, parsedHeapPct);
+    envMap.INIT_MEMORY = heapLabel;
+    envMap.MAX_MEMORY = heapLabel;
+
+    const gcMode = (cfg.mcGcMode || "meowice").toLowerCase();
+    if (gcMode === "meowice") envMap.USE_MEOWICE_FLAGS = "true";
+    else if (gcMode === "aikar") envMap.USE_AIKAR_FLAGS = "true";
+    else if (gcMode === "zgc") envMap.USE_MEOWICE_ZGC_FLAGS = "true";
+
     envMap.MAX_PLAYERS = String(server.maxPlayers);
     envMap.ENABLE_RCON = "true";
+    if (cfg.mcViewDistance) envMap.VIEW_DISTANCE = cfg.mcViewDistance;
+    if (cfg.mcSimulationDistance) envMap.SIMULATION_DISTANCE = cfg.mcSimulationDistance;
+    envMap.SYNC_CHUNK_WRITES = cfg.mcSyncChunkWrites || "false";
+    if (cfg.mcMaxTickTime) envMap.MAX_TICK_TIME = cfg.mcMaxTickTime;
+    if (cfg.mcEntityBroadcastRange) {
+      envMap.ENTITY_BROADCAST_RANGE_PERCENTAGE = cfg.mcEntityBroadcastRange;
+    }
+    if (cfg.mcNetworkCompression) {
+      envMap.NETWORK_COMPRESSION_THRESHOLD = cfg.mcNetworkCompression;
+    }
+    if (cfg.mcRegionCompression) envMap.REGION_FILE_COMPRESSION = cfg.mcRegionCompression;
+
     if (cfg.motd) envMap.MOTD = cfg.motd;
     if (cfg.difficulty) envMap.DIFFICULTY = cfg.difficulty;
     if (cfg.gamemode) envMap.MODE = cfg.gamemode;
     if (cfg.pvp) envMap.PVP = cfg.pvp;
+    if (cfg.mcHardcore) envMap.HARDCORE = cfg.mcHardcore;
+    if (cfg.mcLevelType) envMap.LEVEL_TYPE = cfg.mcLevelType;
+    if (cfg.mcForceGamemode) envMap.FORCE_GAMEMODE = cfg.mcForceGamemode;
+    if (cfg.mcAllowFlight) envMap.ALLOW_FLIGHT = cfg.mcAllowFlight;
+    if (cfg.mcAllowNether) envMap.ALLOW_NETHER = cfg.mcAllowNether;
+    if (cfg.mcSpawnProtection) envMap.SPAWN_PROTECTION = cfg.mcSpawnProtection;
+    if (cfg.mcSpawnAnimals) envMap.SPAWN_ANIMALS = cfg.mcSpawnAnimals;
+    if (cfg.mcSpawnMonsters) envMap.SPAWN_MONSTERS = cfg.mcSpawnMonsters;
+    if (cfg.mcSpawnNpcs) envMap.SPAWN_NPCS = cfg.mcSpawnNpcs;
+    if (cfg.mcEnableCommandBlock) envMap.ENABLE_COMMAND_BLOCK = cfg.mcEnableCommandBlock;
+    if (cfg.mcFunctionPermLevel) envMap.FUNCTION_PERMISSION_LEVEL = cfg.mcFunctionPermLevel;
+
     if (cfg.whitelist) {
       envMap.ENABLE_WHITELIST = "true";
       envMap.WHITELIST = cfg.whitelist;
     }
+    if (cfg.mcOnlineMode) envMap.ONLINE_MODE = cfg.mcOnlineMode;
+    if (cfg.mcEnforceWhitelist) envMap.ENFORCE_WHITELIST = cfg.mcEnforceWhitelist;
+    if (cfg.mcOps) envMap.OPS = cfg.mcOps;
+    if (cfg.mcHideOnlinePlayers) envMap.HIDE_ONLINE_PLAYERS = cfg.mcHideOnlinePlayers;
+    if (cfg.mcEnableStatus) envMap.ENABLE_STATUS = cfg.mcEnableStatus;
+    if (cfg.mcPreventProxy) envMap.PREVENT_PROXY_CONNECTIONS = cfg.mcPreventProxy;
+    if (cfg.mcEnforceSecureProfile) envMap.ENFORCE_SECURE_PROFILE = cfg.mcEnforceSecureProfile;
+    if (cfg.mcPlayerIdleTimeout) envMap.PLAYER_IDLE_TIMEOUT = cfg.mcPlayerIdleTimeout;
+
     if (server.mods.length > 0) {
       envMap.MODRINTH_PROJECTS = server.mods.join(",");
+      envMap.MODRINTH_DOWNLOAD_DEPENDENCIES = cfg.mcModrinthDeps || "required";
+    } else if (cfg.mcModrinthDeps) {
+      envMap.MODRINTH_DOWNLOAD_DEPENDENCIES = cfg.mcModrinthDeps;
     }
+    if (cfg.mcModrinthChannel) envMap.MODRINTH_ALLOWED_VERSION_TYPE = cfg.mcModrinthChannel;
+
+    if (cfg.mcIconUrl && isSafeHttpsUrl(cfg.mcIconUrl)) envMap.ICON = cfg.mcIconUrl;
+    if (cfg.mcEnableQuery) envMap.ENABLE_QUERY = cfg.mcEnableQuery;
+    if (cfg.mcRateLimit) envMap.RATE_LIMIT = cfg.mcRateLimit;
+    if (cfg.mcResourcePack && isSafeHttpsUrl(cfg.mcResourcePack)) {
+      envMap.RESOURCE_PACK = cfg.mcResourcePack;
+    }
+    if (cfg.mcRequireResourcePack) {
+      envMap.REQUIRE_RESOURCE_PACK = cfg.mcRequireResourcePack;
+    }
+
     if (cfg.seed) envMap.SEED = cfg.seed;
     if (cfg.password) envMap.RCON_PASSWORD = cfg.password;
   } else if (catalog.id === "valheim") {
@@ -895,6 +1361,9 @@ function buildServiceYamlLines(
   const customEnv = parseCustomEnv(cfg.customEnv);
   for (const [k, v] of Object.entries(customEnv)) {
     envMap[k] = v;
+  }
+  if (catalog.id === "minecraft") {
+    delete envMap.ENABLE_AUTOPAUSE;
   }
 
   const envLines = Object.entries(envMap).map(
